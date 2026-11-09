@@ -1,8 +1,13 @@
--- Draft table definitions moved from the proposal, not yet run on a Cassandra node.
+-- Draft table definitions.
 -- All day, weekday and hour values use America/Montreal local time.
 
+CREATE KEYSPACE IF NOT EXISTS bixi
+  WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': 3};
+
+USE bixi;
+
 -- Each trip is stored twice, once as a departure and once as an arrival, so one read returns a station's full day.
-CREATE TABLE station_trips_by_day (
+CREATE TABLE IF NOT EXISTS station_trips_by_day (
   station_id text,
   day date,
   event_time timestamp,
@@ -13,7 +18,7 @@ CREATE TABLE station_trips_by_day (
   PRIMARY KEY ((station_id, day), event_time, trip_id)
 );
 
-CREATE TABLE stations (
+CREATE TABLE IF NOT EXISTS stations (
   station_id text PRIMARY KEY,
   name text,
   latitude double,
@@ -22,7 +27,7 @@ CREATE TABLE stations (
 );
 
 -- Stores each reported change. reported_at is the feed's per-station last_reported time, so repeated polls overwrite the same row.
-CREATE TABLE station_status_history (
+CREATE TABLE IF NOT EXISTS station_status_history (
   station_id text,
   day date,
   reported_at timestamp,
@@ -35,7 +40,7 @@ CREATE TABLE station_status_history (
 ) WITH CLUSTERING ORDER BY (reported_at DESC);
 
 -- Updated on every poll, so the board reads one row per station. last_seen_at stops quiet stations from looking stale.
-CREATE TABLE station_status_latest (
+CREATE TABLE IF NOT EXISTS station_status_latest (
   station_id text PRIMARY KEY,
   reported_at timestamp,
   last_seen_at timestamp,
@@ -46,8 +51,17 @@ CREATE TABLE station_status_latest (
   is_returning boolean
 );
 
--- Average departures and arrivals computed from station_trips_by_day, used as model input and as the baseline to beat.
-CREATE TABLE station_hourly_demand (
+-- Departures and arrivals per station and hour, from both trip years. Each training job reads one station's partition.
+CREATE TABLE IF NOT EXISTS station_hourly_counts (
+  station_id text,
+  hour_start timestamp,
+  departures int,
+  arrivals int,
+  PRIMARY KEY (station_id, hour_start)
+);
+
+-- Average departures and arrivals computed from station_hourly_counts, used as model input and as the baseline to beat.
+CREATE TABLE IF NOT EXISTS station_hourly_demand (
   station_id text,
   weekday tinyint,
   hour tinyint,
@@ -57,7 +71,7 @@ CREATE TABLE station_hourly_demand (
 );
 
 -- Predictions from the per-station models, read by the dispatch board.
-CREATE TABLE station_demand_forecast (
+CREATE TABLE IF NOT EXISTS station_demand_forecast (
   station_id text,
   forecast_hour timestamp,
   predicted_departures double,
