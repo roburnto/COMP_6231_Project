@@ -5,7 +5,7 @@ Raw data only. Files here are unmodified source data and are not tracked by git.
 |Folder|Contents|Source|
 |-|-|-|
 |`raw/gbfs/`|Live feed snapshots, written by the `gbfs-feed-collector` container|<https://gbfs.velobixi.com/gbfs/2-2/gbfs.json>|
-|`raw/trip_history/`|BIXI trip archive, placed here by hand: `DonneesOuvertes2026_0102030405060708.zip`|<https://bixi.com/en/open-data/>|
+|`raw/trip_history/`|BIXI trip archive, placed here by hand: `DonneesOuvertes2026_0102030405060708.zip`, with its CSV extracted beside it|<https://bixi.com/en/open-data/>|
 
 ## GBFS Snapshot Format
 
