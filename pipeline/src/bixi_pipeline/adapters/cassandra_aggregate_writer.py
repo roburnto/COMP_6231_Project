@@ -1,0 +1,69 @@
+"""Storing per-station aggregates in Cassandra."""
+
+from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
+
+from cassandra.cluster import Session
+from cassandra.concurrent import execute_concurrent_with_args
+
+from bixi_pipeline.domain.demand_row import DemandRow
+
+
+class CassandraAggregateWriter:
+    """Writes to the station_hourly_counts and station_hourly_demand tables."""
+
+    def __init__(self, session: Session, concurrency: int) -> None:
+        """Prepare the statements.
+
+        Args:
+            session: An open session.
+            concurrency: Requests allowed in flight.
+        """
+        self._session = session
+        self._concurrency = concurrency
+        self._insert_count = session.prepare(
+            "INSERT INTO station_hourly_counts (station_id, hour_start, departures, arrivals) "
+            "VALUES (?, ?, ?, ?)"
+        )
+        self._insert_demand = session.prepare(
+            "INSERT INTO station_hourly_demand "
+            "(station_id, weekday, hour, avg_departures, avg_arrivals) VALUES (?, ?, ?, ?, ?)"
+        )
+
+    def write_hourly_counts(self, station_id: str, counts: Mapping[int, list[int]]) -> None:
+        """Store a station's final hourly counts.
+
+        Args:
+            station_id: The station.
+            counts: Departures and arrivals, keyed by hour start in epoch seconds.
+        """
+        params = [
+            (station_id, datetime.fromtimestamp(hour, UTC), departures, arrivals)
+            for hour, (departures, arrivals) in counts.items()
+        ]
+        self._execute(self._insert_count, params)
+
+    def write_demand(self, station_id: str, rows: Sequence[DemandRow]) -> None:
+        """Store a station's average demand.
+
+        Args:
+            station_id: The station.
+            rows: One row per weekday and hour.
+        """
+        params = [(station_id, r.weekday, r.hour, r.avg_departures, r.avg_arrivals) for r in rows]
+        self._execute(self._insert_demand, params)
+
+    def _execute(self, statement: object, params: list[tuple]) -> None:
+        """Run a prepared statement for many parameter sets.
+
+        Args:
+            statement: The prepared statement.
+            params: One parameter tuple per row.
+        """
+        execute_concurrent_with_args(
+            self._session,
+            statement,
+            params,
+            concurrency=self._concurrency,
+            raise_on_first_error=True,
+        )
