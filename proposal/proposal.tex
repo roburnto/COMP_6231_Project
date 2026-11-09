@@ -84,17 +84,17 @@ Table~\ref{tab:data} lists the data sources.
 \end{table*}
 
 \begin{table*}
-  \caption{Distributed features and owners}
+  \caption{Distributed features}
   \label{tab:features}
   \small
-  \begin{tabularx}{\textwidth}{@{}llY@{}}
+  \begin{tabularx}{\textwidth}{@{}lY@{}}
     \toprule
-    Feature & Member & How Cassandra provides it \\
+    Feature & How Cassandra provides it \\
     \midrule
-    Data sharding through consistent hashing & Abdullah Itani & The partition key is hashed onto a token ring, which decides the nodes that own each station-day \\
-    Replication with quorum consistency & Mohamed Sanoko & Each row has 3 replicas. \texttt{QUORUM} reads and writes each contact 2, and $2 + 2 > 3$ means their replica sets overlap \\
-    Fault tolerance & Roberto Rodriguez & There is no primary node, so requests continue when a node fails. Restarted nodes catch up on missed writes through hinted handoff \\
-    Horizontal scaling & Carlo Aldabi & A new node takes ownership of part of the token ring and streams that data from existing nodes \\
+    Data sharding through consistent hashing & The partition key is hashed onto a token ring, which decides the nodes that own each station-day \\
+    Replication with quorum consistency & Each row has 3 replicas. \texttt{QUORUM} reads and writes each contact 2, and $2 + 2 > 3$ means their replica sets overlap \\
+    Fault tolerance & There is no primary node, so requests continue when a node fails. Restarted nodes catch up on missed writes through hinted handoff \\
+    Horizontal scaling & A new node takes ownership of part of the token ring and streams that data from existing nodes \\
     \bottomrule
   \end{tabularx}
 \end{table*}
@@ -111,20 +111,11 @@ The dispatch board is a small web page that ranks stations by risk. It combines 
 
 \subsection{Distributed Features}
 
-Table~\ref{tab:features} assigns one feature to each member.
+Table~\ref{tab:features} lists the distributed features the project will demonstrate.
 
 \section{Demo Scenario}
 
-The presentation and demo are 5 minutes each. The demo follows one rush-hour story.
-
-\begin{enumerate}
-  \item \textbf{Cluster overview:} \texttt{nodetool status} shows four healthy nodes, station updates stream in, and the dispatch board ranks the stations at risk.
-  \item \textbf{Sharding:} \texttt{nodetool getendpoints} shows which nodes hold that station-day, and that a different key maps to a different set of nodes.
-  \item \textbf{Quorum:} the same query runs at \texttt{QUORUM}, with an explanation of why the read sees the latest write.
-  \item \textbf{Fault tolerance:} stop one node, and the board keeps updating at \texttt{QUORUM}. Stop a second node and some \texttt{QUORUM} queries fail, so the board switches to \texttt{ONE} and marks its data as possibly stale.
-  \item \textbf{Recovery:} restart the nodes, show them return to the cluster, and confirm the station updates written during the outage are present.
-  \item \textbf{Scaling:} add the fifth node and follow its status and data streaming in \texttt{nodetool}.
-\end{enumerate}
+We plan a live demo built around one rush-hour story. With station updates streaming into the cluster, we will show how data is sharded across the nodes, how quorum reads return the latest write, how the dispatch board keeps working as nodes fail and recover, and how a fifth node joins the running cluster.
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}
