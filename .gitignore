@@ -7,6 +7,9 @@ data/raw/trip_history/*
 # Storage keys
 .env
 
+# Per-machine cluster settings
+cluster/lan.env
+
 # LaTeX build output
 proposal/build/
 

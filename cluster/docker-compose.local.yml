@@ -1,0 +1,157 @@
+# Runs every node on one device, with each node's containers acting as a separate machine.
+name: comp6231-bixi-cluster
+
+x-ray-worker-command: &ray-worker-command
+  - sh
+  - -c
+  - exec ray start --address="$$RAY_ADDRESS" --num-cpus=${RAY_NODE_CPUS} --object-store-memory=${RAY_OBJECT_STORE_BYTES} --disable-usage-stats --block
+
+services:
+  cassandra-1:
+    extends:
+      file: node-base.yml
+      service: cassandra-node
+    container_name: comp6231-bixi-cassandra-1
+    hostname: cassandra-1
+    volumes:
+      - cassandra-1-data:/var/lib/cassandra
+
+  cassandra-2:
+    extends:
+      file: node-base.yml
+      service: cassandra-node
+    container_name: comp6231-bixi-cassandra-2
+    hostname: cassandra-2
+    volumes:
+      - cassandra-2-data:/var/lib/cassandra
+    depends_on:
+      cassandra-1:
+        condition: service_healthy
+
+  cassandra-3:
+    extends:
+      file: node-base.yml
+      service: cassandra-node
+    container_name: comp6231-bixi-cassandra-3
+    hostname: cassandra-3
+    volumes:
+      - cassandra-3-data:/var/lib/cassandra
+    depends_on:
+      cassandra-2:
+        condition: service_healthy
+
+  cassandra-4:
+    extends:
+      file: node-base.yml
+      service: cassandra-node
+    container_name: comp6231-bixi-cassandra-4
+    hostname: cassandra-4
+    volumes:
+      - cassandra-4-data:/var/lib/cassandra
+    depends_on:
+      cassandra-3:
+        condition: service_healthy
+
+  # Joins a running cluster through the scale profile.
+  cassandra-5:
+    extends:
+      file: node-base.yml
+      service: cassandra-node
+    container_name: comp6231-bixi-cassandra-5
+    hostname: cassandra-5
+    profiles:
+      - scale
+    volumes:
+      - cassandra-5-data:/var/lib/cassandra
+    depends_on:
+      cassandra-4:
+        condition: service_healthy
+
+  # Applies the schema once three nodes are up, the minimum for replication factor 3.
+  cassandra-init:
+    image: cassandra:5.0.9
+    container_name: comp6231-bixi-cassandra-init
+    command: ["cqlsh", "cassandra-1", "-f", "/schema/schema.cql"]
+    volumes:
+      - ../cassandra:/schema:ro
+    depends_on:
+      cassandra-3:
+        condition: service_healthy
+
+  ray-head:
+    extends:
+      file: node-base.yml
+      service: ray-node
+    container_name: comp6231-bixi-ray-head
+    hostname: ray-head
+    command: ray start --head --port=6379 --num-cpus=0 --object-store-memory=${RAY_OBJECT_STORE_BYTES} --include-dashboard=false --disable-usage-stats --block
+    healthcheck:
+      test: ["CMD", "ray", "health-check", "--address", "127.0.0.1:6379"]
+      interval: 5s
+      timeout: 10s
+      retries: 24
+      start_period: 5s
+
+  ray-worker-1:
+    extends:
+      file: node-base.yml
+      service: ray-node
+    container_name: comp6231-bixi-ray-worker-1
+    hostname: ray-worker-1
+    command: *ray-worker-command
+    depends_on:
+      ray-head:
+        condition: service_healthy
+
+  ray-worker-2:
+    extends:
+      file: node-base.yml
+      service: ray-node
+    container_name: comp6231-bixi-ray-worker-2
+    hostname: ray-worker-2
+    command: *ray-worker-command
+    depends_on:
+      ray-head:
+        condition: service_healthy
+
+  ray-worker-3:
+    extends:
+      file: node-base.yml
+      service: ray-node
+    container_name: comp6231-bixi-ray-worker-3
+    hostname: ray-worker-3
+    command: *ray-worker-command
+    depends_on:
+      ray-head:
+        condition: service_healthy
+
+  ray-worker-4:
+    extends:
+      file: node-base.yml
+      service: ray-node
+    container_name: comp6231-bixi-ray-worker-4
+    hostname: ray-worker-4
+    command: *ray-worker-command
+    depends_on:
+      ray-head:
+        condition: service_healthy
+
+  ray-worker-5:
+    extends:
+      file: node-base.yml
+      service: ray-node
+    container_name: comp6231-bixi-ray-worker-5
+    hostname: ray-worker-5
+    profiles:
+      - scale
+    command: *ray-worker-command
+    depends_on:
+      ray-head:
+        condition: service_healthy
+
+volumes:
+  cassandra-1-data:
+  cassandra-2-data:
+  cassandra-3-data:
+  cassandra-4-data:
+  cassandra-5-data:
