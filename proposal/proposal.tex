@@ -21,7 +21,7 @@
 }
 
 \begin{abstract}
-We propose a live dispatch board that warns BIXI Montréal crews which stations are about to run out of bikes or docks. It records BIXI's public station feed as a continuous stream of writes into a replicated Apache Cassandra cluster running across four laptops, and uses Ray to train a shared demand forecasting model across the laptops on 2025 and 2026 trip history. A live demo will show the service sharding its data, tuning consistency, surviving node failures and growing without losing station updates.
+We propose a live dispatch board that warns BIXI Montréal crews which stations are about to run out of bikes or docks. It collects BIXI's live station feed and 2025 and 2026 trip history, processes the raw data in parallel with Ray, and loads it into a replicated Apache Cassandra cluster running across four laptops. The nodes then read from Cassandra in parallel to train a shared gradient-boosted model that forecasts each station's demand. A live demo will show the service sharding its data, tuning consistency, surviving node failures and growing without losing station updates.
 \end{abstract}
 
 \maketitle
@@ -47,8 +47,9 @@ The cluster starts with four nodes, one per laptop, and a fifth node joins durin
     \toprule
     Tool & Role \\
     \midrule
+    Backblaze B2 and a network file server & Raw data storage \\
+    Ray & Parallel ETL and distributed model training \\
     Apache Cassandra~\cite{cassandra-docs} & Replicated NoSQL storage \\
-    Ray & Distributed data processing and model training \\
     LightGBM & Shared demand forecasting model \\
     Docker & Containers for every service \\
     VirtualBox Ubuntu VMs & One bridged VM per laptop \\
@@ -76,7 +77,9 @@ Table~\ref{tab:data} lists the real data we will use, which exceeds the 1\,GB re
 
 \subsection{What We Do With It}
 
-A collector records the live feed and writes each station's state to Cassandra. Ray jobs clean the trip history across the laptops and load it into Cassandra. One shared gradient-boosted model predicts each station's departures and arrivals for the coming hour from the station, the weekday, the hour and recent demand. Ray trains it across the laptops, with the data split between them. A dispatch board combines each station's current bikes and docks with the net flow the model predicts, and ranks stations by risk.
+A collector records raw snapshots of the live feed. Because free bucket storage is limited in size, raw data is held in a bucket and on a file server on our network. Ray then extracts, cleans and transforms the raw data in parallel across the laptops and loads it into Cassandra, which handles sharding, replication, fault tolerance and scaling from that point on.
+
+The nodes then read from Cassandra in parallel and train one shared gradient-boosted model with Ray, which forecasts each station's expected departures and arrivals for the coming hour. A dispatch board combines each station's current bikes and docks with those forecasts, and ranks stations by risk.
 
 \subsection{Distributed Features}
 
@@ -88,12 +91,12 @@ Table~\ref{tab:features} shows how we will implement each distributed feature.
   \small
   \begin{tabularx}{\textwidth}{@{}lY@{}}
     \toprule
-    Feature & How we implement it \\
+    Feature & How Cassandra implements it \\
     \midrule
-    Data sharding through consistent hashing & Cassandra hashes each station and day onto a token ring, which decides the nodes that store it. Ray splits the trip data across workers for processing and training \\
-    Replication with quorum consistency & Each Cassandra row has 3 replicas. \texttt{QUORUM} reads and writes each contact 2, and $2 + 2 > 3$ means their replica sets overlap \\
-    Fault tolerance & Cassandra has no primary node, so requests continue when a node fails, and restarted nodes catch up through hinted handoff. Ray reruns work lost when a worker fails \\
-    Horizontal scaling & A new Cassandra node takes ownership of part of the token ring and streams that data from existing nodes. New Ray workers take a share of the computation \\
+    Data sharding through consistent hashing & Each station and day is hashed onto a token ring, which decides the nodes that store it \\
+    Replication with quorum consistency & Each row has 3 replicas. \texttt{QUORUM} reads and writes each contact 2, and $2 + 2 > 3$ means their replica sets overlap \\
+    Fault tolerance & There is no primary node, so requests continue when a node fails, and restarted nodes catch up through hinted handoff \\
+    Horizontal scaling & A new node takes ownership of part of the token ring and streams that data from existing nodes \\
     \bottomrule
   \end{tabularx}
 \end{table*}
