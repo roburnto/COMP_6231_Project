@@ -46,6 +46,59 @@ docker compose run --rm -e GBFS_DOWNLOAD_INCLUDE="*/date=2026-11-1[0-6]/**" gbfs
 
 Download the 2026 archive from the [BIXI open data page](https://bixi.com/en/open-data/) and place the zip, unmodified, in `data/raw/trip_history/`.
 
+## Run the Cluster
+
+Each node is one Cassandra container and one Ray worker. Your code reads only `CASSANDRA_CONTACT_POINTS`, `RAY_ADDRESS` and `TRIP_DATA_DIR`, so it works unchanged on one device or on laptops.
+
+### On One Device
+
+Four nodes can use up to about 18 GB of memory, and used about 9 GB when idle. The first start takes a few minutes, because each node waits for the previous one.
+
+```bash
+docker compose -f cluster/docker-compose.local.yml --env-file cluster/local.env up -d --build
+docker exec comp6231-bixi-cassandra-1 nodetool status
+docker exec comp6231-bixi-ray-head ray status --address 127.0.0.1:6379
+```
+
+To simulate a failure and recovery, or add the fifth node:
+
+```bash
+docker stop comp6231-bixi-cassandra-4
+docker start comp6231-bixi-cassandra-4
+docker compose -f cluster/docker-compose.local.yml --env-file cluster/local.env --profile scale up -d cassandra-5 ray-worker-5
+```
+
+With less memory, start three nodes, the minimum for replication factor 3:
+
+```bash
+docker compose -f cluster/docker-compose.local.yml --env-file cluster/local.env up -d cassandra-1 cassandra-2 cassandra-3 cassandra-init ray-head ray-worker-1 ray-worker-2 ray-worker-3
+```
+
+To stop the cluster, run the command below. Add `-v` to also delete its data.
+
+```bash
+docker compose -f cluster/docker-compose.local.yml --env-file cluster/local.env --profile scale down
+```
+
+### On Laptops
+
+This setup has only been validated as a configuration, and has not yet been run across real laptops.
+
+On each VM, copy `cluster/lan.env.example` to `cluster/lan.env`, set that VM's `NODE_NUMBER` and `NODE_IP`, and copy the trip CSVs to `data/raw/trip_history/`. Allow all traffic between VMs on the router's subnet, because Cassandra and Ray both use several ports.
+
+Start the first VM with the Ray head, then start the other VMs one at a time:
+
+```bash
+docker compose -f cluster/docker-compose.lan.yml --env-file cluster/lan.env --profile head up -d --build
+docker compose -f cluster/docker-compose.lan.yml --env-file cluster/lan.env up -d --build
+```
+
+Once three nodes show `UN`, apply the schema from any one VM:
+
+```bash
+docker compose -f cluster/docker-compose.lan.yml --env-file cluster/lan.env --profile init up cassandra-init
+```
+
 ## Test the Collector
 
 The tests run while the image builds, so a failing test fails this command:
