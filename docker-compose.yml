@@ -1,0 +1,125 @@
+name: comp6231-bixi-dispatch
+
+services:
+  gbfs-feed-collector:
+    image: comp6231-bixi/gbfs-feed-collector:0.1
+    container_name: comp6231-bixi-gbfs-feed-collector
+    build:
+      context: .
+      dockerfile: collector/Dockerfile
+    restart: unless-stopped
+    stop_grace_period: 20s
+    depends_on:
+      gbfs-archive-restore:
+        condition: service_completed_successfully
+    environment:
+      GBFS_MANIFEST_URL: https://gbfs.velobixi.com/gbfs/2-2/gbfs.json
+      GBFS_LANGUAGE: en
+      GBFS_OUTPUT_DIR: /data/gbfs
+    volumes:
+      - ./data/raw/gbfs:/data/gbfs
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging: &capped-logs
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  # Pulls the shared archive once before first collection. It always exits cleanly, so a failed pull cannot stop recording.
+  gbfs-archive-restore:
+    image: rclone/rclone:1.75.2
+    container_name: comp6231-bixi-gbfs-archive-restore
+    user: "1000:1000"
+    env_file:
+      - path: .env
+        required: false
+    environment: &rclone-environment
+      RCLONE_CONFIG_BIXI_TYPE: b2
+      RCLONE_CONFIG: /tmp/rclone.conf
+      HOME: /tmp
+    entrypoint: ["/bin/sh", "-c"]
+    # Existing files are never replaced, and the marker is written only after a complete pull.
+    command:
+      - |
+        marker=/data/gbfs/.restore-complete
+        if [ -z "$${GBFS_ARCHIVE_REMOTE:-}" ]; then
+          echo "No archive configured, skipping restore"
+        elif [ -f "$$marker" ]; then
+          echo "Archive already restored, skipping"
+        elif rclone copy "$$GBFS_ARCHIVE_REMOTE" /data/gbfs --ignore-existing --fast-list --transfers 2 --stats 0 -v; then
+          touch "$$marker"
+          echo "Archive restore complete"
+        else
+          echo "Archive restore failed, will retry on next start"
+        fi
+        exit 0
+    volumes:
+      - ./data/raw/gbfs:/data/gbfs
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging: *capped-logs
+
+  # Starts only when named, so the collector still runs without storage keys.
+  gbfs-archive-uploader:
+    image: rclone/rclone:1.75.2
+    container_name: comp6231-bixi-gbfs-archive-uploader
+    profiles:
+      - archive
+    restart: unless-stopped
+    init: true
+    user: "1000:1000"
+    env_file:
+      - path: .env
+        required: false
+    environment: *rclone-environment
+    entrypoint: ["/bin/sh", "-c"]
+    # Only files untouched for 65 minutes are copied, so each upload is a finished hour.
+    command:
+      - |
+        while true; do
+          rclone copy /data/gbfs "$$GBFS_ARCHIVE_REMOTE" --min-age 65m --exclude .gitkeep --exclude .restore-complete --fast-list --transfers 2 --stats 0 -v || echo "Upload failed, retrying next hour"
+          sleep 3600
+        done
+    volumes:
+      - ./data/raw/gbfs:/data/gbfs:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging: *capped-logs
+
+  # Run once by teammates to fetch recordings from the shared bucket.
+  gbfs-archive-downloader:
+    image: rclone/rclone:1.75.2
+    container_name: comp6231-bixi-gbfs-archive-downloader
+    profiles:
+      - archive
+    user: "1000:1000"
+    env_file:
+      - path: .env
+        required: false
+    environment: *rclone-environment
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - rclone copy "$$GBFS_ARCHIVE_REMOTE" /data/gbfs --include "$${GBFS_DOWNLOAD_INCLUDE:-**}" --fast-list --transfers 2 --progress
+    volumes:
+      - ./data/raw/gbfs:/data/gbfs
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
