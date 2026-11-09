@@ -1,0 +1,46 @@
+"""Tests for GzipJsonlHistory."""
+
+import gzip
+from datetime import UTC, datetime
+from pathlib import Path
+
+from bixi_collector.adapters.gzip_jsonl_history import GzipJsonlHistory
+from bixi_collector.adapters.gzip_jsonl_sink import GzipJsonlSink
+from bixi_collector.domain.snapshot import Snapshot
+
+
+def _snapshot(hour: int, value: int) -> Snapshot:
+    """Build a snapshot fetched during the given hour."""
+    fetched_at = datetime(2026, 11, 9, hour, 0, tzinfo=UTC)
+    return Snapshot("feed", fetched_at, {"data": {"value": value}})
+
+
+def test_returns_none_for_a_feed_with_no_files(tmp_path: Path) -> None:
+    """A feed with nothing stored has no latest snapshot."""
+    assert GzipJsonlHistory(tmp_path).latest("feed") is None
+
+
+def test_returns_the_newest_snapshot_across_files(tmp_path: Path) -> None:
+    """The last snapshot in the newest hourly file is returned."""
+    sink = GzipJsonlSink(tmp_path)
+    sink.write(_snapshot(9, 1))
+    sink.write(_snapshot(16, 2))
+    sink.write(_snapshot(16, 3))
+
+    latest = GzipJsonlHistory(tmp_path).latest("feed")
+
+    assert latest is not None
+    assert latest.payload["data"] == {"value": 3}
+
+
+def test_ignores_a_torn_final_write(tmp_path: Path) -> None:
+    """A partial final write falls back to the last complete snapshot."""
+    GzipJsonlSink(tmp_path).write(_snapshot(16, 1))
+    path = tmp_path / "feed" / "date=2026-11-09" / "hour=16.jsonl.gz"
+    with path.open("ab") as handle:
+        handle.write(gzip.compress(b'{"torn":true}\n')[:9])
+
+    latest = GzipJsonlHistory(tmp_path).latest("feed")
+
+    assert latest is not None
+    assert latest.payload["data"] == {"value": 1}
