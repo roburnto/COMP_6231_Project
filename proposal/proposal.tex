@@ -21,67 +21,66 @@
 }
 
 \begin{abstract}
-We propose a live dispatch board that warns BIXI Montréal crews which stations are about to run out of bikes or docks. It records BIXI's public station feed as a continuous stream of writes into a replicated Apache Cassandra cluster running across four laptops, and uses Ray to train station demand forecasting models in parallel on 2026 trip history. A live demo will show the service sharding its data, tuning consistency, surviving node failures and growing without losing station updates.
+We propose a live dispatch board that warns BIXI Montréal crews which stations are about to run out of bikes or docks. It records BIXI's public station feed as a continuous stream of writes into a replicated Apache Cassandra cluster running across four laptops, and uses Ray to train a shared demand forecasting model across the laptops on 2025 and 2026 trip history. A live demo will show the service sharding its data, tuning consistency, surviving node failures and growing without losing station updates.
 \end{abstract}
 
 \maketitle
 \pagestyle{plain}
 
-\section{Registration Details}
-
-Table~\ref{tab:registration} lists our registration details.
-
-\begin{table}[h]
-  \caption{Project registration details}
-  \label{tab:registration}
-  \small
-  \begin{tabularx}{\columnwidth}{@{}lY@{}}
-    \toprule
-    Field & Entry \\
-    \midrule
-    Group size & 4 \\
-    Distributed features & Data sharding through consistent hashing, replication with quorum consistency, fault tolerance, horizontal scaling \\
-    Systems & Apache Cassandra, Ray, Docker, VirtualBox VMs \\
-    Dataset topic & BIXI Montréal live station availability, with trip history for demand forecasting \\
-    Dataset size & 1.86\,GB trip history CSV for 2026 (369.6\,MB zip archive), plus recorded live station feed \\
-    Data source & BIXI Montréal open data~\cite{bixi-open-data} and BIXI GBFS feed~\cite{bixi-gbfs} \\
-    \bottomrule
-  \end{tabularx}
-\end{table}
-
 \section{Introduction}
 
 During a summer rush hour, some downtown BIXI stations run out of bikes while others run out of free docks. Crews have limited time and trucks, so they need to know which stations will fail next, not only which have failed already.
 
-This is a write-heavy, always-on workload: every station reports its state around the clock, and a gap in that record means crews are working from stale information. A single database server would be both a bottleneck and a single point of failure, at exactly the moment the data is most needed. We will spread the data across several machines and keep multiple copies of it, so that losing a machine stops neither the incoming updates nor the dispatch board.
+Every station reports its state around the clock, so a single database server would be both a bottleneck and a single point of failure at exactly the moment the data is most needed. We will spread the data and the computation across several machines, so that losing a machine stops neither the incoming updates nor the dispatch board.
 
 \section{System}
 
-\subsection{Deployment}
+\subsection{Tools}
 
-Each of the four laptops runs a VirtualBox Ubuntu VM with bridged networking, and Cassandra~\cite{cassandra-docs} runs in Docker inside each VM. This gives the project both virtualization and containerization. The cluster starts with four nodes, and a fifth node joins during the demo. Ray runs on the same VMs and distributes model training across them.
+The cluster starts with four nodes, one per laptop, and a fifth node joins during the demo. Table~\ref{tab:tools} lists the tools.
 
-\subsection{Data}
-
-Table~\ref{tab:data} lists the data sources.
-
-\begin{table*}
-  \caption{Data sources}
-  \label{tab:data}
+\begin{table}[h]
+  \caption{Tools}
+  \label{tab:tools}
   \small
-  \begin{tabularx}{\textwidth}{@{}lYY@{}}
+  \begin{tabularx}{\columnwidth}{@{}lY@{}}
     \toprule
-    Source & Files & Use \\
+    Tool & Role \\
     \midrule
-    \texttt{station\_status.json} & GBFS feed & Bikes and docks at each station over time, the main live stream \\
-    \texttt{station\_information.json} & GBFS feed & Station names, locations and capacity \\
-    BIXI 2026 trip history & Trip archive (1.86\,GB CSV) & Typical demand per station, by weekday and hour \\
-    \texttt{system\_information.json} & GBFS feed & System details \\
-    \texttt{vehicle\_types.json} & GBFS feed & Bike types \\
-    \texttt{system\_alerts.json} & GBFS feed & Service alerts \\
+    Apache Cassandra~\cite{cassandra-docs} & Replicated NoSQL storage \\
+    Ray & Distributed data processing and model training \\
+    LightGBM & Shared demand forecasting model \\
+    Docker & Containers for every service \\
+    VirtualBox Ubuntu VMs & One bridged VM per laptop \\
     \bottomrule
   \end{tabularx}
-\end{table*}
+\end{table}
+
+\subsection{Dataset}
+
+Table~\ref{tab:data} lists the real data we will use, which exceeds the 1\,GB requirement.
+
+\begin{table}[h]
+  \caption{Dataset}
+  \label{tab:data}
+  \small
+  \begin{tabularx}{\columnwidth}{@{}YY@{}}
+    \toprule
+    Source & Contents \\
+    \midrule
+    BIXI trip history for 2025 and 2026~\cite{bixi-open-data} & 4.66\,GB of CSV files, about 23.75 million trips \\
+    BIXI live GBFS feed~\cite{bixi-gbfs} & Bikes and docks at every station, recorded about every 10 seconds \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{What We Do With It}
+
+A collector records the live feed and writes each station's state to Cassandra. Ray jobs clean the trip history across the laptops and load it into Cassandra. One shared gradient-boosted model predicts each station's departures and arrivals for the coming hour from the station, the weekday, the hour and recent demand. Ray trains it across the laptops, with the data split between them. A dispatch board combines each station's current bikes and docks with the net flow the model predicts, and ranks stations by risk.
+
+\subsection{Distributed Features}
+
+Table~\ref{tab:features} shows how we will implement each distributed feature.
 
 \begin{table*}
   \caption{Distributed features}
@@ -89,33 +88,15 @@ Table~\ref{tab:data} lists the data sources.
   \small
   \begin{tabularx}{\textwidth}{@{}lY@{}}
     \toprule
-    Feature & How Cassandra provides it \\
+    Feature & How we implement it \\
     \midrule
-    Data sharding through consistent hashing & The partition key is hashed onto a token ring, which decides the nodes that own each station-day \\
-    Replication with quorum consistency & Each row has 3 replicas. \texttt{QUORUM} reads and writes each contact 2, and $2 + 2 > 3$ means their replica sets overlap \\
-    Fault tolerance & There is no primary node, so requests continue when a node fails. Restarted nodes catch up on missed writes through hinted handoff \\
-    Horizontal scaling & A new node takes ownership of part of the token ring and streams that data from existing nodes \\
+    Data sharding through consistent hashing & Cassandra hashes each station and day onto a token ring, which decides the nodes that store it. Ray splits the trip data across workers for processing and training \\
+    Replication with quorum consistency & Each Cassandra row has 3 replicas. \texttt{QUORUM} reads and writes each contact 2, and $2 + 2 > 3$ means their replica sets overlap \\
+    Fault tolerance & Cassandra has no primary node, so requests continue when a node fails, and restarted nodes catch up through hinted handoff. Ray reruns work lost when a worker fails \\
+    Horizontal scaling & A new Cassandra node takes ownership of part of the token ring and streams that data from existing nodes. New Ray workers take a share of the computation \\
     \bottomrule
   \end{tabularx}
 \end{table*}
-
-A collector will poll the GBFS feed, which refreshes about every 10 seconds, write every station's state to Cassandra and save the raw snapshots. The demo can replay those snapshots if the feed is unavailable or BIXI is closed for the season. A Python pipeline will extract and clean the trip data, join it with station details and load it into Cassandra.
-
-\subsection{Data Model}
-
-The keyspace uses a replication factor of 3. Separate tables hold station details, each station's current state, its status history, trip history, hourly demand and demand forecasts. History is partitioned by station and day, so each station-day is placed on the token ring independently.
-
-\subsection{Demand Forecasting}
-
-A gradient-boosted model for each station predicts departures and arrivals for the coming hour from the weekday, the hour and recent demand. Ray trains the models in parallel across the laptops and reruns any work lost when a machine fails. We will hold out the most recent month of trip history to compare the models against a simple weekday-and-hour average.
-
-\subsection{Application}
-
-The dispatch board is a small web page that ranks stations by risk. It combines each station's current bikes and docks with the net flow its model predicts for the coming hour. The page also shows how recent each station's data is and the consistency level used for the query.
-
-\subsection{Distributed Features}
-
-Table~\ref{tab:features} lists the distributed features the project will demonstrate.
 
 \section{Demo Scenario}
 
