@@ -1,0 +1,16 @@
+# Raw data stays out of git, while the folders themselves are kept.
+data/raw/gbfs/*
+!data/raw/gbfs/.gitkeep
+data/raw/trip_history/*
+!data/raw/trip_history/.gitkeep
+
+# Storage keys
+.env
+
+# LaTeX build output
+proposal/build/
+
+# Python
+__pycache__/
+*.pyc
+.ruff_cache/
