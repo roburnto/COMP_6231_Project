@@ -21,7 +21,7 @@
 }
 
 \begin{abstract}
-We propose a live dispatch board that warns BIXI Montréal crews which stations are about to run out of bikes or docks. It records BIXI's public station feed as a continuous stream of writes into a replicated Apache Cassandra cluster running across four laptops, and uses 2026 trip history to forecast demand. A live demo will show the service sharding its data, tuning consistency, surviving node failures and growing without losing station updates.
+We propose a live dispatch board that warns BIXI Montréal crews which stations are about to run out of bikes or docks. It records BIXI's public station feed as a continuous stream of writes into a replicated Apache Cassandra cluster running across four laptops, and uses Ray to train station demand forecasting models in parallel on 2026 trip history. A live demo will show the service sharding its data, tuning consistency, surviving node failures and growing without losing station updates.
 \end{abstract}
 
 \maketitle
@@ -41,7 +41,7 @@ Table~\ref{tab:registration} lists our registration details.
     \midrule
     Group size & 4 \\
     Distributed features & Data sharding through consistent hashing, replication with quorum consistency, fault tolerance, horizontal scaling \\
-    Systems & Apache Cassandra, Docker, VirtualBox VMs \\
+    Systems & Apache Cassandra, Ray, Docker, VirtualBox VMs \\
     Dataset topic & BIXI Montréal live station availability, with trip history for demand forecasting \\
     Dataset size & 1.86\,GB trip history CSV for 2026 (369.6\,MB zip archive), plus recorded live station feed \\
     Data source & BIXI Montréal open data~\cite{bixi-open-data} and BIXI GBFS feed~\cite{bixi-gbfs} \\
@@ -59,7 +59,7 @@ This is a write-heavy, always-on workload: every station reports its state aroun
 
 \subsection{Deployment}
 
-Each of the four laptops runs a VirtualBox Ubuntu VM with bridged networking, and Cassandra~\cite{cassandra-docs} runs in Docker inside each VM. This gives the project both virtualization and containerization. The cluster starts with four nodes, and a fifth node joins during the demo.
+Each of the four laptops runs a VirtualBox Ubuntu VM with bridged networking, and Cassandra~\cite{cassandra-docs} runs in Docker inside each VM. This gives the project both virtualization and containerization. The cluster starts with four nodes, and a fifth node joins during the demo. Ray runs on the same VMs and distributes model training across them.
 
 \subsection{Data}
 
@@ -103,11 +103,15 @@ A collector will poll the GBFS feed, which refreshes about every 10 seconds, wri
 
 \subsection{Data Model}
 
-The keyspace uses a replication factor of 3. Separate tables hold station details, each station's current state, its status history, trip history and expected hourly demand. History is partitioned by station and day, so each station-day is placed on the token ring independently.
+The keyspace uses a replication factor of 3. Separate tables hold station details, each station's current state, its status history, trip history, hourly demand and demand forecasts. History is partitioned by station and day, so each station-day is placed on the token ring independently.
+
+\subsection{Demand Forecasting}
+
+A gradient-boosted model for each station predicts departures and arrivals for the coming hour from the weekday, the hour and recent demand. Ray trains the models in parallel across the laptops and reruns any work lost when a machine fails. We will hold out the most recent month of trip history to compare the models against a simple weekday-and-hour average.
 
 \subsection{Application}
 
-The dispatch board is a small web page that ranks stations by risk. It combines each station's current bikes and docks with its expected net flow for the coming hour, based on trip history for the same weekday and hour. The page also shows how recent each station's data is and the consistency level used for the query.
+The dispatch board is a small web page that ranks stations by risk. It combines each station's current bikes and docks with the net flow its model predicts for the coming hour. The page also shows how recent each station's data is and the consistency level used for the query.
 
 \subsection{Distributed Features}
 
@@ -115,7 +119,7 @@ Table~\ref{tab:features} lists the distributed features the project will demonst
 
 \section{Demo Scenario}
 
-We plan a live demo built around one rush-hour story. With station updates streaming into the cluster, we will show how data is sharded across the nodes, how quorum reads return the latest write, how the dispatch board keeps working as nodes fail and recover, and how a fifth node joins the running cluster.
+We plan a live demo built around one rush-hour story. With station updates streaming into the cluster, we will show how data is sharded across the nodes, how quorum reads return the latest write, how model training and the dispatch board keep working as nodes fail and recover, and how a fifth node joins the running cluster.
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}

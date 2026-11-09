@@ -46,7 +46,7 @@ CREATE TABLE station_status_latest (
   is_returning boolean
 );
 
--- Average departures and arrivals computed from station_trips_by_day, used for the board's forecast.
+-- Average departures and arrivals computed from station_trips_by_day, used as model input and as the baseline to beat.
 CREATE TABLE station_hourly_demand (
   station_id text,
   weekday tinyint,
@@ -55,3 +55,12 @@ CREATE TABLE station_hourly_demand (
   avg_arrivals double,
   PRIMARY KEY (station_id, weekday, hour)
 );
+
+-- Predictions from the per-station models, read by the dispatch board.
+CREATE TABLE station_demand_forecast (
+  station_id text,
+  forecast_hour timestamp,
+  predicted_departures double,
+  predicted_arrivals double,
+  PRIMARY KEY (station_id, forecast_hour)
+) WITH CLUSTERING ORDER BY (forecast_hour DESC);
