@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS station_status_latest (
   is_returning boolean
 );
 
--- Departures and arrivals per station and hour, from both trip years. Each training job reads one station's partition.
+-- Departures and arrivals per station and hour, from both trip years, used to train the shared model.
 CREATE TABLE IF NOT EXISTS station_hourly_counts (
   station_id text,
   hour_start timestamp,
@@ -70,7 +70,7 @@ CREATE TABLE IF NOT EXISTS station_hourly_demand (
   PRIMARY KEY (station_id, weekday, hour)
 );
 
--- Predictions from the per-station models, read by the dispatch board.
+-- Predictions from the shared model, read by the dispatch board.
 CREATE TABLE IF NOT EXISTS station_demand_forecast (
   station_id text,
   forecast_hour timestamp,
