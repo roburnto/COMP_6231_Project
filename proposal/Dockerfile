@@ -1,0 +1,14 @@
+FROM debian:12.11-slim
+
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends \
+        latexmk \
+        texlive-latex-base \
+        texlive-latex-recommended \
+        texlive-latex-extra \
+        texlive-fonts-recommended \
+        texlive-fonts-extra \
+        texlive-bibtex-extra \
+        texlive-plain-generic \
+        texlive-publishers \
+    && rm -rf /var/lib/apt/lists/*

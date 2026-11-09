@@ -1,0 +1,202 @@
+\documentclass[sigconf, nonacm]{acmart}
+
+\usepackage{listings}
+\usepackage{tabularx}
+
+\settopmatter{printacmref=false, printfolios=true}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+
+\lstset{
+  language=SQL,
+  basicstyle=\footnotesize\ttfamily,
+  keywordstyle=\bfseries,
+  columns=fullflexible,
+  keepspaces=true,
+  breaklines=true,
+  captionpos=t,
+  frame=tb,
+  morekeywords={CLUSTERING, ORDER, BY, WITH, DESC, date, timestamp, uuid, text, int, double, boolean, tinyint}
+}
+
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\begin{document}
+
+\title{Keeping BIXI Moving: COMP 6231 Project Proposal}
+
+\author{Abdullah Itani}
+\author{Mohamed Sanoko}
+\author{Roberto Rodriguez}
+\author{Carlo Aldabi}
+\affiliation{%
+  \institution{COMP 6231, Team 7}
+  \country{Canada}
+}
+
+\begin{abstract}
+We propose a live dispatch board that warns BIXI Montréal crews which stations are about to run out of bikes or docks. It records BIXI's public station feed as a continuous stream of writes into a replicated Apache Cassandra cluster running across four laptops, and uses 2026 trip history to forecast demand. A live demo will show the service sharding its data, tuning consistency, surviving node failures and growing without losing station updates.
+\end{abstract}
+
+\maketitle
+\pagestyle{plain}
+
+\section{Registration Details}
+
+Table~\ref{tab:registration} lists our registration details.
+
+\begin{table}[h]
+  \caption{Project registration details}
+  \label{tab:registration}
+  \small
+  \begin{tabularx}{\columnwidth}{@{}lY@{}}
+    \toprule
+    Field & Entry \\
+    \midrule
+    Group size & 4 \\
+    Distributed features & Data sharding through consistent hashing, replication with quorum consistency, fault tolerance, horizontal scaling \\
+    Systems & Apache Cassandra, Docker, VirtualBox VMs \\
+    Dataset topic & BIXI Montréal live station availability, with trip history for demand forecasting \\
+    Dataset size & 1.86\,GB trip history CSV for 2026 (369.6\,MB zip archive), plus recorded live station feed \\
+    Data source & BIXI Montréal open data~\cite{bixi-open-data} and BIXI GBFS feed~\cite{bixi-gbfs} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Introduction}
+
+During a summer rush hour, some downtown BIXI stations run out of bikes while others run out of free docks. Crews have limited time and trucks, so they need to know which stations will fail next, not only which have failed already.
+
+This is a write-heavy, always-on workload: every station reports its state around the clock, and a gap in that record means crews are working from stale information. A single database server would be both a bottleneck and a single point of failure, at exactly the moment the data is most needed. We will spread the data across several machines and keep multiple copies of it, so that losing a machine stops neither the incoming updates nor the dispatch board.
+
+\section{System}
+
+\subsection{Deployment}
+
+Each of the four laptops runs a VirtualBox Ubuntu VM with bridged networking, and Cassandra~\cite{cassandra-docs} runs in Docker inside each VM. This gives the project both virtualization and containerization. The cluster starts with four nodes, and a fifth node joins during the demo.
+
+\subsection{Data}
+
+Table~\ref{tab:data} lists the data sources.
+
+\begin{table*}
+  \caption{Data sources}
+  \label{tab:data}
+  \small
+  \begin{tabularx}{\textwidth}{@{}lYY@{}}
+    \toprule
+    Source & Files & Use \\
+    \midrule
+    \texttt{station\_status.json} & GBFS feed & Bikes and docks at each station over time, the main live stream \\
+    \texttt{station\_information.json} & GBFS feed & Station names, locations and capacity \\
+    BIXI 2026 trip history & 369.6\,MB zip archive containing one 1.86\,GB CSV of 9.5 million trips, January to August 2026 & Typical demand per station, by weekday and hour \\
+    \texttt{system\_information.json} & GBFS feed & System details \\
+    \texttt{vehicle\_types.json} & GBFS feed & Bike types \\
+    \texttt{system\_alerts.json} & GBFS feed & Service alerts \\
+    \bottomrule
+  \end{tabularx}
+\end{table*}
+
+\begin{table*}
+  \caption{Distributed features and owners}
+  \label{tab:features}
+  \small
+  \begin{tabularx}{\textwidth}{@{}llY@{}}
+    \toprule
+    Feature & Member & How Cassandra provides it \\
+    \midrule
+    Data sharding through consistent hashing & Abdullah Itani & The partition key is hashed onto a token ring, which decides the nodes that own each station-day \\
+    Replication with quorum consistency & Mohamed Sanoko & Each row has 3 replicas. \texttt{QUORUM} reads and writes each contact 2, and $2 + 2 > 3$ means their replica sets overlap \\
+    Fault tolerance & Roberto Rodriguez & There is no primary node, so requests continue when a node fails. Restarted nodes catch up on missed writes through hinted handoff \\
+    Horizontal scaling & Carlo Aldabi & A new node takes ownership of part of the token ring and streams that data from existing nodes \\
+    \bottomrule
+  \end{tabularx}
+\end{table*}
+
+A collector will poll the GBFS feed, which refreshes about every 10 seconds, write every station's state to Cassandra and save the raw snapshots. The demo can replay those snapshots if the feed is unavailable or BIXI is closed for the season. A Python pipeline will extract and clean the trip data, join it with station details and load it into Cassandra.
+
+\subsection{Data Model}
+
+\begin{sloppypar}
+The keyspace uses a replication factor of 3. \texttt{station\_status\_latest} holds each station's current state and is updated on every poll, so the board reads one row per station. \texttt{last\_seen\_at} records the latest poll that included the station, which stops quiet stations from looking stale. \texttt{station\_status\_history} stores each reported change as a time series. Its \texttt{reported\_at} value is the feed's per-station \texttt{last\_reported} time, so repeated polls overwrite the same row.
+\end{sloppypar}
+
+Each trip is stored twice in the history table, once as a departure and once as an arrival, so one read returns a station's full day. \texttt{station\_hourly\_demand} holds the average departures and arrivals computed from that history, per station, weekday and hour. All \texttt{day}, weekday and hour values use Montréal local time.
+
+\begin{lstlisting}
+CREATE TABLE station_trips_by_day (
+  station_id text,
+  day date,
+  event_time timestamp,
+  trip_id uuid,
+  direction text,
+  other_station_id text,
+  duration_sec int,
+  PRIMARY KEY ((station_id, day), event_time, trip_id)
+);
+
+CREATE TABLE stations (
+  station_id text PRIMARY KEY,
+  name text,
+  latitude double,
+  longitude double,
+  capacity int
+);
+
+CREATE TABLE station_status_history (
+  station_id text,
+  day date,
+  reported_at timestamp,
+  bikes_available int,
+  docks_available int,
+  is_installed boolean,
+  is_renting boolean,
+  is_returning boolean,
+  PRIMARY KEY ((station_id, day), reported_at)
+) WITH CLUSTERING ORDER BY (reported_at DESC);
+
+CREATE TABLE station_status_latest (
+  station_id text PRIMARY KEY,
+  reported_at timestamp,
+  last_seen_at timestamp,
+  bikes_available int,
+  docks_available int,
+  is_installed boolean,
+  is_renting boolean,
+  is_returning boolean
+);
+
+CREATE TABLE station_hourly_demand (
+  station_id text,
+  weekday tinyint,
+  hour tinyint,
+  avg_departures double,
+  avg_arrivals double,
+  PRIMARY KEY (station_id, weekday, hour)
+);
+\end{lstlisting}
+
+\subsection{Application}
+
+The dispatch board is a small web page that ranks stations by risk. For each station, it takes the expected net flow for the coming hour from \texttt{station\_hourly\_demand} and applies it to the current state. A station is forecast to empty when its bikes would reach zero, and to fill up when net inflow would use all of its available docks. Those stations rise to the top, and stations that are out of service are excluded. The page also shows how recent each station's data is and the consistency level used for the query.
+
+\subsection{Distributed Features}
+
+Table~\ref{tab:features} assigns one feature to each member.
+
+\section{Demo Scenario}
+
+The presentation and demo are 5 minutes each. The demo follows one rush-hour story.
+
+\begin{enumerate}
+  \item \textbf{Cluster overview:} \texttt{nodetool status} shows four healthy nodes, station updates stream in, and the dispatch board ranks the stations at risk.
+  \item \textbf{Sharding:} \texttt{nodetool getendpoints} shows which nodes hold that station-day, and that a different key maps to a different set of nodes.
+  \item \textbf{Quorum:} the same query runs at \texttt{QUORUM}, with an explanation of why the read sees the latest write.
+  \item \textbf{Fault tolerance:} stop one node, and the board keeps updating at \texttt{QUORUM}. Stop a second node and some \texttt{QUORUM} queries fail, so the board switches to \texttt{ONE} and marks its data as possibly stale.
+  \item \textbf{Recovery:} restart the nodes, show them return to the cluster, and confirm the station updates written during the outage are present.
+  \item \textbf{Scaling:} add the fifth node and follow its status and data streaming in \texttt{nodetool}.
+\end{enumerate}
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}
