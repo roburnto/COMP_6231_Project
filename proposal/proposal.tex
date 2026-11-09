@@ -1,22 +1,9 @@
 \documentclass[sigconf, nonacm]{acmart}
 
-\usepackage{listings}
 \usepackage{tabularx}
 
 \settopmatter{printacmref=false, printfolios=true}
 \renewcommand\footnotetextcopyrightpermission[1]{}
-
-\lstset{
-  language=SQL,
-  basicstyle=\footnotesize\ttfamily,
-  keywordstyle=\bfseries,
-  columns=fullflexible,
-  keepspaces=true,
-  breaklines=true,
-  captionpos=t,
-  frame=tb,
-  morekeywords={CLUSTERING, ORDER, BY, WITH, DESC, date, timestamp, uuid, text, int, double, boolean, tinyint}
-}
 
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 
@@ -88,7 +75,7 @@ Table~\ref{tab:data} lists the data sources.
     \midrule
     \texttt{station\_status.json} & GBFS feed & Bikes and docks at each station over time, the main live stream \\
     \texttt{station\_information.json} & GBFS feed & Station names, locations and capacity \\
-    BIXI 2026 trip history & 369.6\,MB zip archive containing one 1.86\,GB CSV of 9.5 million trips, January to August 2026 & Typical demand per station, by weekday and hour \\
+    BIXI 2026 trip history & Trip archive (1.86\,GB CSV) & Typical demand per station, by weekday and hour \\
     \texttt{system\_information.json} & GBFS feed & System details \\
     \texttt{vehicle\_types.json} & GBFS feed & Bike types \\
     \texttt{system\_alerts.json} & GBFS feed & Service alerts \\
@@ -116,68 +103,11 @@ A collector will poll the GBFS feed, which refreshes about every 10 seconds, wri
 
 \subsection{Data Model}
 
-\begin{sloppypar}
-The keyspace uses a replication factor of 3. \texttt{station\_status\_latest} holds each station's current state and is updated on every poll, so the board reads one row per station. \texttt{last\_seen\_at} records the latest poll that included the station, which stops quiet stations from looking stale. \texttt{station\_status\_history} stores each reported change as a time series. Its \texttt{reported\_at} value is the feed's per-station \texttt{last\_reported} time, so repeated polls overwrite the same row.
-\end{sloppypar}
-
-Each trip is stored twice in the history table, once as a departure and once as an arrival, so one read returns a station's full day. \texttt{station\_hourly\_demand} holds the average departures and arrivals computed from that history, per station, weekday and hour. All \texttt{day}, weekday and hour values use Montréal local time.
-
-\begin{lstlisting}
-CREATE TABLE station_trips_by_day (
-  station_id text,
-  day date,
-  event_time timestamp,
-  trip_id uuid,
-  direction text,
-  other_station_id text,
-  duration_sec int,
-  PRIMARY KEY ((station_id, day), event_time, trip_id)
-);
-
-CREATE TABLE stations (
-  station_id text PRIMARY KEY,
-  name text,
-  latitude double,
-  longitude double,
-  capacity int
-);
-
-CREATE TABLE station_status_history (
-  station_id text,
-  day date,
-  reported_at timestamp,
-  bikes_available int,
-  docks_available int,
-  is_installed boolean,
-  is_renting boolean,
-  is_returning boolean,
-  PRIMARY KEY ((station_id, day), reported_at)
-) WITH CLUSTERING ORDER BY (reported_at DESC);
-
-CREATE TABLE station_status_latest (
-  station_id text PRIMARY KEY,
-  reported_at timestamp,
-  last_seen_at timestamp,
-  bikes_available int,
-  docks_available int,
-  is_installed boolean,
-  is_renting boolean,
-  is_returning boolean
-);
-
-CREATE TABLE station_hourly_demand (
-  station_id text,
-  weekday tinyint,
-  hour tinyint,
-  avg_departures double,
-  avg_arrivals double,
-  PRIMARY KEY (station_id, weekday, hour)
-);
-\end{lstlisting}
+The keyspace uses a replication factor of 3. Separate tables hold station details, each station's current state, its status history, trip history and expected hourly demand. History is partitioned by station and day, so each station-day is placed on the token ring independently.
 
 \subsection{Application}
 
-The dispatch board is a small web page that ranks stations by risk. For each station, it takes the expected net flow for the coming hour from \texttt{station\_hourly\_demand} and applies it to the current state. A station is forecast to empty when its bikes would reach zero, and to fill up when net inflow would use all of its available docks. Those stations rise to the top, and stations that are out of service are excluded. The page also shows how recent each station's data is and the consistency level used for the query.
+The dispatch board is a small web page that ranks stations by risk. It combines each station's current bikes and docks with its expected net flow for the coming hour, based on trip history for the same weekday and hour. The page also shows how recent each station's data is and the consistency level used for the query.
 
 \subsection{Distributed Features}
 
