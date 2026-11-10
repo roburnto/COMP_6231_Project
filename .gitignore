@@ -10,6 +10,10 @@ data/raw/trip_history/*
 # Per-machine cluster settings
 cluster/lan.env
 
+# Personal Claude Code settings and worktrees
+.claude/settings.local.json
+.claude/worktrees/
+
 # LaTeX build output
 proposal/build/
 

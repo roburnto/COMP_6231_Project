@@ -1,0 +1,240 @@
+# COMP 6231 Project: Keeping BIXI Moving
+
+Course project for COMP 6231 (Fall 2026), Team 7: Abdullah Itani, Mohamed Sanoko, Roberto Rodriguez, Carlo Aldabi.
+
+`proposal/proposal.tex` is the proposal for the TA. This file holds the working context behind it.
+
+## Repository
+
+Raw data collection, the cluster setup and the trip pipeline exist so far. The live Cassandra writer, forecasting, the dispatch board and the Cluster View are not built yet. All tooling runs in Docker, with nothing installed on the host.
+
+|Path|Purpose|Docker names|
+|-|-|-|
+|`collector/`, `docker-compose.yml`|Records the five English GBFS feeds|Project `comp6231-bixi-dispatch`, container `comp6231-bixi-gbfs-feed-collector`|
+|`proposal/`, `proposal/docker-compose.yml`|Builds the proposal PDF, separately from the collector|Project `comp6231-bixi-proposal`, container `comp6231-bixi-proposal-latex-builder`|
+|`cassandra/schema.cql`|Keyspace and draft table definitions|None|
+|`cluster/`|Cassandra and Ray nodes, on one device or on laptops|Project `comp6231-bixi-cluster`, containers `comp6231-bixi-cassandra-N` and `comp6231-bixi-ray-worker-N`|
+|`pipeline/`|Ray jobs that clean the trip CSVs and load Cassandra|Service `trip-data-pipeline` in the `cluster/` Compose files|
+|`AGENTS.md`, `.claude/`|Rules for AI tools, plus shared Claude Code permissions, skills and a review agent|None|
+|`data/raw/gbfs/`|Collector output, not tracked by git|None|
+|`data/raw/trip_history/`|Trip CSVs for 2025 and 2026, placed by hand, not tracked by git|None|
+
+## Project Summary
+
+A live dispatch board that warns BIXI Montréal crews which stations are about to run out of bikes or docks. Live station status is the centre of the project, and trip history supports it.
+
+Stack: Apache Cassandra (replication factor 3) and Ray in Docker, inside bridged VirtualBox Ubuntu VMs. Four nodes on four laptops, plus a fifth node added during the demo. The fifth node can be a second VM on the strongest laptop.
+
+## Decisions and Constraints
+
+- Everything must be completely free and able to run across multiple laptops.
+- Flink and Couchbase were considered and rejected. MongoDB is not accepted by the course.
+- The AI part is distributed machine learning, not agents: one shared gradient-boosted demand model, trained across all the workers with Ray and LightGBM on CPUs, with the data split between them and no paid services, GPUs or LLMs. Station is a model input.
+- The cluster runs either on one device or across laptops. Application code only reads `CASSANDRA_CONTACT_POINTS`, `RAY_ADDRESS` and `TRIP_DATA_DIR`, so it never knows which one it is on. `cluster/node-base.yml` is the single definition of a node.
+- The proposal stays a high-level proposal. Do not update it with implementation detail.
+- Recorded GBFS snapshots are shared through a private Backblaze B2 bucket, uploaded hourly by a container. The trip zip is not uploaded, because anyone can download it from BIXI.
+- Only one machine runs the collector at a time. Collection must not be redundant: first start pulls only missing archive files, and restarts resume from the last stored snapshot.
+- Keep one document per purpose: `proposal/proposal.tex` for the proposal, this file for context and tasks, `AGENTS.md` for rules that AI tools follow, `README.md` for running things, `data/README.md` for the raw data format.
+- `proposal/proposal.tex` must never mention other teams.
+- Another team uses Citi Bike trips with PostgreSQL and LangGraph, so keep this project focused on live station data and distributed behaviour rather than plain trip analysis.
+
+## Grading Rubric (25 points)
+
+|Area|Item|Points|
+|-|-|-|
+|Datasets|Size over 500 MB|1|
+|Datasets|More than 3 files|0.5|
+|Datasets|Data preparation, processing, formatting and ingestion|0.5|
+|System|Interesting story|2|
+|System|Demo of at least 3 distributed features|7|
+|System|At least 2 of virtualization, containerization, cloud, VM|3|
+|Distributed|Present at least 3 features, one per member|4|
+|Distributed|Clarity and timing (5 min presentation, 5 min demo)|2|
+|Distributed|Application or examples|2|
+|Writing|At least 3 pages in VLDB LaTeX format|1|
+|Writing|Layout: Abstract, Introduction, System, Demo Scenario|1|
+|Writing|Clarity and quality of writing|1|
+
+An older course spec asks for a dataset of at least 1 GB and a 4-page report in PVLDB style (<http://vldb.org/pvldb/vol14-formatting/>). Aim to satisfy both versions.
+
+## Distributed Features
+
+Nothing is assigned to a specific member yet.
+
+|Feature|Course link|
+|-|-|
+|Data sharding through consistent hashing|Chord ring, week 6|
+|Replication with quorum consistency|Quorums, week 9|
+|Fault tolerance|Weeks 9 and 10|
+|Horizontal scaling|Scaling, week 1|
+
+## Demo Plan
+
+Not built yet. The presentation and demo are 5 minutes each, and the demo follows one rush-hour story.
+
+1. Cluster overview: `nodetool status` shows four healthy nodes, station updates stream in, and the dispatch board ranks the stations at risk.
+2. Sharding: `nodetool getendpoints` shows which nodes hold a station-day, and that a different key maps to a different set of nodes.
+3. Quorum: the same query runs at `QUORUM`, with an explanation of why the read sees the latest write.
+4. Fault tolerance: stop one node, and the board keeps updating at `QUORUM`. Stop a second node and some `QUORUM` queries fail, so the board switches to `ONE` and marks its data as possibly stale. Stop a Ray worker during training, and the job still finishes.
+5. Recovery: restart the nodes, show them return to the cluster, and confirm the station updates written during the outage are present.
+6. Scaling: add the fifth node and follow its status and data streaming in `nodetool`.
+
+## Registration Sheet Entries
+
+Keep these short, like the other rows on the sheet.
+
+|Column|Entry|
+|-|-|
+|Session|Blank|
+|Group Size|4|
+|DS features|Data Sharding, Replication, Fault Tolerance, Horizontal Scaling|
+|System(s)|Cassandra, Ray, Docker, VirtualBox|
+|Datasets topic|BIXI Station Availability|
+|Datasets Size|4.7 GB|
+|Data Source|BIXI Open Data / GBFS|
+
+## Data
+
+### Trip History
+
+There are two CSVs totalling 4.66 GB and 23,753,414 trips, with no overlap in dates. The 2025 file is 2.80 GB with 14,249,363 trips covering the full year. The 2026 file is 1.86 GB with 9,504,051 trips from January to August, and comes from a 369.6 MB zip. Both have these columns:
+
+```text
+STARTSTATIONNAME,STARTSTATIONARRONDISSEMENT,STARTSTATIONLATITUDE,STARTSTATIONLONGITUDE,ENDSTATIONNAME,ENDSTATIONARRONDISSEMENT,ENDSTATIONLATITUDE,ENDSTATIONLONGITUDE,STARTTIMEMS,ENDTIMEMS
+```
+
+Data-preparation work:
+
+- There is no trip ID, so generate one.
+- There is no duration, so calculate it as `ENDTIMEMS - STARTTIMEMS`.
+- There is no station ID, so match trips to feed stations by name or coordinates.
+
+### GBFS Feed
+
+Version 2.2, with a TTL of 10 seconds. English feeds:
+
+- <https://gbfs.velobixi.com/gbfs/2-2/en/station_status.json>
+- <https://gbfs.velobixi.com/gbfs/2-2/en/station_information.json>
+- <https://gbfs.velobixi.com/gbfs/2-2/en/system_information.json>
+- <https://gbfs.velobixi.com/gbfs/2-2/en/vehicle_types.json>
+- <https://gbfs.velobixi.com/gbfs/2-2/en/system_alerts.json>
+
+French versions use `/fr/` in place of `/en/`.
+
+### Trip History Uses
+
+The proposal currently uses trip history only for the demand forecast. The other uses below are ideas not yet in the proposal.
+
+|Use|Description|
+|-|-|
+|Demand forecast|Average departures and arrivals per station, by weekday and hour|
+|Replay as a live stream|Write a real rush hour into the cluster at high speed, so failures happen under real load and the demo works when BIXI is closed|
+|Bike movement patterns|Count trips between station pairs to warn destination stations early|
+|Forecast testing|Predict an hour from past data and compare with what happened, to report accuracy|
+
+Replay is the recommended addition. It needs a starting bike count per station, for example from a recorded feed snapshot. Trips do not record starting counts or bikes moved by truck, so replayed counts drift over time. State this limitation in the report.
+
+### Data Findings for Later
+
+Checked on 2026-11-09 against the live feeds and the full 2026 archive. The schema changes are in `cassandra/schema.cql`, and the rest are rules for the build. The proposal only describes the design at a high level.
+
+- Station IDs join exactly between `station_information` and `station_status` (1,114 each), and bikes + docks + disabled equals `capacity` at every station.
+- `last_reported` is per station and event-driven (median age about 13 minutes), with some implausible values near the 1970 epoch. Use it for `reported_at` so repeat polls overwrite one row.
+- The status schema has no out-of-service flags (`is_installed`, `is_renting`, `is_returning`), and a station filling up should be judged by docks, because disabled docks make `capacity` unreliable.
+- Trip times are UTC epoch milliseconds, so bucket by America/Montreal. April to August holds 97.5% of trips.
+- Exact name, then normalized name, then nearest station within 100 m matches 95.9% of 18.96 million trip endpoints in 2026. 31 feed stations have no match. The pipeline measured 95.8% for 2026 and 91.0% for 2025.
+- 44,403 trips have no end station, 113,197 last under 60 seconds, and 3,245 last over 24 hours. There are no exact duplicate rows.
+- BIXI reshuffles list order between refreshes, so comparing snapshots must ignore list order.
+- Recordings made from November will not contain a real summer rush hour, which bears on the replay decision.
+
+## Open Tasks
+
+### Next Steps
+
+1. Update the registration sheet (add Ray, dataset size 4.7 GB), and mention Cassandra to the TAs, since it is not on their list.
+2. Replace the Backblaze key that was shared in chat, and create a read-only key for the team.
+3. Keep GBFS recording through at least 16 November, so there is a full week. It only runs while the recording PC is on.
+4. Commit the cluster and schema work.
+5. Choose who takes each task below. None are assigned yet.
+6. Agree on `cassandra/schema.cql`. This is the only step that must come first, because the tables are the contract between tasks.
+7. Build the four tasks in parallel on the one-device cluster, and decide whether to add replay and movement patterns.
+8. Integrate on the real four-laptop cluster over your own router, and confirm the data fits on the laptops.
+9. Run full timed rehearsals, and finish the report and slides.
+
+### Rules for Every Task
+
+|Rule|Detail|
+|-|-|
+|Schema|`cassandra/schema.cql` is the only definition of tables|
+|Time|`day`, weekday and hour use America/Montreal. Raw timestamps stay UTC|
+|Docker|Each component has its own folder and Compose file, with `comp6231-bixi-*` names and nothing installed on the host|
+|Code|Follow the collector's pattern: one class per file, Protocols in `ports/`, wiring only in `__main__.py`|
+|Raw data|`data/raw/` is read-only input, in the format in `data/README.md`|
+|Local development|Use the one-device cluster, with real replication. Insert a small sample of rows until another task's real data arrives|
+|Cluster access|Read only `CASSANDRA_CONTACT_POINTS`, `RAY_ADDRESS` and `TRIP_DATA_DIR`, and never hard-code node addresses|
+|Git|One branch per task, and a different member reviews each pull request|
+
+### Task 1: Data and Sharding
+
+Build `pipeline/`: Ray jobs that process both CSVs across the nodes. Each CSV is split into byte-range chunks at line boundaries. A map job per chunk cleans rows, matches stations (exact name, normalized name, then within 100 m), generates UUIDv5 trip IDs, writes trip rows and groups hourly counts by station. A reduce job per group of stations merges the counts and writes them as final values, so a rerun job cannot double count. Load only 2026 into `station_trips_by_day`, and use both years for `station_hourly_counts` and `station_hourly_demand`. Writes `stations`, `station_trips_by_day`, `station_hourly_counts` and `station_hourly_demand`. Covers data sharding and demo step 2.
+
+Done when:
+
+- The 23,753,414 input rows reconcile to loaded, skipped and unmatched counts.
+- 2025's station match rate is reported.
+- Running the load twice leaves row counts unchanged.
+- `nodetool getendpoints` shows different replica sets for two station-days.
+- Stopping a Ray worker partway through still produces the same final row counts.
+- Load time is reported for one worker and for all four.
+
+Status: built, and checked on the one-device cluster. A full run reconciled all 23,753,414 rows in about 10 minutes, and stored totals matched an independent recount. The 8-chunk sample took 87 s with four workers and 208 s with one, so writes to Cassandra limit the speedup. Hourly counts and demand are loaded. Only a 1.3 million row sample of trip rows is loaded, so the full 2026 load and the run across real laptops are still to do. Expect about 20 minutes for the full load, estimated from the sample.
+
+### Task 2: Live Pipeline and Quorum
+
+Build a `CassandraSink` implementing `SnapshotSink` from `collector/src/bixi_collector/ports/snapshot_sink.py`, a writer service, a replay command for recorded snapshots, and `dispatch-board/`, the small page that ranks stations. Write history keyed by `last_reported`, and write `station_status_latest` on every poll, at `QUORUM`. The board reads latest state and forecasts one station at a time. Writes `station_status_history` and `station_status_latest`. Covers replication with quorum, demo step 3, and the board used in demo steps 1 and 4.
+
+Done when:
+
+- Sustained writes reach about 100 per second.
+- Replaying the same snapshots twice leaves row counts unchanged.
+- CQL `TRACING ON` shows a `QUORUM` read contacting 2 of 3 replicas.
+- The board ranks by forecast empty (bikes) or full (docks), excludes out-of-service stations, and falls back from `QUORUM` to `ONE` with a stale marker.
+- A Cluster View page beside the board, built for the demo, shows live node status, the replicas for a chosen station-day, `QUORUM` success and failure counts, write rate, the fifth node joining, and pipeline progress.
+
+### Task 3: Forecasting and Fault Tolerance
+
+Build `forecasting/`. Train one shared gradient-boosted model across all the Ray workers, with the training data split between them and the station as a model input. Read `station_hourly_counts` and `station_hourly_demand`, and write predictions to `station_demand_forecast`. Start with a short trial on the one-device cluster, because distributed LightGBM on Ray and its recovery from a lost worker have not been tested yet. Covers fault tolerance and demo steps 4 and 5.
+
+Done when:
+
+- Training on January 2025 to July 2026 reports August 2026 accuracy against the weekday-and-hour average, whichever wins.
+- Training finishes when a Ray worker's machine is stopped.
+- With one Cassandra node down, the board keeps updating at `QUORUM`. With two down, some reads fail and it switches to `ONE` with the stale marker.
+- After restart, updates written during the outage are present.
+
+### Task 4: Cluster and Scaling
+
+`cluster/` works on one device. Take it to the laptops: the VirtualBox Ubuntu VM recipe, static addresses, the router network, firewall rules, and a copy of the CSVs on every VM. Check every laptop first: RAM, and whether VirtualBox runs acceptably beside Hyper-V and Docker Desktop. Covers horizontal scaling and demo steps 1 and 6.
+
+Done when:
+
+- `nodetool status` shows four nodes `UN` across four laptops, with Ray workers on the same VMs.
+- The fifth node's join is rehearsed and timed, with token ownership shown before and after.
+- There is a fallback for a join that outlasts the demo slot.
+
+### Shared by All Tasks
+
+- Each task contributes its report subsection to the PVLDB report (at least 4 pages, to satisfy both specs).
+- Presentation: 1 minute of story, then 1 minute per feature. Demo: under 1 minute per step.
+
+## Known Risks
+
+- Disk use: each trip is stored twice with 3 copies, so about 6 times the CSV size before Cassandra's compression, spread over the nodes. Loading only 2026 trips keeps this to about 11 GB, and 2025 goes in only as hourly counts.
+- The one-device cluster cannot test Wi-Fi latency, clock drift or a laptop losing power. An idle local node already uses about 1.7 GB of its 2 GB limit, so watch for out-of-memory restarts under heavy load.
+- Loading and streaming over Wi-Fi will be slow. Load data before the demo, and rehearse and time the fifth node joining, since it may not finish within the demo.
+- Campus Wi-Fi may block laptop-to-laptop traffic. Use your own router or a phone hotspot for the demo.
+- Cassandra has no built-in dashboard, so the demo relies on the Cluster View page from Task 2. Ray has its own dashboard on port 8265.
+
+## Working Preferences
+
+@AGENTS.md

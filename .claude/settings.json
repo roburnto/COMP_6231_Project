@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(docker ps *)",
+      "Bash(docker logs *)",
+      "Bash(docker exec comp6231-bixi-cassandra-1 nodetool status)",
+      "Bash(docker exec comp6231-bixi-ray-head ray status --address 127.0.0.1:6379)",
+      "PowerShell(docker ps *)",
+      "PowerShell(docker logs *)",
+      "PowerShell(docker exec comp6231-bixi-cassandra-1 nodetool status)",
+      "PowerShell(docker exec comp6231-bixi-ray-head ray status --address 127.0.0.1:6379)"
+    ],
+    "ask": [
+      "Bash(git commit *)",
+      "Bash(git push *)",
+      "Bash(docker volume rm *)",
+      "Bash(docker volume prune *)",
+      "Bash(docker system prune *)",
+      "PowerShell(git commit *)",
+      "PowerShell(git push *)",
+      "PowerShell(docker volume rm *)",
+      "PowerShell(docker volume prune *)",
+      "PowerShell(docker system prune *)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./cluster/lan.env)"
+    ]
+  }
+}

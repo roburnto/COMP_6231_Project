@@ -1,0 +1,47 @@
+# Agent Instructions
+
+Rules for any AI coding tool working in this repository. Read `CLAUDE.md` before changing anything, because it holds the project context, decisions, data findings and task definitions. `README.md` explains how to run things.
+
+## Rules That Always Apply
+
+- Never run `git commit` or `git push` unless explicitly asked, including the first commit in this repo.
+- Never read, print or commit `.env` or `cluster/lan.env`, and never put keys in chat.
+- All tooling runs in Docker. Install nothing on the host, and do not change shell profiles or the persistent `PATH`.
+- Treat `data/raw/` as read-only input.
+- Ask before stopping `gbfs-feed-collector` or `gbfs-archive-uploader`, and before deleting Docker volumes. Volumes hold loaded data, and a stopped collector leaves a permanent gap in the recording.
+- Only one machine runs the collector at a time.
+- Do not assign tasks to named team members.
+- Everything must stay free and able to run across multiple laptops.
+- Implement only what the rubric and proposal require, with no extra features.
+
+## Proposal
+
+- `proposal/proposal.tex` stays high level: tools, dataset, what is done with it, and how the distributed features are implemented.
+- Do not update it with implementation detail.
+- It must never mention other teams.
+
+## Python
+
+- Each component is a proper installable project with one class per file, and each file is named after its class.
+- Docstrings use the Google style, and code must pass Ruff format and lint.
+- Put code comments on their own line above the code, as one line, never trailing.
+- Follow the rules in the "Rules for Every Task" section of `CLAUDE.md`.
+
+## Markdown
+
+- Avoid lines that are only bold text, and `---` dividers.
+- Use minimal `|-|-|` table separators.
+- Keep one document per purpose, and do not add a new document that overlaps an existing one.
+
+## Checks
+
+Run from the repository root. Tests run inside the Docker build, so a failing test fails the build.
+
+|Component|Tests|Ruff|
+|-|-|-|
+|`collector/`|`docker build -f collector/Dockerfile --target test .`|`docker run --rm -v "${PWD}/collector:/io" ghcr.io/astral-sh/ruff:0.17.2 check`|
+|`pipeline/`|`docker build --target test pipeline`, after the cluster's worker image is built|`docker run --rm -v "${PWD}/pipeline:/io" ghcr.io/astral-sh/ruff:0.17.2 check`|
+
+Add `format --check` in place of `check` to test formatting without changing files.
+
+Report results as they happened. A cluster result only counts if it was run, so say when something was checked only on one device and not on real laptops.
