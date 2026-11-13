@@ -89,3 +89,13 @@ def test_throughput_uses_the_phase_duration() -> None:
 
     assert report["levels"]["ONE"]["write"]["throughput_per_second"] == 20.0
     assert report["deployment"] == "laptops"
+
+
+def test_benchmark_rows_expire_after_a_day() -> None:
+    """Every benchmark insert carries a one-day TTL, so runs leave no rows behind."""
+    session = FakeSession()
+
+    _run(session)
+
+    inserts = {cql for cql, _, _ in session.executed if cql.startswith("INSERT")}
+    assert inserts and all(cql.endswith("USING TTL 86400") for cql in inserts)

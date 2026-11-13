@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime, timedelta
 from unittest.mock import Mock
 
 import pytest
+from cassandra.query import UNSET_VALUE
 
 from bixi_collector.adapters.cassandra_request_runner import CassandraRequestRunner
 from bixi_collector.adapters.cassandra_sink import CassandraSink, write_timestamp
@@ -92,7 +93,7 @@ def test_epoch_report_updates_only_latest() -> None:
 
     assert _history(session) == []
     [(_, latest, _)] = _latest(session)
-    assert latest[1] is None
+    assert latest[1] is UNSET_VALUE
     assert latest[2] == FETCHED_AT
 
 
@@ -137,3 +138,21 @@ def test_failed_writes_raise_and_are_retried() -> None:
 
     assert len(_history(session)) == 2
     assert len(session.tables["station_status_history"]) == 1
+
+
+def test_missing_values_are_unset_not_null() -> None:
+    """Absent flags bind as unset, so Cassandra writes no tombstone cells."""
+    session = FakeSession()
+    snapshot = Snapshot(
+        "station_status",
+        FETCHED_AT,
+        {"data": {"stations": [{"station_id": "s1", "last_reported": REPORTED}]}},
+    )
+
+    _sink(session).write(snapshot)
+
+    [(_, history, _)] = _history(session)
+    [(_, latest, _)] = _latest(session)
+    assert history[3:8] == (UNSET_VALUE,) * 5
+    assert latest[3:8] == (UNSET_VALUE,) * 5
+    assert None not in history and None not in latest

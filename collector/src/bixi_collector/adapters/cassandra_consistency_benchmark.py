@@ -5,15 +5,15 @@ from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
-from bixi_collector.adapters.cassandra_request_runner import CassandraRequestRunner
 from bixi_collector.domain.benchmark_report import BenchmarkReport
 from bixi_collector.domain.cassandra_request import CassandraRequest
 from bixi_collector.domain.latency_summary import LatencySummary
 from bixi_collector.domain.phase_result import PhaseResult
+from bixi_collector.ports.request_runner import RequestRunner
 from bixi_collector.services.station_status_rows import MONTREAL
 
 TABLE = "station_status_history"
-# Synthetic stations never match a feed station, so the board and the model never read them.
+# Synthetic stations match no feed station, and their rows expire after a day (TTL 86400).
 STATION_PREFIX = "benchmark-"
 # Spreading keys over many partitions makes every node act as a replica.
 PARTITIONS = 64
@@ -21,7 +21,7 @@ LEVELS = ("ONE", "QUORUM", "ALL")
 
 INSERT = (
     f"INSERT INTO {TABLE} (station_id, day, reported_at, bikes_available, docks_available)"
-    " VALUES (?, ?, ?, ?, ?)"
+    " VALUES (?, ?, ?, ?, ?) USING TTL 86400"
 )
 SELECT = f"SELECT bikes_available FROM {TABLE} WHERE station_id = ? AND day = ? AND reported_at = ?"
 
@@ -32,7 +32,7 @@ class CassandraConsistencyBenchmark:
     def __init__(
         self,
         session: Any,
-        runner: CassandraRequestRunner,
+        runner: RequestRunner,
         deployment: str,
         concurrency: int,
         clock: Callable[[], float] = time.perf_counter,
@@ -41,7 +41,7 @@ class CassandraConsistencyBenchmark:
 
         Args:
             session: An open Cassandra session in the project keyspace.
-            runner: Sends requests concurrently and logs each one.
+            runner: Sends requests and returns one record per request.
             deployment: Where the cluster runs, one device or laptops.
             concurrency: Requests the runner allows in flight, for the report.
             clock: Monotonic clock in seconds, used for throughput.

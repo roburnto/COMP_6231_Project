@@ -6,21 +6,19 @@ import os
 import signal
 import threading
 import time
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from bixi_collector.adapters.background_sink import BackgroundSink
-from bixi_collector.adapters.cassandra_connection import CassandraConnection
-from bixi_collector.adapters.cassandra_consistency_benchmark import CassandraConsistencyBenchmark
-from bixi_collector.adapters.cassandra_request_runner import CassandraRequestRunner
-from bixi_collector.adapters.cassandra_sink import STATION_STATUS_FEED, CassandraSink
 from bixi_collector.adapters.data_hash_change_detector import DataHashChangeDetector
 from bixi_collector.adapters.fan_out_sink import FanOutSink
 from bixi_collector.adapters.gzip_jsonl_history import GzipJsonlHistory
 from bixi_collector.adapters.gzip_jsonl_sink import GzipJsonlSink
 from bixi_collector.adapters.http_feed_fetcher import HttpFeedFetcher
 from bixi_collector.adapters.jsonl_request_log import JsonlRequestLog
+from bixi_collector.adapters.summary_request_log import SummaryRequestLog
 from bixi_collector.benchmark_settings import BenchmarkSettings
 from bixi_collector.domain.feed_descriptor import FeedDescriptor
 from bixi_collector.domain.poll_timing import PollTiming
@@ -28,6 +26,7 @@ from bixi_collector.domain.replay_report import ReplayReport
 from bixi_collector.ports.change_detector import ChangeDetector
 from bixi_collector.ports.feed_fetch_error import FeedFetchError
 from bixi_collector.ports.feed_fetcher import FeedFetcher
+from bixi_collector.ports.request_log import RequestLog
 from bixi_collector.ports.snapshot_history import SnapshotHistory
 from bixi_collector.ports.snapshot_sink import SnapshotSink
 from bixi_collector.replay_settings import ReplaySettings
@@ -38,11 +37,17 @@ from bixi_collector.services.snapshot_replay import SnapshotReplay
 from bixi_collector.settings import Settings
 from bixi_collector.writer_settings import WriterSettings
 
+# The driver is imported only when Cassandra is used, so the plain collector never loads it.
+if TYPE_CHECKING:
+    from bixi_collector.adapters.cassandra_connection import CassandraConnection
+
 logger = logging.getLogger("bixi_collector")
 
 # Snapshots waiting for Cassandra. Older ones are dropped first, since newer ones supersede them.
 _LIVE_QUEUE_CAPACITY = 8
 _LIVE_CLOSE_SECONDS = 10
+# The live writer logs one summary line per window instead of one line per request.
+_LIVE_SUMMARY_SECONDS = 60
 
 
 def _configure_logging(level: str) -> None:
@@ -67,6 +72,23 @@ def _require_writer_settings() -> WriterSettings:
     if writer is None:
         raise SystemExit("CASSANDRA_CONTACT_POINTS must be set")
     return writer
+
+
+def _live_writer_settings(env: Mapping[str, str]) -> WriterSettings | None:
+    """Load the collector's optional Cassandra settings without ever stopping recording.
+
+    Args:
+        env: Environment variables to read from.
+
+    Returns:
+        The settings, or None if Cassandra is not configured or a setting is invalid.
+    """
+    try:
+        return WriterSettings.from_env(env)
+    # A bad Cassandra setting must not stop the raw recording, so it only disables the writer.
+    except ValueError as error:
+        logger.error("Cassandra writer disabled, invalid setting: %s", error)
+        return None
 
 
 def _write_report(results_dir: Path, experiment: str, started_at: datetime, report: Any) -> Path:
@@ -138,28 +160,43 @@ def _resume_from_history(
             logger.info("%s: resuming after %s", feed.name, snapshot.fetched_at.isoformat())
 
 
-def _live_cassandra_sink(writer: WriterSettings, connection: CassandraConnection) -> SnapshotSink:
+def _live_cassandra_sink(
+    writer: WriterSettings, connection: "CassandraConnection", request_log: RequestLog
+) -> SnapshotSink:
     """Connect to Cassandra and build the sink the collector writes to.
 
     Args:
         writer: Cassandra and results settings.
-        connection: The connection to open.
+        connection: The connection to open, closed again if the sink cannot be built.
+        request_log: Receives every request, shared by all connection attempts.
 
     Returns:
-        A sink writing station_status at QUORUM and logging each request.
+        A sink writing station_status at QUORUM.
+
+    Raises:
+        Exception: Any driver error, after the connection has been closed.
     """
+    from bixi_collector.adapters.cassandra_request_runner import CassandraRequestRunner
+    from bixi_collector.adapters.cassandra_sink import STATION_STATUS_FEED, CassandraSink
+
     session = connection.open()
-    request_log = JsonlRequestLog(writer.results_dir / "live-writer.jsonl")
-    runner = CassandraRequestRunner(session, request_log, writer.concurrency)
+    # A failed attempt must not leave driver threads and sockets behind before the next retry.
+    try:
+        sink = CassandraSink(
+            session, CassandraRequestRunner(session, request_log, writer.concurrency)
+        )
+    except Exception:
+        connection.close()
+        raise
     logger.info("Connected to Cassandra, writing %s", STATION_STATUS_FEED)
-    return CassandraSink(session, runner)
+    return sink
 
 
 def main() -> None:
     """Build the collector from the environment and poll until a stop signal."""
     settings = Settings.from_env(os.environ)
-    writer = WriterSettings.from_env(os.environ)
     _configure_logging(settings.log_level)
+    writer = _live_writer_settings(os.environ)
 
     stop = threading.Event()
     for signal_number in (signal.SIGTERM, signal.SIGINT):
@@ -177,12 +214,18 @@ def main() -> None:
     sink: SnapshotSink = files
     background: BackgroundSink | None = None
     connection: CassandraConnection | None = None
+    summary: SummaryRequestLog | None = None
     # Without Cassandra settings the collector writes only the raw files, exactly as before.
     if writer is not None:
-        live_connection = CassandraConnection(writer)
-        connection = live_connection
+        from bixi_collector.adapters import cassandra_connection
+
+        live_connection = cassandra_connection.CassandraConnection(writer)
+        live_summary = SummaryRequestLog(
+            writer.results_dir / "live-writer.jsonl", _LIVE_SUMMARY_SECONDS
+        )
+        connection, summary = live_connection, live_summary
         background = BackgroundSink(
-            lambda: _live_cassandra_sink(writer, live_connection),
+            lambda: _live_cassandra_sink(writer, live_connection, live_summary),
             capacity=_LIVE_QUEUE_CAPACITY,
             name="cassandra-writer",
         )
@@ -209,6 +252,8 @@ def main() -> None:
         background.close(_LIVE_CLOSE_SECONDS)
     if connection is not None:
         connection.close()
+    if summary is not None:
+        summary.close()
     logger.info("Stopped cleanly")
 
 
@@ -218,12 +263,15 @@ def replay() -> None:
     writer = _require_writer_settings()
     replay_settings = ReplaySettings.from_env(os.environ)
     _configure_logging(settings.log_level)
+    from bixi_collector.adapters.cassandra_connection import CassandraConnection
+    from bixi_collector.adapters.cassandra_request_runner import CassandraRequestRunner
+    from bixi_collector.adapters.cassandra_sink import STATION_STATUS_FEED, CassandraSink
 
     started_at = datetime.now(UTC)
-    connection = CassandraConnection(writer)
-    session = connection.open()
     request_log = JsonlRequestLog(writer.results_dir / "replay.jsonl")
+    connection = CassandraConnection(writer)
     try:
+        session = connection.open()
         runner = CassandraRequestRunner(session, request_log, writer.concurrency)
         replayer = SnapshotReplay(
             GzipJsonlHistory(settings.output_dir),
@@ -257,12 +305,17 @@ def benchmark() -> None:
     writer = _require_writer_settings()
     benchmark_settings = BenchmarkSettings.from_env(os.environ)
     _configure_logging(os.environ.get("LOG_LEVEL", "INFO").upper())
+    from bixi_collector.adapters.cassandra_connection import CassandraConnection
+    from bixi_collector.adapters.cassandra_consistency_benchmark import (
+        CassandraConsistencyBenchmark,
+    )
+    from bixi_collector.adapters.cassandra_request_runner import CassandraRequestRunner
 
     started_at = datetime.now(UTC)
-    connection = CassandraConnection(writer)
-    session = connection.open()
     request_log = JsonlRequestLog(writer.results_dir / "consistency-benchmark.jsonl")
+    connection = CassandraConnection(writer)
     try:
+        session = connection.open()
         runner = CassandraRequestRunner(session, request_log, writer.concurrency)
         report = (
             CassandraConsistencyBenchmark(session, runner, writer.deployment, writer.concurrency)

@@ -1,10 +1,13 @@
-"""Tests for WriterSettings and ReplaySettings."""
+"""Tests for WriterSettings, ReplaySettings and how the collector loads them."""
 
+import subprocess
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
+from bixi_collector.__main__ import _live_writer_settings
 from bixi_collector.replay_settings import ReplaySettings
 from bixi_collector.writer_settings import WriterSettings
 
@@ -47,3 +50,22 @@ def test_replay_rejects_an_empty_range() -> None:
     """An end before the start is an error, not an empty replay."""
     with pytest.raises(ValueError):
         ReplaySettings.from_env({"REPLAY_START": "2026-11-10T13", "REPLAY_END": "2026-11-10T12"})
+
+
+def test_collector_disables_the_writer_on_an_invalid_setting() -> None:
+    """A bad Cassandra setting turns the writer off instead of stopping raw recording."""
+    env = {"CASSANDRA_CONTACT_POINTS": "cassandra-1", "CASSANDRA_WRITE_CONCURRENCY": "lots"}
+
+    assert _live_writer_settings(env) is None
+    assert _live_writer_settings({"CASSANDRA_CONTACT_POINTS": "cassandra-1"}) is not None
+
+
+def test_collector_starts_without_loading_the_driver() -> None:
+    """Importing the collector's entry point never imports the Cassandra driver."""
+    code = "import sys, bixi_collector.__main__; print('cassandra' in sys.modules)"
+
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+
+    assert result.stdout.strip() == "False"

@@ -24,3 +24,6 @@ __pycache__/
 
 # Local Task 1 input preparation and verification artifacts.
 .task1/
+
+# Per-request logs are large, while the JSON run reports stay tracked.
+results/**/*.jsonl

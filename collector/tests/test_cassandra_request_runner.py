@@ -96,3 +96,31 @@ def test_never_exceeds_the_concurrency_limit() -> None:
     assert len(records) == 30
     assert state["peak"] <= 3
     assert state["in_flight"] == 0
+
+
+def test_returns_a_failure_record_when_an_outcome_is_lost() -> None:
+    """Even if recording an outcome fails, the run still returns one record per request."""
+    calls = itertools.count()
+
+    def clock() -> float:
+        """Work for the start time, then fail when the request finishes."""
+        if next(calls) > 0:
+            raise RuntimeError("clock broken")
+        return 0.0
+
+    runner = CassandraRequestRunner(FakeSession(), Mock(), 1, clock=clock)
+
+    [record] = runner.run(_requests(1))
+
+    assert (record.success, record.error) == (False, "NoResult")
+    assert runner.failures == 1
+
+
+def test_a_failing_request_log_does_not_lose_the_record() -> None:
+    """A log that raises is reported, and the request's outcome is still returned."""
+    log = Mock()
+    log.record.side_effect = OSError("disk full")
+
+    records = CassandraRequestRunner(FakeSession(), log, 2).run(_requests(3))
+
+    assert [r.success for r in records] == [True, True, True]

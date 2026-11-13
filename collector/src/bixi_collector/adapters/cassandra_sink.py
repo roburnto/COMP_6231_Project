@@ -3,11 +3,13 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from bixi_collector.adapters.cassandra_request_runner import CassandraRequestRunner
+from cassandra.query import UNSET_VALUE
+
 from bixi_collector.adapters.cassandra_write_error import CassandraWriteError
 from bixi_collector.domain.cassandra_request import CassandraRequest
 from bixi_collector.domain.snapshot import Snapshot
 from bixi_collector.domain.station_status_row import StationStatusRow
+from bixi_collector.ports.request_runner import RequestRunner
 from bixi_collector.services.station_status_rows import station_status_rows
 
 STATION_STATUS_FEED = "station_status"
@@ -39,6 +41,18 @@ def write_timestamp(fetched_at: datetime) -> int:
     return (fetched_at - _EPOCH) // timedelta(microseconds=1)
 
 
+def _value(value: Any) -> Any:
+    """Bind a missing optional value as unset rather than null.
+
+    Args:
+        value: The column value, or None if the feed did not provide it.
+
+    Returns:
+        The value, or the driver's unset marker, which writes no cell and so no tombstone.
+    """
+    return UNSET_VALUE if value is None else value
+
+
 class CassandraSink:
     """Writes each station of a station_status snapshot to the history and latest tables.
 
@@ -49,14 +63,14 @@ class CassandraSink:
     def __init__(
         self,
         session: Any,
-        runner: CassandraRequestRunner,
+        runner: RequestRunner,
         consistency: str = "QUORUM",
     ) -> None:
         """Prepare the inserts.
 
         Args:
             session: An open Cassandra session in the project keyspace.
-            runner: Sends the inserts concurrently and logs each one.
+            runner: Sends the inserts and returns one record per request.
             consistency: Consistency level for every write.
         """
         self._runner = runner
@@ -91,7 +105,7 @@ class CassandraSink:
         requests += [self._latest_request(row, timestamp) for row in rows]
         records = self._runner.run(requests)
 
-        for row, record in zip(changed, records, strict=False):
+        for row, record in zip(changed, records[: len(changed)], strict=True):
             if record.success and row.reported_at is not None:
                 self._written[row.station_id] = row.reported_at
         failed = sum(1 for record in records if not record.success)
@@ -115,11 +129,11 @@ class CassandraSink:
             row.station_id,
             row.day,
             row.reported_at,
-            row.bikes_available,
-            row.docks_available,
-            row.is_installed,
-            row.is_renting,
-            row.is_returning,
+            _value(row.bikes_available),
+            _value(row.docks_available),
+            _value(row.is_installed),
+            _value(row.is_renting),
+            _value(row.is_returning),
             timestamp,
         )
         return CassandraRequest(
@@ -138,13 +152,13 @@ class CassandraSink:
         """
         parameters = (
             row.station_id,
-            row.reported_at,
+            _value(row.reported_at),
             row.last_seen_at,
-            row.bikes_available,
-            row.docks_available,
-            row.is_installed,
-            row.is_renting,
-            row.is_returning,
+            _value(row.bikes_available),
+            _value(row.docks_available),
+            _value(row.is_installed),
+            _value(row.is_renting),
+            _value(row.is_returning),
             timestamp,
         )
         return CassandraRequest("upsert_status_latest", self._latest, parameters, self._consistency)

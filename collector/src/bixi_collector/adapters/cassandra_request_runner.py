@@ -1,5 +1,6 @@
 """Concurrent execution of Cassandra requests with per-request timing."""
 
+import logging
 import threading
 import time
 from collections.abc import Callable, Sequence
@@ -9,6 +10,8 @@ from typing import Any
 from bixi_collector.domain.cassandra_request import CassandraRequest
 from bixi_collector.domain.request_record import RequestRecord
 from bixi_collector.ports.request_log import RequestLog
+
+logger = logging.getLogger(__name__)
 
 
 class CassandraRequestRunner:
@@ -48,7 +51,7 @@ class CassandraRequestRunner:
             requests: The requests to send.
 
         Returns:
-            One record per request, in the same order.
+            Exactly one record per request, in the same order.
         """
         records: list[RequestRecord | None] = [None] * len(requests)
         slots = threading.Semaphore(self._concurrency)
@@ -75,7 +78,15 @@ class CassandraRequestRunner:
         for _ in range(self._concurrency):
             slots.release()
 
-        finished = [record for record in records if record is not None]
+        # A request whose outcome was never recorded counts as failed.
+        finished = [
+            record
+            if record is not None
+            else RequestRecord(
+                datetime.now(UTC), request.operation, request.consistency, False, 0.0, "NoResult"
+            )
+            for record, request in zip(records, requests, strict=True)
+        ]
         self.requests += len(finished)
         self.failures += sum(1 for record in finished if not record.success)
         return finished
@@ -118,6 +129,9 @@ class CassandraRequestRunner:
                 )
                 records[index] = record
                 self._log.record(record)
+            # This runs on driver threads, so a logging or timing fault is logged, never raised.
+            except Exception:
+                logger.exception("Could not record the outcome of a %s request", request.operation)
             finally:
                 slots.release()
 

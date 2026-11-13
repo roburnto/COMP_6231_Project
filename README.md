@@ -166,7 +166,9 @@ With the cluster running, the collector can also write every `station_status` sn
 docker compose -f docker-compose.yml -f docker-compose.live.yml --env-file cluster/local.env up -d --build gbfs-feed-collector
 ```
 
-Without `docker-compose.live.yml` the collector writes only the raw files, as before.
+Without `docker-compose.live.yml` the collector writes only the raw files, as before. A bad Cassandra setting only disables the writer and is logged.
+
+Applying the overlay recreates the collector container, so recording stops for a few seconds. Only run it on the one machine that is recording, never on a second machine, since that would start a second collector.
 
 Replay recorded snapshots into Cassandra. Times are UTC, and `REPLAY_SPEED=60` plays an hour in a minute (`0`, the default, is as fast as possible). Replaying the same snapshots again rewrites the same rows, and an older snapshot never overwrites a newer latest state.
 
@@ -180,7 +182,7 @@ Measure write and read throughput and latency at `ONE`, `QUORUM` and `ALL`. It w
 docker compose -f docker-compose.yml -f docker-compose.live.yml --env-file cluster/local.env --profile tools run --rm cassandra-consistency-benchmark
 ```
 
-Results go to `results/task-2/`: one JSON line per request in `live-writer.jsonl`, `replay.jsonl` and `consistency-benchmark.jsonl`, and one report per run in `replay-<time>.json` and `consistency-benchmark-<time>.json`. Reports say `one-device` unless `BIXI_DEPLOYMENT=laptops` is set.
+Results go to `results/task-2/`. The live writer appends one summary line per minute to `live-writer.jsonl`, with successes, failures and p50/p99 latency for each table and consistency level, and the request rate. Replay and the benchmark append one line per request to `replay.jsonl` and `consistency-benchmark.jsonl`. These `.jsonl` logs are not tracked by git. Each run also writes a report, `replay-<time>.json` or `consistency-benchmark-<time>.json`, which is tracked. Reports say `one-device` unless `BIXI_DEPLOYMENT=laptops` is set. Benchmark rows expire after a day.
 
 |Setting|Default|Purpose|
 |-|-|-|
