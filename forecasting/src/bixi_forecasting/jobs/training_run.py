@@ -1,0 +1,220 @@
+"""Coordinating a full training and forecasting run from the driver."""
+
+import logging
+import time
+from datetime import datetime
+
+import lightgbm as lgb
+import numpy as np
+import ray
+from ray.actor import ActorHandle
+from ray.train import FailureConfig, RunConfig, ScalingConfig
+from ray.train.lightgbm import LightGBMTrainer
+from ray.util.scheduling_strategies import NodeAffinitySchedulingStrategy
+
+import bixi_forecasting
+from bixi_forecasting.adapters.cassandra_forecast_writer import CassandraForecastWriter
+from bixi_forecasting.adapters.cassandra_history_reader import CassandraHistoryReader
+from bixi_forecasting.adapters.cassandra_session import open_session
+from bixi_forecasting.domain.accuracy import Accuracy
+from bixi_forecasting.domain.group_result import GroupResult
+from bixi_forecasting.domain.labelled_rows import LabelledRows
+from bixi_forecasting.domain.target_result import LIGHTGBM, TargetResult
+from bixi_forecasting.domain.training_report import TrainingReport
+from bixi_forecasting.jobs.checkpoint_store import CheckpointStore
+from bixi_forecasting.jobs.remote_tasks import read_group
+from bixi_forecasting.jobs.train_loop import train_per_worker
+from bixi_forecasting.ports.forecast_writer import ForecastWriter
+from bixi_forecasting.ports.history_source import HistorySource
+from bixi_forecasting.services.feature_building import AVERAGE_COLUMNS, STORED_COLUMNS, TARGETS
+from bixi_forecasting.services.forecast_building import (
+    forecast_calendar,
+    forecast_features,
+    forecast_rows,
+)
+from bixi_forecasting.settings import ForecastSettings
+
+logger = logging.getLogger(__name__)
+
+
+def _cpu_nodes() -> int:
+    """Count the alive Ray nodes that can run work.
+
+    Returns:
+        The number of nodes with CPUs.
+    """
+    return sum(1 for node in ray.nodes() if node["Alive"] and node["Resources"].get("CPU", 0) > 0)
+
+
+def _train(
+    settings: ForecastSettings,
+    target: str,
+    shards: list[list[ray.ObjectRef]],
+    store: ActorHandle,
+    started_at: datetime,
+) -> tuple[lgb.Booster, float, int]:
+    """Train one shared model across the Ray Train workers.
+
+    Args:
+        settings: The run's settings.
+        target: "departures" or "arrivals".
+        shards: For each worker rank, references to its parts of the training rows.
+        store: The checkpoint store actor.
+        started_at: When the run started, used to name the Ray Train run.
+
+    Returns:
+        The final model, the training time in seconds, and how often the group started.
+    """
+    trainer = LightGBMTrainer(
+        train_per_worker,
+        train_loop_config={
+            "target": target,
+            "target_index": TARGETS.index(target),
+            "shards": shards,
+            "store": store,
+            "rounds": settings.boost_rounds,
+            "checkpoint_every": settings.checkpoint_every,
+            "threads": settings.cpus_per_worker,
+        },
+        scaling_config=ScalingConfig(
+            num_workers=settings.train_workers,
+            resources_per_worker={"CPU": settings.cpus_per_worker},
+            # Spreading puts the workers on different nodes, so the data really is split.
+            placement_strategy="SPREAD",
+        ),
+        run_config=RunConfig(
+            name=f"bixi-demand-{target}-{started_at:%Y%m%dT%H%M%SZ}",
+            # A lost worker fails the group, and Ray Train restarts it from the latest checkpoint.
+            failure_config=FailureConfig(max_failures=settings.max_failures),
+        ),
+    )
+    began = time.monotonic()
+    trainer.fit()
+    seconds = time.monotonic() - began
+    text, _ = ray.get(store.latest.remote(target))
+    return lgb.Booster(model_str=text), seconds, ray.get(store.attempts.remote(target))
+
+
+def _evaluate(
+    target: str, booster: lgb.Booster, test: LabelledRows, seconds: float, attempts: int
+) -> TargetResult:
+    """Compare the model with both averages on the test period.
+
+    Args:
+        target: "departures" or "arrivals".
+        booster: The trained model.
+        test: The test rows.
+        seconds: Training time.
+        attempts: Times the worker group started.
+
+    Returns:
+        The target's result.
+    """
+    index = TARGETS.index(target)
+    actual = test.labels[:, index]
+    return TargetResult(
+        target=target,
+        lightgbm=Accuracy.between(actual, booster.predict(test.features)),
+        baseline=Accuracy.between(actual, test.features[:, AVERAGE_COLUMNS[index]]),
+        stored_baseline=Accuracy.between(actual, test.features[:, STORED_COLUMNS[index]]),
+        training_seconds=seconds,
+        attempts=attempts,
+        boost_rounds=booster.current_iteration(),
+    )
+
+
+def run_training(settings: ForecastSettings, now: datetime) -> TrainingReport:
+    """Read, train, evaluate and forecast across the Ray cluster.
+
+    Args:
+        settings: The run's settings.
+        now: The current moment in UTC, used for the default forecast window.
+
+    Returns:
+        The run's report.
+
+    Raises:
+        ValueError: If there are no hourly counts or no test rows.
+    """
+    started = time.monotonic()
+    with open_session(settings.cassandra) as session:
+        source: HistorySource = CassandraHistoryReader(session, settings.cassandra.concurrency)
+        station_ids = source.station_ids()
+    if not station_ids:
+        raise ValueError("station_hourly_counts has no stations")
+    stations = [(station_id, index) for index, station_id in enumerate(station_ids)]
+    groups = [stations[i :: settings.read_tasks] for i in range(settings.read_tasks)]
+    groups = [group for group in groups if group]
+
+    # Sending the package with the job means workers never need an image rebuild for code changes.
+    ray.init(runtime_env={"py_modules": [bixi_forecasting]})
+    ray_nodes = _cpu_nodes()
+    parts = settings.train_workers
+    logger.info("Reading %d stations in %d tasks", len(stations), len(groups))
+    read_began = time.monotonic()
+    refs = [
+        read_group.options(num_returns=parts + 1).remote(
+            group, settings.cassandra, settings.split, parts
+        )
+        for group in groups
+    ]
+    results: list[GroupResult] = ray.get([group_refs[0] for group_refs in refs])
+    read_seconds = time.monotonic() - read_began
+    test = LabelledRows.concat([result.test for result in results])
+    if len(test) == 0:
+        raise ValueError("the test period has no rows")
+    averages = {k: v for result in results for k, v in result.averages.items()}
+    stored = {k: v for result in results for k, v in result.stored.items()}
+    shards = [[group_refs[rank + 1] for group_refs in refs] for rank in range(parts)]
+
+    # The store lives on the driver's node, which the run cannot outlive anyway.
+    store = (
+        ray.remote(CheckpointStore)
+        .options(
+            num_cpus=0,
+            scheduling_strategy=NodeAffinitySchedulingStrategy(
+                ray.get_runtime_context().get_node_id(), soft=False
+            ),
+        )
+        .remote()
+    )
+    target_results = []
+    window = forecast_calendar(now, settings.window_start, settings.window_hours)
+    window_features = forecast_features(window, stations, averages, stored)
+    predictions: dict[str, np.ndarray] = {}
+    for target in TARGETS:
+        logger.info("Training %s with %d workers", target, parts)
+        booster, seconds, attempts = _train(settings, target, shards, store, now)
+        result = _evaluate(target, booster, test, seconds, attempts)
+        logger.info("%s: %s", target, result.to_dict())
+        target_results.append(result)
+        # Forecasts use whichever model did better on the test period.
+        if result.winner == LIGHTGBM:
+            predictions[target] = booster.predict(window_features)
+        else:
+            predictions[target] = window_features[:, AVERAGE_COLUMNS[TARGETS.index(target)]]
+
+    rows = forecast_rows(window, stations, predictions["departures"], predictions["arrivals"])
+    with open_session(settings.cassandra) as session:
+        writer: ForecastWriter = CassandraForecastWriter(session, settings.cassandra.concurrency)
+        written = writer.write(rows)
+    logger.info("Wrote %d forecast rows", written)
+    return TrainingReport(
+        started_at=now,
+        cluster_mode=settings.cluster_mode,
+        ray_nodes=ray_nodes,
+        train_workers=parts,
+        cpus_per_worker=settings.cpus_per_worker,
+        stations=len(stations),
+        count_rows=sum(result.count_rows for result in results),
+        demand_rows=sum(result.demand_rows for result in results),
+        train_rows=sum(result.train_rows for result in results),
+        test_rows=len(test),
+        split=settings.split,
+        targets=target_results,
+        read_seconds=read_seconds,
+        forecast_start=int(window.hours[0]),
+        forecast_hours=settings.window_hours,
+        forecast_rows=written,
+        elapsed_seconds=time.monotonic() - started,
+    )

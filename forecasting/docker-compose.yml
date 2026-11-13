@@ -1,0 +1,29 @@
+# Trains the shared demand model on the running one-device cluster and writes forecasts.
+name: comp6231-bixi-forecasting
+
+services:
+  # Runs only on demand. It joins Ray as a node so it can act as the job's driver.
+  demand-forecasting:
+    extends:
+      file: ../cluster/node-base.yml
+      service: ray-node
+    image: comp6231-bixi/demand-forecasting:0.1
+    build:
+      context: .
+    container_name: comp6231-bixi-demand-forecasting
+    environment:
+      CLUSTER_MODE: ${CLUSTER_MODE:-one-device}
+      RESULTS_DIR: /results/task-3
+    volumes:
+      - ../results/task-3:/results/task-3
+    networks:
+      - cluster
+    command:
+      - sh
+      - -c
+      - ray start --address="$$RAY_ADDRESS" --num-cpus=0 --object-store-memory=${RAY_OBJECT_STORE_BYTES} --disable-usage-stats && exec bixi-forecasting
+
+networks:
+  cluster:
+    name: comp6231-bixi-cluster_default
+    external: true
