@@ -56,7 +56,7 @@ The free tier allows about 1 GB of downloads per day across the team, so only fe
 
 ## Trip history
 
-Download the 2026 archive from [BIXI open data](https://bixi.com/en/open-data/) and put the zip, unmodified, in `data/raw/trip_history/`.
+Task 1 needs the full 2025 CSV and the January–August 2026 CSV from [BIXI open data](https://bixi.com/en/open-data/). Put the original archives and their extracted, unmodified CSVs in `data/raw/trip_history/`. A zip alone is not read by the pipeline. The expected inputs contain 14,249,363 and 9,504,051 trips respectively.
 
 ## Cluster
 
@@ -135,7 +135,11 @@ With the cluster running, this cleans both CSVs across the Ray workers and loads
 docker compose -f cluster/docker-compose.local.yml --env-file cluster/local.env --profile jobs run --rm --name comp6231-bixi-trip-data-pipeline trip-data-pipeline
 ```
 
-It finishes by printing a report, and fails if any input row is unaccounted for. It's safe to run again.
+It finishes by printing a report, and fails if any input row is unaccounted for. A complete Task 1 run must report 23,753,414 input rows across 2025 and 2026. The report distinguishes trip-event writes from input trips: each matched trip can write a departure and an arrival. Only 2026 writes trip events; both years contribute hourly counts. Average demand ends before August 2026 to preserve Task 3's evaluation month.
+
+Reruns with the same CSVs, station reference and settings overwrite the same keys and aggregate values. For repeatability checks, use a fixed copy of the recorded GBFS directory: the pipeline selects its newest readable station snapshot, so new recordings can change station matching between runs.
+
+Trip and aggregate inserts use batches of at most 32 rows sharing the same partition key. Transient timeouts on these idempotent writes retry through another coordinator, up to three times, at the original `QUORUM` consistency. Persistent failures still fail the task. The driver logs completed chunks as the load progresses.
 
 |Setting (pass with `-e`)|Default|Purpose|
 |-|-|-|
@@ -143,8 +147,16 @@ It finishes by printing a report, and fails if any input row is unaccounted for.
 |`PIPELINE_MAX_CHUNKS_PER_FILE`|None|Process only part of each file. Samples never change hourly counts or demand|
 |`PIPELINE_CHUNK_BYTES`|`67108864`|Size of each piece of a CSV|
 |`PIPELINE_PARTITIONS`|`16`|Number of reduce tasks|
+|`PIPELINE_WRITE_CONCURRENCY`|`32`|Concurrent Cassandra requests per writer|
 
-The pipeline's tests need the cluster's worker image to be built first: `docker build --target test pipeline`. Its Ruff config is in `pipeline/pyproject.toml`.
+Build the worker image before running pipeline tests. Normal pipeline image builds also run the tests, and a failure prevents the runtime image from being built.
+
+```bash
+docker build -t comp6231-bixi/ray-node:0.1 cluster/ray-node
+docker build --target test pipeline
+docker run --rm -v "${PWD}/pipeline:/io" ghcr.io/astral-sh/ruff:0.17.2 check
+docker run --rm -v "${PWD}/pipeline:/io" ghcr.io/astral-sh/ruff:0.17.2 format --check
+```
 
 ## Development
 

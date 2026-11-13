@@ -88,12 +88,13 @@ def run_load(settings: PipelineSettings, source: StationSource) -> LoadReport:
     Raises:
         ReconciliationError: If any input row is not accounted for.
     """
+    chunks = _plan_all(settings)
+    calculator = _demand_calculator(settings)
     stations = source.load()
     with open_session(settings.cassandra) as session:
         CassandraStationWriter(session, settings.cassandra.concurrency).write(stations)
     logger.info("Stored %d stations", len(stations))
 
-    chunks = _plan_all(settings)
     logger.info("Processing %d chunks", len(chunks))
 
     # Sending the package with the job means workers never need an image rebuild for code changes.
@@ -106,7 +107,7 @@ def run_load(settings: PipelineSettings, source: StationSource) -> LoadReport:
         )
         for chunk in chunks
     ]
-    calculator = ray.put(_demand_calculator(settings))
+    calculator = ray.put(calculator)
     # A sample only sees part of the data, so it must not overwrite complete aggregates.
     groups = 0 if settings.max_chunks_per_file is not None else settings.partitions
     reduced = [
@@ -114,7 +115,21 @@ def run_load(settings: PipelineSettings, source: StationSource) -> LoadReport:
         for i in range(groups)
     ]
 
-    by_year = reconcile(ray.get([refs[0] for refs in mapped]))
+    results = []
+    pending = [refs[0] for refs in mapped]
+    while pending:
+        ready, pending = ray.wait(pending)
+        result = ray.get(ready[0])
+        results.append(result)
+        logger.info(
+            "Completed %d/%d chunks: %d input rows and %d trip events from %d",
+            len(results),
+            len(chunks),
+            result.counts.rows,
+            result.counts.trip_rows,
+            result.year,
+        )
+    by_year = reconcile(results)
     written = ray.get(reduced)
     return LoadReport(
         by_year=by_year,

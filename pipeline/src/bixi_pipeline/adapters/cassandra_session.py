@@ -7,6 +7,7 @@ from cassandra import ConsistencyLevel
 from cassandra.cluster import EXEC_PROFILE_DEFAULT, Cluster, ExecutionProfile, Session
 from cassandra.policies import DCAwareRoundRobinPolicy, TokenAwarePolicy
 
+from bixi_pipeline.adapters.cassandra_write_retry_policy import CassandraWriteRetryPolicy
 from bixi_pipeline.domain.cassandra_config import CassandraConfig
 
 _REQUEST_TIMEOUT_SECONDS = 60
@@ -26,6 +27,7 @@ def open_session(config: CassandraConfig) -> Iterator[Session]:
         load_balancing_policy=TokenAwarePolicy(DCAwareRoundRobinPolicy(local_dc=config.local_dc)),
         consistency_level=ConsistencyLevel.QUORUM,
         request_timeout=_REQUEST_TIMEOUT_SECONDS,
+        retry_policy=CassandraWriteRetryPolicy(),
     )
     cluster = Cluster(
         list(config.contact_points),

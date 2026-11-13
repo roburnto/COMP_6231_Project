@@ -25,6 +25,7 @@ class CassandraStationWriter:
             "INSERT INTO stations (station_id, name, latitude, longitude, capacity) "
             "VALUES (?, ?, ?, ?, ?)"
         )
+        self._insert.is_idempotent = True
 
     def write(self, stations: Sequence[Station]) -> None:
         """Store stations, replacing any with the same ID.
