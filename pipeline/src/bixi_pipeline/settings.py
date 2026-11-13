@@ -42,6 +42,8 @@ class PipelineSettings:
         max_chunks_per_file: If set, process only this many chunks of each file.
         demand_start: First local date included in average demand.
         demand_end: First local date excluded from average demand.
+        deployment: Where the run happens, either one-device or laptops.
+        results_dir: Directory for run reports, or None to only print them.
     """
 
     cassandra: CassandraConfig
@@ -53,6 +55,8 @@ class PipelineSettings:
     max_chunks_per_file: int | None
     demand_start: date
     demand_end: date
+    deployment: str
+    results_dir: Path | None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> "PipelineSettings":
@@ -74,6 +78,10 @@ class PipelineSettings:
         demand_end = date.fromisoformat(env.get("PIPELINE_DEMAND_END", "2026-08-01"))
         if demand_end <= demand_start:
             raise ValueError("PIPELINE_DEMAND_END must be after PIPELINE_DEMAND_START")
+        deployment = env.get("BIXI_DEPLOYMENT", "one-device")
+        if deployment not in ("one-device", "laptops"):
+            raise ValueError(f"BIXI_DEPLOYMENT must be one-device or laptops, got {deployment}")
+        results_dir = env.get("RESULTS_DIR")
         return cls(
             cassandra=CassandraConfig(
                 contact_points=tuple(env["CASSANDRA_CONTACT_POINTS"].split(",")),
@@ -91,4 +99,6 @@ class PipelineSettings:
             ),
             demand_start=demand_start,
             demand_end=demand_end,
+            deployment=deployment,
+            results_dir=Path(results_dir) if results_dir else None,
         )

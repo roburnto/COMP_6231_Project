@@ -163,8 +163,11 @@ services:
       - jobs
     environment:
       GBFS_DATA_DIR: /data/raw/gbfs
+      RESULTS_DIR: /results
+      BIXI_DEPLOYMENT: one-device
     volumes:
       - ${GBFS_DATA_HOST_DIR:?set in the env file}:/data/raw/gbfs:ro
+      - ../results:/results
     command:
       - sh
       - -c
