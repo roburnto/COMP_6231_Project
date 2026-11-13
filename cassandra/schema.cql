@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS stations (
   name text,
   latitude double,
   longitude double,
-  capacity int
+  capacity int,
+  arrondissement text
 );
 
 -- Stores each reported change. reported_at is the feed's per-station last_reported time, so repeated polls overwrite the same row.
@@ -78,3 +79,38 @@ CREATE TABLE IF NOT EXISTS station_demand_forecast (
   predicted_arrivals double,
   PRIMARY KEY (station_id, forecast_hour)
 ) WITH CLUSTERING ORDER BY (forecast_hour DESC);
+
+-- Average trips from one station to another by weekday and hour, from both trip years, so the planner reads one partition per origin.
+CREATE TABLE IF NOT EXISTS station_pair_flows (
+  origin_station_id text,
+  weekday tinyint,
+  hour tinyint,
+  destination_station_id text,
+  avg_trips double,
+  PRIMARY KEY ((origin_station_id), weekday, hour, destination_station_id)
+);
+
+-- Truck moves planned by the dispatch agents, one partition per zone and day.
+CREATE TABLE IF NOT EXISTS dispatch_plans (
+  zone text,
+  day date,
+  planned_at timestamp,
+  move_id uuid,
+  from_station_id text,
+  to_station_id text,
+  bikes int,
+  reason text,
+  consistency text,
+  stale boolean,
+  PRIMARY KEY ((zone, day), planned_at, move_id)
+) WITH CLUSTERING ORDER BY (planned_at DESC, move_id ASC);
+
+-- Stations the anomaly agent flags as broken rather than busy.
+CREATE TABLE IF NOT EXISTS station_anomalies (
+  day date,
+  detected_at timestamp,
+  station_id text,
+  kind text,
+  reason text,
+  PRIMARY KEY ((day), detected_at, station_id)
+) WITH CLUSTERING ORDER BY (detected_at DESC, station_id ASC);

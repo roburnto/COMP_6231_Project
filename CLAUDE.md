@@ -152,15 +152,12 @@ Checked on 2026-11-09 against the live feeds and the full 2026 archive. The sche
 ### Next Steps
 
 1. Update the registration sheet (add Ray, dataset size 4.7 GB), and mention Cassandra to the TAs, since it is not on their list.
-2. Replace the Backblaze key that was shared in chat, and create a read-only key for the team.
-3. Keep GBFS recording through at least 16 November, so there is a full week. It only runs while the recording PC is on.
-4. Commit the cluster and schema work.
-5. Choose who takes each task below. None are assigned yet.
-6. Agree on `cassandra/schema.cql`. This is the only step that must come first, because the tables are the contract between tasks.
-7. Create a shared Claude API key with a spending limit, kept in `.env`.
-8. Build the five tasks in parallel on the one-device cluster. Replay and movement patterns are adopted, in Task 5.
-9. Integrate on the real four-laptop cluster over your own router, and confirm the data fits on the laptops.
-10. Run full timed rehearsals, and finish the report and slides.
+2. GBFS recording is paused, with about 57 hours recorded between 9 and 13 November. Resume it if a full week is needed.
+3. Choose who takes each task below. None are assigned yet.
+4. Create a shared Claude API key with a spending limit, kept in `.env`.
+5. Build the foundational layer first: Task 1's arrondissement and station-pair flows, Task 2's live writer, and Task 3's forecasting. The board, the agents and the laptop work build on it.
+6. Integrate on the real four-laptop cluster over your own router, and confirm the data fits on the laptops.
+7. Run full timed rehearsals, and finish the report and slides.
 
 ### Rules for Every Task
 
@@ -174,10 +171,11 @@ Checked on 2026-11-09 against the live feeds and the full 2026 archive. The sche
 |Local development|Use the one-device cluster, with real replication. Insert a small sample of rows until another task's real data arrives|
 |Cluster access|Read only `CASSANDRA_CONTACT_POINTS`, `RAY_ADDRESS` and `TRIP_DATA_DIR`, and never hard-code node addresses|
 |Git|One branch per task, and a different member reviews each pull request|
+|Results|Every run or experiment command writes one JSON report, like `LoadReport.to_dict` in `pipeline/`, to `results/<task>/<experiment>-<timestamp>.json`, stating whether it ran on one device or on laptops. Long-running services (writer, board, agents) append one JSON line per request to `results/<task>/<service>.jsonl` with time, operation, consistency level, success and latency. No Prometheus or Grafana. `results/` is tracked in git|
 
 ### Task 1: Data and Sharding
 
-Build `pipeline/`: Ray jobs that process both CSVs across the nodes. Each CSV is split into byte-range chunks at line boundaries. A map job per chunk cleans rows, matches stations (exact name, normalized name, then within 100 m), generates UUIDv5 trip IDs, writes trip rows and groups hourly counts by station. A reduce job per group of stations merges the counts and writes them as final values, so a rerun job cannot double count. Load only 2026 into `station_trips_by_day`, and use both years for `station_hourly_counts` and `station_hourly_demand`. Writes `stations`, `station_trips_by_day`, `station_hourly_counts` and `station_hourly_demand`. Covers data sharding and demo step 2.
+Build `pipeline/`: Ray jobs that process both CSVs across the nodes. Each CSV is split into byte-range chunks at line boundaries. A map job per chunk cleans rows, matches stations (exact name, normalized name, then within 100 m), generates UUIDv5 trip IDs, writes trip rows and groups hourly counts by station. A reduce job per group of stations merges the counts and writes them as final values, so a rerun job cannot double count. Load only 2026 into `station_trips_by_day`, and use both years for `station_hourly_counts` and `station_hourly_demand`. Writes `stations`, `station_trips_by_day`, `station_hourly_counts` and `station_hourly_demand`. For the agents, it also fills `stations.arrondissement` with the most frequent arrondissement among matched trip endpoints, and writes `station_pair_flows` from both years. Covers data sharding and demo step 2.
 
 Done when:
 
@@ -201,6 +199,7 @@ Done when:
 - CQL `TRACING ON` shows a `QUORUM` read contacting 2 of 3 replicas.
 - The board ranks by forecast empty (bikes) or full (docks), excludes out-of-service stations, and falls back from `QUORUM` to `ONE` with a stale marker.
 - A Cluster View page beside the board, built for the demo, shows live node status, the replicas for a chosen station-day, `QUORUM` success and failure counts, write rate, the fifth node joining, and pipeline progress.
+- The writer and board request logs exist, and a benchmark report gives throughput and p50/p95/p99 latency at `ONE`, `QUORUM` and `ALL` (Table T2).
 
 ### Task 3: Forecasting and Fault Tolerance
 
@@ -212,16 +211,18 @@ Done when:
 - Training finishes when a Ray worker's machine is stopped.
 - With one Cassandra node down, the board keeps updating at `QUORUM`. With two down, some reads fail and it switches to `ONE` with the stale marker.
 - After restart, updates written during the outage are present.
+- A training report gives August 2026 MAE and RMSE for both models, and training time for one and four workers, with and without a worker killed (Table T3).
 
 ### Task 4: Cluster and Scaling
 
-`cluster/` works on one device. Take it to the laptops: the VirtualBox Ubuntu VM recipe, static addresses, the router network, firewall rules, and a copy of the CSVs on every VM. Check every laptop first: RAM, and whether VirtualBox runs acceptably beside Hyper-V and Docker Desktop. Covers horizontal scaling and demo steps 1 and 6.
+`cluster/` works on one device. Take it to the laptops: the VirtualBox Ubuntu VM recipe, static addresses, the router network, firewall rules, and a copy of the CSVs on every VM. Check every laptop first: RAM, and whether VirtualBox runs acceptably beside Hyper-V and Docker Desktop. Add a capture command that saves `nodetool status`, `proxyhistograms`, `netstats` and `docker stats` every few seconds during an experiment, with event markers such as "node 2 stopped". Covers horizontal scaling and demo steps 1 and 6.
 
 Done when:
 
 - `nodetool status` shows four nodes `UN` across four laptops, with Ray workers on the same VMs.
 - The fifth node's join is rehearsed and timed, with token ownership shown before and after.
 - There is a fallback for a join that outlasts the demo slot.
+- The capture command records the fault-tolerance run and the fifth node's join (Figures F2 and F3).
 
 ### Task 5: Dispatch Agents
 
@@ -235,11 +236,28 @@ Done when:
 - The replay score is reported, with the drift limitation stated.
 - Anomalies are listed with their reason.
 - A canned-plan fallback exists for when the API is unreachable.
+- An agent run report gives plan latency per cycle, bikes moved, anomaly precision on a hand-checked sample, tokens and cost per cycle, and zone agent restart time (Figure F4 and Table T3).
 
 ### Shared by All Tasks
 
 - Each task contributes its report subsection to the PVLDB report (at least 4 pages, to satisfy both specs).
 - Presentation: 1 minute of story, then 1 minute per feature. Demo: under 1 minute per step.
+
+### Report Metrics
+
+A 4-page report fits about 4 figures and 3 tables. Each comes from files in `results/`, following the Results rule above.
+
+|Item|Metrics|Source|Task|
+|-|-|-|-|
+|F1 Architecture|None, a diagram|Drawn|Shared|
+|F2 Fault-tolerance timeline|Per-second `QUORUM` success and failure, read latency p50/p99 and the board's consistency level, with node stops and restarts marked|Request logs and capture markers|2, 3, 4|
+|F3 Scaling|Load time and speedup for 1, 2 and 4 workers. Token ownership and load per node before and after the fifth node, and its join and streaming time|`LoadReport`, `nodetool status` and `netstats`|1, 4|
+|F4 Replayed rush hour|Empty and full station-minutes over time, doing nothing versus agent plans|Replay scorer|5|
+|T1 Data|Files, sizes, rows, loaded, skipped and unmatched counts, match rate per year, GBFS hours and snapshots, on-disk size per node|`LoadReport`, `du`, `nodetool tablestats`|1|
+|T2 Consistency levels|Throughput and p50/p95/p99 latency at `ONE`, `QUORUM` and `ALL`, and replicas a `QUORUM` read contacts|Benchmark report, `proxyhistograms`, `TRACING ON`|2|
+|T3 Forecast and agents|MAE and RMSE versus the weekday-and-hour average, training time, plan latency, bikes moved, anomaly precision, tokens and cost|Training and agent run reports|3, 5|
+
+Numbers for the Demo Scenario text: time for a stopped node to return to `UN`, outage writes present after restart, zone agent restart time, training time with a worker killed, and disk and memory per node.
 
 ## Known Risks
 
@@ -248,7 +266,7 @@ Done when:
 - Loading and streaming over Wi-Fi will be slow. Load data before the demo, and rehearse and time the fifth node joining, since it may not finish within the demo.
 - Campus Wi-Fi may block laptop-to-laptop traffic. Use your own router or a phone hotspot for the demo.
 - Cassandra has no built-in dashboard, so the demo relies on the Cluster View page from Task 2. Ray has its own dashboard on port 8265.
-- The agents need internet access for the Claude API, so the demo keeps a canned-plan fallback. Replay at high speed can hit API cost and rate limits, so cap the agent cycle rate. Keep the API key out of chat, unlike the earlier Backblaze key.
+- The agents need internet access for the Claude API, so the demo keeps a canned-plan fallback. Replay at high speed can hit API cost and rate limits, so cap the agent cycle rate. Keep the API key out of chat.
 
 ## Working Preferences
 
