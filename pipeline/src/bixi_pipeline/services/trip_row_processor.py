@@ -7,7 +7,10 @@ from zoneinfo import ZoneInfo
 
 from bixi_pipeline.domain.row_counts import RowCounts
 from bixi_pipeline.domain.trip_event import TripEvent
+from bixi_pipeline.services.arrondissement_counts import ArrondissementCounts, add_arrondissement
+from bixi_pipeline.services.demand_calculator import DemandCalculator
 from bixi_pipeline.services.hourly_counts import HourlyCounts, add_count
+from bixi_pipeline.services.pair_flows import PairFlows, add_flow
 from bixi_pipeline.services.station_matcher import StationMatcher
 
 EXPECTED_HEADER = [
@@ -23,8 +26,8 @@ EXPECTED_HEADER = [
     "ENDTIMEMS",
 ]
 
-_START_NAME, _START_LAT, _START_LON = 0, 2, 3
-_END_NAME, _END_LAT, _END_LON = 4, 6, 7
+_START_NAME, _START_ARRONDISSEMENT, _START_LAT, _START_LON = 0, 1, 2, 3
+_END_NAME, _END_ARRONDISSEMENT, _END_LAT, _END_LON = 4, 5, 6, 7
 _START_MS, _END_MS = 8, 9
 
 _MIN_COUNTED_MS = 60_000
@@ -37,21 +40,27 @@ _TRIP_NAMESPACE = uuid5(NAMESPACE_DNS, "comp6231-bixi-trips")
 
 
 class TripRowProcessor:
-    """Turns raw CSV lines into trip events, hourly counts and row tallies."""
+    """Turns raw CSV lines into trip events, hourly counts, flows and row tallies."""
 
-    def __init__(self, matcher: StationMatcher, build_events: bool) -> None:
+    def __init__(
+        self, matcher: StationMatcher, calculator: DemandCalculator, build_events: bool
+    ) -> None:
         """Initialize the processor.
 
         Args:
             matcher: Matches trip endpoints to stations.
+            calculator: Gives the local weekday and hour of each counted flow.
             build_events: Whether to build individual trip events.
         """
         self._matcher = matcher
+        self._calculator = calculator
         self._build_events = build_events
         self._events: list[TripEvent] = []
         self._local_days: dict[int, date] = {}
         self.counts = RowCounts()
         self.hourly: HourlyCounts = {}
+        self.flows: PairFlows = {}
+        self.arrondissements: ArrondissementCounts = {}
 
     def process(self, line: str) -> None:
         """Clean one CSV line.
@@ -73,6 +82,10 @@ class TripRowProcessor:
         start_id = self._match(fields[_START_NAME], fields[_START_LAT], fields[_START_LON])
         end_id = self._match(fields[_END_NAME], fields[_END_LAT], fields[_END_LON])
         self._tally_outcome(start_id, end_id)
+        if start_id is not None:
+            add_arrondissement(self.arrondissements, start_id, fields[_START_ARRONDISSEMENT])
+        if end_id is not None:
+            add_arrondissement(self.arrondissements, end_id, fields[_END_ARRONDISSEMENT])
         self._count_hours(start_id, end_id, start_ms, end_ms)
         if self._build_events:
             self._add_events(line, start_id, end_id, start_ms, end_ms)
@@ -148,7 +161,10 @@ class TripRowProcessor:
         start_ms: int,
         end_ms: int | None,
     ) -> None:
-        """Add a trip to the hourly counts unless its duration is implausible.
+        """Add a trip to the hourly counts and flows unless its duration is implausible.
+
+        Flows only count trips with both ends matched that start inside the
+        calculator's window, so they use the same trips as average departures.
 
         Args:
             start_id: The matched start station, if any.
@@ -163,6 +179,10 @@ class TripRowProcessor:
             add_count(self.hourly, start_id, self._hour_start(start_ms), 1, 0)
         if end_id is not None and end_ms is not None:
             add_count(self.hourly, end_id, self._hour_start(end_ms), 0, 1)
+        if start_id is not None and end_id is not None:
+            slot = self._calculator.slot_of(self._hour_start(start_ms))
+            if slot is not None:
+                add_flow(self.flows, start_id, end_id, slot)
 
     @staticmethod
     def _hour_start(epoch_ms: int) -> int:

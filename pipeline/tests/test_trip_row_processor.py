@@ -3,13 +3,15 @@
 from datetime import date
 
 from bixi_pipeline.domain.station import Station
+from bixi_pipeline.services.demand_calculator import DemandCalculator
 from bixi_pipeline.services.station_matcher import StationMatcher
 from bixi_pipeline.services.trip_row_processor import TripRowProcessor
 
-# 2026-07-01 12:30:00 UTC, which is 08:30 in Montreal.
+# 2026-07-01 12:30:00 UTC, which is 08:30 on a Wednesday in Montreal.
 START_MS = 1_782_909_000_000
 TEN_MINUTES_MS = 600_000
 HOUR_START = 1_782_907_200
+WEDNESDAY_8AM_SLOT = 2 * 24 + 8
 
 
 def _matcher() -> StationMatcher:
@@ -26,11 +28,45 @@ def _line(start: str = "Alpha", end: str = "Beta", end_ms: object = None) -> str
 
 
 def _process(*lines: str, build_events: bool = False) -> TripRowProcessor:
-    """Run lines through a new processor."""
-    processor = TripRowProcessor(_matcher(), build_events)
+    """Run lines through a new processor whose window is the trips' start hour."""
+    calculator = DemandCalculator(HOUR_START, HOUR_START + 3_600, "America/Montreal")
+    processor = TripRowProcessor(_matcher(), calculator, build_events)
     for line in lines:
         processor.process(line)
     return processor
+
+
+def test_a_trip_with_both_ends_matched_counts_as_a_flow() -> None:
+    """A flow is counted under the origin, destination and local start slot."""
+    assert _process(_line(), _line()).flows == {"1": {"2": {WEDNESDAY_8AM_SLOT: 2}}}
+
+
+def test_a_trip_with_one_end_unmatched_is_not_a_flow() -> None:
+    """Flows need both stations, but departures still count."""
+    processor = _process(_line(end="Nowhere"), _line(start="Nowhere"))
+
+    assert processor.flows == {}
+    assert processor.hourly["1"][HOUR_START] == [1, 0]
+
+
+def test_an_implausible_trip_is_not_a_flow() -> None:
+    """Flows exclude the same trips as hourly counts."""
+    assert _process(_line(end_ms=START_MS + 59_000)).flows == {}
+
+
+def test_a_trip_outside_the_window_is_not_a_flow() -> None:
+    """Flows only count trips that the demand average also counts."""
+    later = START_MS + 3_600_000
+    line = f"Alpha,A,45.0,-73.0,Beta,B,46.0,-74.0,{later},{later + TEN_MINUTES_MS}"
+
+    assert _process(line).flows == {}
+
+
+def test_matched_endpoints_tally_their_own_arrondissement() -> None:
+    """A start uses the start column and an end uses the end column."""
+    processor = _process(_line(), _line(end="Nowhere"))
+
+    assert processor.arrondissements == {"1": {"A": 2}, "2": {"B": 1}}
 
 
 def test_every_row_has_exactly_one_outcome() -> None:
