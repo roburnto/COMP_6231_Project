@@ -30,7 +30,6 @@ def forecast_features(
     calendar: HourCalendar,
     stations: Sequence[tuple[str, int]],
     averages: Mapping[str, np.ndarray],
-    stored: Mapping[str, np.ndarray],
 ) -> np.ndarray:
     """Build model inputs for every station and window hour.
 
@@ -38,7 +37,6 @@ def forecast_features(
         calendar: The forecast window.
         stations: Station IDs with their category numbers.
         averages: Each station's training-period averages by slot.
-        stored: Each station's station_hourly_demand averages by slot.
 
     Returns:
         Rows ordered by station, then hour.
@@ -46,7 +44,7 @@ def forecast_features(
     positions = np.arange(len(calendar))
     return np.concatenate(
         [
-            feature_rows(index, calendar, positions, averages[station_id], stored[station_id])
+            feature_rows(index, calendar, positions, averages[station_id])
             for station_id, index in stations
         ]
     )

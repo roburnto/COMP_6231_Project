@@ -38,7 +38,7 @@ def test_configured_start_is_montreal_local_time() -> None:
 def test_rows_cover_every_station_and_hour_with_utc_keys() -> None:
     """Rows are keyed by station and UTC hour start, so a rerun writes the same keys."""
     calendar = forecast_calendar(NOW, None, 3)
-    features = forecast_features(calendar, STATIONS, AVERAGES, AVERAGES)
+    features = forecast_features(calendar, STATIONS, AVERAGES)
     predictions = np.array([1.0, -0.5, 2.0, 3.0, 4.0, 5.0])
     rows = forecast_rows(calendar, STATIONS, predictions, predictions)
     again = forecast_rows(forecast_calendar(NOW, None, 3), STATIONS, predictions, predictions)

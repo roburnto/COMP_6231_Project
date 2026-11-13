@@ -17,7 +17,9 @@ class TargetResult:
         target: "departures" or "arrivals".
         lightgbm: Accuracy of the shared LightGBM model on the test period.
         baseline: Accuracy of the station's weekday-and-hour average from the training period.
-        stored_baseline: Accuracy of the average read from station_hourly_demand.
+        stored_baseline: Accuracy of the average read from station_hourly_demand. It is
+            informational only, because that table's window is set by the pipeline and is
+            not checked against the test period.
         training_seconds: Wall-clock time of distributed training, including restarts.
         attempts: Times the worker group started, so more than one means a restart.
         boost_rounds: Trees in the final model.
@@ -49,7 +51,10 @@ class TargetResult:
         return {
             LIGHTGBM: self.lightgbm.to_dict(),
             BASELINE: self.baseline.to_dict(),
-            "stored_demand_average": self.stored_baseline.to_dict(),
+            "stored_demand_average_informational": {
+                **self.stored_baseline.to_dict(),
+                "note": "station_hourly_demand window not verified against the test period",
+            },
             "winner": self.winner,
             "training_seconds": round(self.training_seconds, 1),
             "attempts": self.attempts,

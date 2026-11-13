@@ -9,6 +9,7 @@ from bixi_forecasting.domain.group_result import GroupResult
 from bixi_forecasting.domain.labelled_rows import LabelledRows
 from bixi_forecasting.services.feature_building import (
     FEATURE_NAMES,
+    active_before,
     active_mask,
     dense_counts,
     feature_rows,
@@ -16,6 +17,9 @@ from bixi_forecasting.services.feature_building import (
     weekday_hour_average,
 )
 from bixi_forecasting.services.hour_calendar import HourCalendar
+
+# A station counts as open for the test period if it had a trip in the last week of training.
+RECENT_DAYS = 7
 
 
 def process_group(
@@ -27,6 +31,10 @@ def process_group(
     parts: int,
 ) -> tuple[list[LabelledRows], GroupResult]:
     """Fill zeros, average the training period and build rows for each station.
+
+    Everything except the test labels comes from training hours. The training season
+    and averages ignore the test period, and the test rows are every test hour of each
+    station that was active at the end of training, whatever happened in the test period.
 
     Args:
         stations: Station IDs with their category numbers.
@@ -40,29 +48,31 @@ def process_group(
         The training rows dealt into parts, and the group's other results.
     """
     in_train = (calendar.hours >= split.train_start) & (calendar.hours < split.test_start)
-    in_test = (calendar.hours >= split.test_start) & (calendar.hours < split.test_end)
+    test_positions = np.flatnonzero(
+        (calendar.hours >= split.test_start) & (calendar.hours < split.test_end)
+    )
     width = len(FEATURE_NAMES)
     train: list[LabelledRows] = [LabelledRows.empty(width)]
     test: list[LabelledRows] = [LabelledRows.empty(width)]
+    test_stored: list[np.ndarray] = [np.empty((0, 2))]
     averages: dict[str, np.ndarray] = {}
-    stored: dict[str, np.ndarray] = {}
     for station_id, index in stations:
         dense = dense_counts(calendar, counts.get(station_id, {}))
-        active = active_mask(calendar, dense)
-        # Averages come from training hours only, so the test month cannot leak into them.
-        averages[station_id] = weekday_hour_average(calendar, dense, active & in_train)
-        stored[station_id] = stored_averages(demand.get(station_id, ()))
-        for target, period in ((train, in_train), (test, in_test)):
-            positions = np.flatnonzero(active & period)
-            rows = feature_rows(
-                index, calendar, positions, averages[station_id], stored[station_id]
-            )
-            target.append(LabelledRows(rows, dense[positions]))
+        active = active_mask(calendar, dense, in_train)
+        averages[station_id] = weekday_hour_average(calendar, dense, active)
+        positions = np.flatnonzero(active)
+        rows = feature_rows(index, calendar, positions, averages[station_id])
+        train.append(LabelledRows(rows, dense[positions]))
+        if active_before(calendar, dense, split.test_start, RECENT_DAYS):
+            rows = feature_rows(index, calendar, test_positions, averages[station_id])
+            test.append(LabelledRows(rows, dense[test_positions]))
+            stored = stored_averages(demand.get(station_id, ()))
+            test_stored.append(stored[calendar.slots[test_positions]])
     training = LabelledRows.concat(train)
     result = GroupResult(
         test=LabelledRows.concat(test),
+        test_stored=np.concatenate(test_stored),
         averages=averages,
-        stored=stored,
         count_rows=sum(len(counts.get(station_id, {})) for station_id, _ in stations),
         demand_rows=sum(len(demand.get(station_id, ())) for station_id, _ in stations),
         train_rows=len(training),

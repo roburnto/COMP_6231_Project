@@ -26,7 +26,7 @@ from bixi_forecasting.jobs.remote_tasks import read_group
 from bixi_forecasting.jobs.train_loop import train_per_worker
 from bixi_forecasting.ports.forecast_writer import ForecastWriter
 from bixi_forecasting.ports.history_source import HistorySource
-from bixi_forecasting.services.feature_building import AVERAGE_COLUMNS, STORED_COLUMNS, TARGETS
+from bixi_forecasting.services.feature_building import AVERAGE_COLUMNS, TARGETS
 from bixi_forecasting.services.forecast_building import (
     forecast_calendar,
     forecast_features,
@@ -96,7 +96,12 @@ def _train(
 
 
 def _evaluate(
-    target: str, booster: lgb.Booster, test: LabelledRows, seconds: float, attempts: int
+    target: str,
+    booster: lgb.Booster,
+    test: LabelledRows,
+    test_stored: np.ndarray,
+    seconds: float,
+    attempts: int,
 ) -> TargetResult:
     """Compare the model with both averages on the test period.
 
@@ -104,6 +109,7 @@ def _evaluate(
         target: "departures" or "arrivals".
         booster: The trained model.
         test: The test rows.
+        test_stored: The station_hourly_demand averages for each test row.
         seconds: Training time.
         attempts: Times the worker group started.
 
@@ -116,7 +122,7 @@ def _evaluate(
         target=target,
         lightgbm=Accuracy.between(actual, booster.predict(test.features)),
         baseline=Accuracy.between(actual, test.features[:, AVERAGE_COLUMNS[index]]),
-        stored_baseline=Accuracy.between(actual, test.features[:, STORED_COLUMNS[index]]),
+        stored_baseline=Accuracy.between(actual, test_stored[:, index]),
         training_seconds=seconds,
         attempts=attempts,
         boost_rounds=booster.current_iteration(),
@@ -164,7 +170,7 @@ def run_training(settings: ForecastSettings, now: datetime) -> TrainingReport:
     if len(test) == 0:
         raise ValueError("the test period has no rows")
     averages = {k: v for result in results for k, v in result.averages.items()}
-    stored = {k: v for result in results for k, v in result.stored.items()}
+    test_stored = np.concatenate([result.test_stored for result in results])
     shards = [[group_refs[rank + 1] for group_refs in refs] for rank in range(parts)]
 
     # The store lives on the driver's node, which the run cannot outlive anyway.
@@ -180,12 +186,12 @@ def run_training(settings: ForecastSettings, now: datetime) -> TrainingReport:
     )
     target_results = []
     window = forecast_calendar(now, settings.window_start, settings.window_hours)
-    window_features = forecast_features(window, stations, averages, stored)
+    window_features = forecast_features(window, stations, averages)
     predictions: dict[str, np.ndarray] = {}
     for target in TARGETS:
         logger.info("Training %s with %d workers", target, parts)
         booster, seconds, attempts = _train(settings, target, shards, store, now)
-        result = _evaluate(target, booster, test, seconds, attempts)
+        result = _evaluate(target, booster, test, test_stored, seconds, attempts)
         logger.info("%s: %s", target, result.to_dict())
         target_results.append(result)
         # Forecasts use whichever model did better on the test period.
