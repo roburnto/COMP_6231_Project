@@ -13,6 +13,8 @@ RUN pip install --no-cache-dir --root-user-action=ignore ".[test]" \
     && pytest
 
 FROM base AS runtime
+# Copying the tested source makes every runtime build run the test stage.
+COPY --from=test /build /build
 RUN pip install --no-cache-dir --root-user-action=ignore . \
     && rm -rf /build
 

@@ -70,6 +70,10 @@ class PipelineSettings:
         """
         years = env.get("PIPELINE_TRIP_WRITE_YEARS", "2026")
         max_chunks = env.get("PIPELINE_MAX_CHUNKS_PER_FILE")
+        demand_start = date.fromisoformat(env.get("PIPELINE_DEMAND_START", "2025-01-01"))
+        demand_end = date.fromisoformat(env.get("PIPELINE_DEMAND_END", "2026-08-01"))
+        if demand_end <= demand_start:
+            raise ValueError("PIPELINE_DEMAND_END must be after PIPELINE_DEMAND_START")
         return cls(
             cassandra=CassandraConfig(
                 contact_points=tuple(env["CASSANDRA_CONTACT_POINTS"].split(",")),
@@ -82,7 +86,9 @@ class PipelineSettings:
             chunk_bytes=_positive_int(env, "PIPELINE_CHUNK_BYTES", 67_108_864),
             partitions=_positive_int(env, "PIPELINE_PARTITIONS", 16),
             trip_write_years=frozenset(int(y) for y in years.split(",") if y.strip()),
-            max_chunks_per_file=int(max_chunks) if max_chunks else None,
-            demand_start=date.fromisoformat(env.get("PIPELINE_DEMAND_START", "2025-01-01")),
-            demand_end=date.fromisoformat(env.get("PIPELINE_DEMAND_END", "2026-08-01")),
+            max_chunks_per_file=(
+                _positive_int(env, "PIPELINE_MAX_CHUNKS_PER_FILE", 1) if max_chunks else None
+            ),
+            demand_start=demand_start,
+            demand_end=demand_end,
         )

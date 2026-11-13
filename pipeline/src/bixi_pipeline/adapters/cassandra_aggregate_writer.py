@@ -4,8 +4,9 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 
 from cassandra.cluster import Session
-from cassandra.concurrent import execute_concurrent_with_args
+from cassandra.query import PreparedStatement
 
+from bixi_pipeline.adapters.cassandra_partition_writer import CassandraPartitionWriter
 from bixi_pipeline.domain.demand_row import DemandRow
 
 
@@ -19,8 +20,7 @@ class CassandraAggregateWriter:
             session: An open session.
             concurrency: Requests allowed in flight.
         """
-        self._session = session
-        self._concurrency = concurrency
+        self._writer = CassandraPartitionWriter(session, concurrency)
         self._insert_count = session.prepare(
             "INSERT INTO station_hourly_counts (station_id, hour_start, departures, arrivals) "
             "VALUES (?, ?, ?, ?)"
@@ -29,6 +29,8 @@ class CassandraAggregateWriter:
             "INSERT INTO station_hourly_demand "
             "(station_id, weekday, hour, avg_departures, avg_arrivals) VALUES (?, ?, ?, ?, ?)"
         )
+        self._insert_count.is_idempotent = True
+        self._insert_demand.is_idempotent = True
 
     def write_hourly_counts(self, station_id: str, counts: Mapping[int, list[int]]) -> None:
         """Store a station's final hourly counts.
@@ -53,17 +55,11 @@ class CassandraAggregateWriter:
         params = [(station_id, r.weekday, r.hour, r.avg_departures, r.avg_arrivals) for r in rows]
         self._execute(self._insert_demand, params)
 
-    def _execute(self, statement: object, params: list[tuple]) -> None:
+    def _execute(self, statement: PreparedStatement, params: list[tuple]) -> None:
         """Run a prepared statement for many parameter sets.
 
         Args:
             statement: The prepared statement.
             params: One parameter tuple per row.
         """
-        execute_concurrent_with_args(
-            self._session,
-            statement,
-            params,
-            concurrency=self._concurrency,
-            raise_on_first_error=True,
-        )
+        self._writer.write(statement, [params])

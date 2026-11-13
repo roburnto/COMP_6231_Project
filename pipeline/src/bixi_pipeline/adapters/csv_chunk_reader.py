@@ -4,6 +4,8 @@ from collections.abc import Iterator
 
 from bixi_pipeline.domain.csv_chunk import CsvChunk
 
+_READ_BUFFER_BYTES = 1_048_576
+
 
 def read_header(path: str) -> str:
     """Read a CSV's header line.
@@ -30,7 +32,7 @@ def read_chunk_lines(chunk: CsvChunk) -> Iterator[str]:
     Yields:
         Each non-empty line, without its line ending.
     """
-    with open(chunk.path, "rb") as handle:
+    with open(chunk.path, "rb", buffering=_READ_BUFFER_BYTES) as handle:
         # Reading from the byte before the range finds the first line that starts inside it.
         handle.seek(max(chunk.start - 1, 0))
         handle.readline()

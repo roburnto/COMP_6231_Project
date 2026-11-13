@@ -21,3 +21,6 @@ proposal/build/
 __pycache__/
 *.pyc
 .ruff_cache/
+
+# Local Task 1 input preparation and verification artifacts.
+.task1/

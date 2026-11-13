@@ -1,11 +1,12 @@
 """Storing trip events in Cassandra."""
 
 from collections.abc import Sequence
+from datetime import date
 
 from cassandra.cluster import Session
-from cassandra.concurrent import execute_concurrent_with_args
 from cassandra.query import UNSET_VALUE
 
+from bixi_pipeline.adapters.cassandra_partition_writer import CassandraPartitionWriter
 from bixi_pipeline.domain.trip_event import TripEvent
 
 
@@ -19,13 +20,13 @@ class CassandraTripWriter:
             session: An open session.
             concurrency: Requests allowed in flight.
         """
-        self._session = session
-        self._concurrency = concurrency
+        self._writer = CassandraPartitionWriter(session, concurrency)
         self._insert = session.prepare(
             "INSERT INTO station_trips_by_day "
             "(station_id, day, event_time, trip_id, direction, other_station_id, duration_sec) "
             "VALUES (?, ?, ?, ?, ?, ?, ?)"
         )
+        self._insert.is_idempotent = True
 
     def write(self, events: Sequence[TripEvent]) -> None:
         """Store events, replacing any with the same key.
@@ -46,10 +47,7 @@ class CassandraTripWriter:
             )
             for e in events
         ]
-        execute_concurrent_with_args(
-            self._session,
-            self._insert,
-            params,
-            concurrency=self._concurrency,
-            raise_on_first_error=True,
-        )
+        partitions: dict[tuple[str, date], list[tuple]] = {}
+        for row in params:
+            partitions.setdefault((row[0], row[1]), []).append(row)
+        self._writer.write(self._insert, partitions.values())
