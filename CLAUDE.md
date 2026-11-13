@@ -6,7 +6,7 @@ Course project for COMP 6231 (Fall 2026), Team 7: Abdullah Itani, Mohamed Sanoko
 
 ## Repository
 
-Raw data collection, the cluster setup and the trip pipeline exist so far. The live Cassandra writer, forecasting, the dispatch board and the Cluster View are not built yet. All tooling runs in Docker, with nothing installed on the host.
+Raw data collection, the cluster setup and the trip pipeline exist so far. The live Cassandra writer, forecasting, the dispatch board, the Cluster View and the dispatch agents are not built yet. All tooling runs in Docker, with nothing installed on the host.
 
 |Path|Purpose|Docker names|
 |-|-|-|
@@ -21,22 +21,22 @@ Raw data collection, the cluster setup and the trip pipeline exist so far. The l
 
 ## Project Summary
 
-A live dispatch board that warns BIXI Montréal crews which stations are about to run out of bikes or docks. Live station status is the centre of the project, and trip history supports it.
+A live dispatch board that warns BIXI Montréal crews which stations are about to run out of bikes or docks. Live station status is the centre of the project, and trip history supports it. Claude agents running as Ray actors on the cluster read the live state, forecasts and trip flows, plan truck moves and flag broken stations.
 
-Stack: Apache Cassandra (replication factor 3) and Ray in Docker, inside bridged VirtualBox Ubuntu VMs. Four nodes on four laptops, plus a fifth node added during the demo. The fifth node can be a second VM on the strongest laptop.
+Stack: Apache Cassandra (replication factor 3) and Ray in Docker, inside bridged VirtualBox Ubuntu VMs, with the Claude API for the agents. Four nodes on four laptops, plus a fifth node added during the demo. The fifth node can be a second VM on the strongest laptop.
 
 ## Decisions and Constraints
 
-- Everything must be completely free and able to run across multiple laptops.
+- Everything must be able to run across multiple laptops. Paid services are allowed where they add value, such as the Claude API for the agents, and their keys live only in `.env`.
 - Flink and Couchbase were considered and rejected. MongoDB is not accepted by the course.
-- The AI part is distributed machine learning, not agents: one shared gradient-boosted demand model, trained across all the workers with Ray and LightGBM on CPUs, with the data split between them and no paid services, GPUs or LLMs. Station is a model input.
+- The AI part has two layers. The first is one shared gradient-boosted demand model, trained across all the workers with Ray and LightGBM on CPUs, with the data split between them. Station is a model input. The second is Claude agents that consume its forecasts and the live state to plan dispatch (Task 5).
 - The cluster runs either on one device or across laptops. Application code only reads `CASSANDRA_CONTACT_POINTS`, `RAY_ADDRESS` and `TRIP_DATA_DIR`, so it never knows which one it is on. `cluster/node-base.yml` is the single definition of a node.
 - The proposal stays a high-level proposal. Do not update it with implementation detail.
 - Recorded GBFS snapshots are shared through a private Backblaze B2 bucket, uploaded hourly by a container. The trip zip is not uploaded, because anyone can download it from BIXI.
 - Only one machine runs the collector at a time. Collection must not be redundant: first start pulls only missing archive files, and restarts resume from the last stored snapshot.
 - Keep one document per purpose: `proposal/proposal.tex` for the proposal, this file for context and tasks, `AGENTS.md` for rules that AI tools follow, `README.md` for running things, `data/README.md` for the raw data format.
 - `proposal/proposal.tex` must never mention other teams.
-- Another team uses Citi Bike trips with PostgreSQL and LangGraph, so keep this project focused on live station data and distributed behaviour rather than plain trip analysis.
+- Another team uses Citi Bike trips with PostgreSQL and LangGraph, so keep this project focused on live station data and distributed behaviour rather than plain trip analysis. The agents act on live state and run sharded across the cluster, rather than answering questions about the data.
 
 ## Grading Rubric (25 points)
 
@@ -72,10 +72,10 @@ Nothing is assigned to a specific member yet.
 
 Not built yet. The presentation and demo are 5 minutes each, and the demo follows one rush-hour story.
 
-1. Cluster overview: `nodetool status` shows four healthy nodes, station updates stream in, and the dispatch board ranks the stations at risk.
+1. Cluster overview: `nodetool status` shows four healthy nodes, station updates stream in, the dispatch board ranks the stations at risk, and the agents post truck plans beside it.
 2. Sharding: `nodetool getendpoints` shows which nodes hold a station-day, and that a different key maps to a different set of nodes.
 3. Quorum: the same query runs at `QUORUM`, with an explanation of why the read sees the latest write.
-4. Fault tolerance: stop one node, and the board keeps updating at `QUORUM`. Stop a second node and some `QUORUM` queries fail, so the board switches to `ONE` and marks its data as possibly stale. Stop a Ray worker during training, and the job still finishes.
+4. Fault tolerance: stop one node, and the board keeps updating at `QUORUM`. Stop a second node and some `QUORUM` queries fail, so the board switches to `ONE` and marks its data as possibly stale, and the agents label their plans the same way. Stop a Ray worker during training, and the job still finishes. The zone agent on that worker is restarted elsewhere, and planning continues.
 5. Recovery: restart the nodes, show them return to the cluster, and confirm the station updates written during the outage are present.
 6. Scaling: add the fifth node and follow its status and data streaming in `nodetool`.
 
@@ -88,7 +88,7 @@ Keep these short, like the other rows on the sheet.
 |Session|Blank|
 |Group Size|4|
 |DS features|Data Sharding, Replication, Fault Tolerance, Horizontal Scaling|
-|System(s)|Cassandra, Ray, Docker, VirtualBox|
+|System(s)|Cassandra, Ray, Docker, VirtualBox, Claude|
 |Datasets topic|BIXI Station Availability|
 |Datasets Size|4.7 GB|
 |Data Source|BIXI Open Data / GBFS|
@@ -123,7 +123,7 @@ French versions use `/fr/` in place of `/en/`.
 
 ### Trip History Uses
 
-The proposal currently uses trip history only for the demand forecast. The other uses below are ideas not yet in the proposal.
+The proposal describes only the demand forecast. Movement patterns feed the dispatch planner and replay drives the agents' scoring in Task 5. Forecast testing remains an idea.
 
 |Use|Description|
 |-|-|
@@ -132,7 +132,7 @@ The proposal currently uses trip history only for the demand forecast. The other
 |Bike movement patterns|Count trips between station pairs to warn destination stations early|
 |Forecast testing|Predict an hour from past data and compare with what happened, to report accuracy|
 
-Replay is the recommended addition. It needs a starting bike count per station, for example from a recorded feed snapshot. Trips do not record starting counts or bikes moved by truck, so replayed counts drift over time. State this limitation in the report.
+Replay needs a starting bike count per station, for example from a recorded feed snapshot. Trips do not record starting counts or bikes moved by truck, so replayed counts drift over time. State this limitation in the report.
 
 ### Data Findings for Later
 
@@ -157,9 +157,10 @@ Checked on 2026-11-09 against the live feeds and the full 2026 archive. The sche
 4. Commit the cluster and schema work.
 5. Choose who takes each task below. None are assigned yet.
 6. Agree on `cassandra/schema.cql`. This is the only step that must come first, because the tables are the contract between tasks.
-7. Build the four tasks in parallel on the one-device cluster, and decide whether to add replay and movement patterns.
-8. Integrate on the real four-laptop cluster over your own router, and confirm the data fits on the laptops.
-9. Run full timed rehearsals, and finish the report and slides.
+7. Create a shared Claude API key with a spending limit, kept in `.env`.
+8. Build the five tasks in parallel on the one-device cluster. Replay and movement patterns are adopted, in Task 5.
+9. Integrate on the real four-laptop cluster over your own router, and confirm the data fits on the laptops.
+10. Run full timed rehearsals, and finish the report and slides.
 
 ### Rules for Every Task
 
@@ -222,6 +223,19 @@ Done when:
 - The fifth node's join is rehearsed and timed, with token ownership shown before and after.
 - There is a fallback for a join that outlasts the demo slot.
 
+### Task 5: Dispatch Agents
+
+Build `dispatch-agents/`, with Claude agents running as Ray actors on the cluster. Zone agents each own the stations of a group of arrondissements and plan truck moves inside their zone. A coordinator agent settles moves between zones. An anomaly agent flags stations that look broken rather than busy: a stuck or 1970 `last_reported`, no change while forecast demand is high, or an entry in `system_alerts`. A replay command drives a real 2026 rush hour through the cluster and scores the plans by empty or full station-minutes prevented, compared with doing nothing. Agent tools are read-only queries over `stations`, `station_status_latest`, `station_demand_forecast` and station-pair flows. New tables for station-pair flows (written by the Task 1 pipeline), dispatch plans and anomalies go into `cassandra/schema.cql` when the schema is agreed. Covers fault tolerance of the agents and demo steps 1 and 4.
+
+Done when:
+
+- Plans are produced each cycle from live data.
+- Stopping a Ray worker mid-cycle still yields a full plan.
+- Plans carry the stale marker when the board reads at `ONE`.
+- The replay score is reported, with the drift limitation stated.
+- Anomalies are listed with their reason.
+- A canned-plan fallback exists for when the API is unreachable.
+
 ### Shared by All Tasks
 
 - Each task contributes its report subsection to the PVLDB report (at least 4 pages, to satisfy both specs).
@@ -234,6 +248,7 @@ Done when:
 - Loading and streaming over Wi-Fi will be slow. Load data before the demo, and rehearse and time the fifth node joining, since it may not finish within the demo.
 - Campus Wi-Fi may block laptop-to-laptop traffic. Use your own router or a phone hotspot for the demo.
 - Cassandra has no built-in dashboard, so the demo relies on the Cluster View page from Task 2. Ray has its own dashboard on port 8265.
+- The agents need internet access for the Claude API, so the demo keeps a canned-plan fallback. Replay at high speed can hit API cost and rate limits, so cap the agent cycle rate. Keep the API key out of chat, unlike the earlier Backblaze key.
 
 ## Working Preferences
 

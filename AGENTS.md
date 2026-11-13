@@ -11,8 +11,8 @@ Rules for any AI coding tool working in this repository. Read `CLAUDE.md` before
 - Ask before stopping `gbfs-feed-collector` or `gbfs-archive-uploader`, and before deleting Docker volumes. Volumes hold loaded data, and a stopped collector leaves a permanent gap in the recording.
 - Only one machine runs the collector at a time.
 - Do not assign tasks to named team members.
-- Everything must stay free and able to run across multiple laptops.
-- Implement only what the rubric and proposal require, with no extra features.
+- Everything must be able to run across multiple laptops. Paid services are allowed, with keys only in `.env`.
+- Implement only what the rubric, the proposal and the tasks in `CLAUDE.md` require, with no extra features.
 
 ## Proposal
 
