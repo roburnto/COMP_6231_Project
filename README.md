@@ -2,7 +2,7 @@
 
 A live dispatch board that warns BIXI Montréal crews when stations are about to run out of bikes or docks. Built on Cassandra and Ray for COMP 6231 (Fall 2026), Team 7.
 
-Work in progress. The GBFS collector, the cluster setup and the trip pipeline are done. The live Cassandra writer, forecasting and the board itself are not built yet.
+Work in progress. The GBFS collector, the cluster setup and the trip pipeline are done. The live Cassandra writer is built but not yet run against the cluster. Forecasting and the board itself are not built yet.
 
 You only need Docker with Compose.
 
@@ -157,6 +157,38 @@ docker build --target test pipeline
 docker run --rm -v "${PWD}/pipeline:/io" ghcr.io/astral-sh/ruff:0.17.2 check
 docker run --rm -v "${PWD}/pipeline:/io" ghcr.io/astral-sh/ruff:0.17.2 format --check
 ```
+
+## Writing station status to Cassandra
+
+With the cluster running, the collector can also write every `station_status` snapshot to `station_status_history` and `station_status_latest` at `QUORUM`. It is the same single collector, so BIXI is still polled once. Cassandra writes run on their own thread and never delay or block the raw files: if the cluster is down the collector keeps recording and connects once it is back. Rebuild the image after changing the collector.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.live.yml --env-file cluster/local.env up -d --build gbfs-feed-collector
+```
+
+Without `docker-compose.live.yml` the collector writes only the raw files, as before.
+
+Replay recorded snapshots into Cassandra. Times are UTC, and `REPLAY_SPEED=60` plays an hour in a minute (`0`, the default, is as fast as possible). Replaying the same snapshots again rewrites the same rows, and an older snapshot never overwrites a newer latest state.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.live.yml --env-file cluster/local.env --profile tools run --rm -e REPLAY_START=2026-11-10T12:00 -e REPLAY_END=2026-11-10T13:00 -e REPLAY_SPEED=60 gbfs-snapshot-replay
+```
+
+Measure write and read throughput and latency at `ONE`, `QUORUM` and `ALL`. It writes synthetic rows for stations named `benchmark-0` to `benchmark-63`, which no real station uses.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.live.yml --env-file cluster/local.env --profile tools run --rm cassandra-consistency-benchmark
+```
+
+Results go to `results/task-2/`: one JSON line per request in `live-writer.jsonl`, `replay.jsonl` and `consistency-benchmark.jsonl`, and one report per run in `replay-<time>.json` and `consistency-benchmark-<time>.json`. Reports say `one-device` unless `BIXI_DEPLOYMENT=laptops` is set.
+
+|Setting|Default|Purpose|
+|-|-|-|
+|`CASSANDRA_WRITE_CONCURRENCY`|`32`|Requests in flight|
+|`CASSANDRA_REQUEST_TIMEOUT_SECONDS`|`10`|Client timeout per request|
+|`BENCHMARK_REQUESTS`|`2000`|Writes, then reads, per consistency level|
+|`BENCHMARK_WARMUP`|`200`|Untimed writes first|
+|`CASSANDRA_NETWORK`|`comp6231-bixi-cluster_default`|Docker network the cluster runs on|
 
 ## Development
 

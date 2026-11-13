@@ -1,0 +1,75 @@
+# Adds Cassandra to the collector, plus the replay and benchmark commands. Use it on top of
+# docker-compose.yml with the cluster's env file, which supplies CASSANDRA_CONTACT_POINTS.
+# The collector keeps the same container, so there is still only one collector.
+
+x-cassandra-environment: &cassandra-environment
+  CASSANDRA_CONTACT_POINTS: ${CASSANDRA_CONTACT_POINTS:?set in the env file}
+  CASSANDRA_LOCAL_DC: dc1
+  CASSANDRA_KEYSPACE: bixi
+  BIXI_DEPLOYMENT: ${BIXI_DEPLOYMENT:-one-device}
+  RESULTS_DIR: /results/task-2
+
+services:
+  gbfs-feed-collector:
+    environment: *cassandra-environment
+    volumes:
+      - ./results/task-2:/results/task-2
+    # The default network keeps internet access for polling BIXI.
+    networks:
+      - default
+      - cluster
+
+  gbfs-snapshot-replay:
+    image: comp6231-bixi/gbfs-feed-collector:0.1
+    container_name: comp6231-bixi-gbfs-snapshot-replay
+    build:
+      context: .
+      dockerfile: collector/Dockerfile
+    profiles:
+      - tools
+    command: ["bixi-replay"]
+    environment:
+      <<: *cassandra-environment
+      GBFS_OUTPUT_DIR: /data/gbfs
+      REPLAY_SPEED: ${REPLAY_SPEED:-0}
+      REPLAY_START: ${REPLAY_START:-}
+      REPLAY_END: ${REPLAY_END:-}
+    volumes:
+      - ./data/raw/gbfs:/data/gbfs:ro
+      - ./results/task-2:/results/task-2
+    networks:
+      - cluster
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  cassandra-consistency-benchmark:
+    image: comp6231-bixi/gbfs-feed-collector:0.1
+    container_name: comp6231-bixi-cassandra-consistency-benchmark
+    build:
+      context: .
+      dockerfile: collector/Dockerfile
+    profiles:
+      - tools
+    command: ["bixi-consistency-benchmark"]
+    environment:
+      <<: *cassandra-environment
+      BENCHMARK_REQUESTS: ${BENCHMARK_REQUESTS:-2000}
+      BENCHMARK_WARMUP: ${BENCHMARK_WARMUP:-200}
+    volumes:
+      - ./results/task-2:/results/task-2
+    networks:
+      - cluster
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  # The one-device cluster's network. On laptops the nodes use host networking instead.
+  cluster:
+    external: true
+    name: ${CASSANDRA_NETWORK:-comp6231-bixi-cluster_default}
