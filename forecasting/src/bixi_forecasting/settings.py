@@ -8,7 +8,7 @@ from pathlib import Path
 from bixi_forecasting.domain.cassandra_config import CassandraConfig
 from bixi_forecasting.domain.evaluation_split import EvaluationSplit
 
-CLUSTER_MODES = ("one-device", "laptops")
+DEPLOYMENTS = ("one-device", "laptops")
 
 
 def _positive_int(env: Mapping[str, str], name: str, default: int) -> int:
@@ -46,7 +46,7 @@ class ForecastSettings:
         max_failures: Worker group failures tolerated before the run gives up.
         window_start: First forecast hour as Montreal local time, or None for now.
         window_hours: Hours to forecast for each station.
-        cluster_mode: "one-device" or "laptops", recorded in the report.
+        deployment: "one-device" or "laptops", recorded in the report.
         results_dir: Folder for the JSON report.
     """
 
@@ -60,7 +60,7 @@ class ForecastSettings:
     max_failures: int
     window_start: datetime | None
     window_hours: int
-    cluster_mode: str
+    deployment: str
     results_dir: Path
 
     @classmethod
@@ -77,9 +77,9 @@ class ForecastSettings:
             KeyError: If a required variable is missing.
             ValueError: If a value is invalid.
         """
-        cluster_mode = env.get("CLUSTER_MODE", "one-device")
-        if cluster_mode not in CLUSTER_MODES:
-            raise ValueError(f"CLUSTER_MODE must be one of {CLUSTER_MODES}, got {cluster_mode}")
+        deployment = env.get("BIXI_DEPLOYMENT", "one-device")
+        if deployment not in DEPLOYMENTS:
+            raise ValueError(f"BIXI_DEPLOYMENT must be one of {DEPLOYMENTS}, got {deployment}")
         max_failures = int(env.get("FORECAST_MAX_FAILURES", "3"))
         if max_failures < 0:
             raise ValueError(f"FORECAST_MAX_FAILURES must not be negative, got {max_failures}")
@@ -104,6 +104,6 @@ class ForecastSettings:
             max_failures=max_failures,
             window_start=datetime.fromisoformat(window_start) if window_start else None,
             window_hours=_positive_int(env, "FORECAST_WINDOW_HOURS", 24),
-            cluster_mode=cluster_mode,
+            deployment=deployment,
             results_dir=Path(env.get("RESULTS_DIR", "results/task-3")),
         )

@@ -12,7 +12,7 @@ services:
       context: .
     container_name: comp6231-bixi-demand-forecasting
     environment:
-      CLUSTER_MODE: ${CLUSTER_MODE:-one-device}
+      BIXI_DEPLOYMENT: ${BIXI_DEPLOYMENT:-one-device}
       RESULTS_DIR: /results/task-3
     volumes:
       - ../results/task-3:/results/task-3

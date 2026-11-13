@@ -15,7 +15,7 @@ class TrainingReport:
 
     Attributes:
         started_at: When the run started, in UTC.
-        cluster_mode: "one-device" or "laptops".
+        deployment: "one-device" or "laptops".
         ray_nodes: Alive Ray nodes with CPUs when training started.
         train_workers: Ray Train workers that share each model.
         cpus_per_worker: CPUs reserved by each training worker.
@@ -34,7 +34,7 @@ class TrainingReport:
     """
 
     started_at: datetime
-    cluster_mode: str
+    deployment: str
     ray_nodes: int
     train_workers: int
     cpus_per_worker: int
@@ -60,7 +60,7 @@ class TrainingReport:
         return {
             "experiment": "training",
             "started_at": self.started_at.isoformat(),
-            "cluster_mode": self.cluster_mode,
+            "deployment": self.deployment,
             "ray_nodes": self.ray_nodes,
             "train_workers": self.train_workers,
             "cpus_per_worker": self.cpus_per_worker,

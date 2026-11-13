@@ -30,13 +30,13 @@ def test_defaults_train_to_july_2026_and_test_on_august() -> None:
     assert settings.cassandra.contact_points == ("cassandra-1", "cassandra-2")
     assert settings.window_start is None
     assert settings.window_hours == 24
-    assert settings.cluster_mode == "one-device"
+    assert settings.deployment == "one-device"
 
 
-def test_unknown_cluster_mode_is_rejected() -> None:
+def test_unknown_deployment_is_rejected() -> None:
     """The report can only say one device or laptops."""
-    with pytest.raises(ValueError, match="CLUSTER_MODE"):
-        ForecastSettings.from_env({**ENV, "CLUSTER_MODE": "cloud"})
+    with pytest.raises(ValueError, match="BIXI_DEPLOYMENT"):
+        ForecastSettings.from_env({**ENV, "BIXI_DEPLOYMENT": "cloud"})
 
 
 def test_reversed_split_is_rejected() -> None:
@@ -54,13 +54,13 @@ def test_nonpositive_counts_are_rejected(name: str) -> None:
 
 def test_report_is_written_as_one_json_file(tmp_path: Path) -> None:
     """The report states the cluster mode, rows read and written, and both targets."""
-    settings = ForecastSettings.from_env({**ENV, "CLUSTER_MODE": "laptops"})
+    settings = ForecastSettings.from_env({**ENV, "BIXI_DEPLOYMENT": "laptops"})
     accuracy = Accuracy(0.5, 1.0)
     result = TargetResult("departures", accuracy, accuracy, accuracy, 10.0, 1, 200)
     started = datetime(2026, 11, 13, 15, 0, 5, tzinfo=UTC)
     report = TrainingReport(
         started_at=started,
-        cluster_mode=settings.cluster_mode,
+        deployment=settings.deployment,
         ray_nodes=4,
         train_workers=4,
         cpus_per_worker=1,
@@ -81,7 +81,7 @@ def test_report_is_written_as_one_json_file(tmp_path: Path) -> None:
     written = json.loads(path.read_text(encoding="utf-8"))
 
     assert path.name == "training-20261113T150005Z.json"
-    assert written["cluster_mode"] == "laptops"
+    assert written["deployment"] == "laptops"
     assert written["rows_read"] == {"station_hourly_counts": 10, "station_hourly_demand": 336}
     assert written["forecast"]["rows_written"] == 48
     assert written["split"]["test_start"] == "2026-08-01T04:00:00+00:00"

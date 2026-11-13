@@ -207,7 +207,7 @@ def run_training(settings: ForecastSettings, now: datetime) -> TrainingReport:
     logger.info("Wrote %d forecast rows", written)
     return TrainingReport(
         started_at=now,
-        cluster_mode=settings.cluster_mode,
+        deployment=settings.deployment,
         ray_nodes=ray_nodes,
         train_workers=parts,
         cpus_per_worker=settings.cpus_per_worker,
