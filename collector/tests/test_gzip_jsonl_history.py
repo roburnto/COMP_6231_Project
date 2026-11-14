@@ -44,3 +44,41 @@ def test_ignores_a_torn_final_write(tmp_path: Path) -> None:
 
     assert latest is not None
     assert latest.payload["data"] == {"value": 1}
+
+
+def test_snapshots_reads_every_file_in_order(tmp_path: Path) -> None:
+    """All stored snapshots come back oldest first, across hourly files."""
+    sink = GzipJsonlSink(tmp_path)
+    for hour, value in ((16, 3), (9, 1), (9, 2)):
+        sink.write(_snapshot(hour, value))
+
+    snapshots = list(GzipJsonlHistory(tmp_path).snapshots("feed"))
+
+    assert [s.payload["data"]["value"] for s in snapshots] == [1, 2, 3]
+
+
+def test_snapshots_keeps_only_the_requested_range(tmp_path: Path) -> None:
+    """The start is inclusive and the end exclusive."""
+    sink = GzipJsonlSink(tmp_path)
+    for hour in (8, 9, 10, 11):
+        sink.write(_snapshot(hour, hour))
+
+    snapshots = GzipJsonlHistory(tmp_path).snapshots(
+        "feed",
+        start=datetime(2026, 11, 9, 9, tzinfo=UTC),
+        end=datetime(2026, 11, 9, 11, tzinfo=UTC),
+    )
+
+    assert [s.payload["data"]["value"] for s in snapshots] == [9, 10]
+
+
+def test_snapshots_skips_a_torn_final_write(tmp_path: Path) -> None:
+    """A partial member at the end of a file is ignored."""
+    GzipJsonlSink(tmp_path).write(_snapshot(16, 1))
+    path = tmp_path / "feed" / "date=2026-11-09" / "hour=16.jsonl.gz"
+    with path.open("ab") as handle:
+        handle.write(gzip.compress(b'{"torn":true}\n')[:9])
+
+    snapshots = list(GzipJsonlHistory(tmp_path).snapshots("feed"))
+
+    assert [s.payload["data"]["value"] for s in snapshots] == [1]

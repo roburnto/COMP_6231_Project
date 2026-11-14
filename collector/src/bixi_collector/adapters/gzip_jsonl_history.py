@@ -3,7 +3,8 @@
 import gzip
 import json
 import logging
-from datetime import datetime
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from bixi_collector.adapters.gzip_members import member_boundaries
@@ -33,15 +34,116 @@ class GzipJsonlHistory:
             The newest readable snapshot, or None if the feed has none.
         """
         # Partition names sort chronologically, so the newest file comes first.
-        paths = sorted((self._root / feed).glob("date=*/hour=*.jsonl.gz"), reverse=True)
-        for path in paths:
+        for path in reversed(self._paths(feed)):
             snapshot = self._last_snapshot_in(path)
             if snapshot is not None:
                 return snapshot
         return None
 
+    def snapshots(
+        self,
+        feed: str,
+        start: datetime | None = None,
+        end: datetime | None = None,
+    ) -> Iterator[Snapshot]:
+        """Read every stored snapshot of a feed in the order it was fetched.
+
+        Args:
+            feed: Name of the feed.
+            start: If set, skip snapshots fetched before this UTC time.
+            end: If set, skip snapshots fetched at or after this UTC time.
+
+        Yields:
+            Each readable snapshot in the selected range.
+        """
+        for path in self._paths(feed):
+            hour_start = self._hour_start(path)
+            # Whole files outside the range are skipped without being read.
+            if hour_start is not None:
+                if end is not None and hour_start >= end:
+                    continue
+                if start is not None and hour_start + timedelta(hours=1) <= start:
+                    continue
+            for snapshot in self._snapshots_in(path):
+                if start is not None and snapshot.fetched_at < start:
+                    continue
+                if end is not None and snapshot.fetched_at >= end:
+                    continue
+                yield snapshot
+
+    def _paths(self, feed: str) -> list[Path]:
+        """List a feed's hourly files, oldest first.
+
+        Args:
+            feed: Name of the feed.
+
+        Returns:
+            The file paths in chronological order.
+        """
+        return sorted((self._root / feed).glob("date=*/hour=*.jsonl.gz"))
+
     @staticmethod
-    def _last_snapshot_in(path: Path) -> Snapshot | None:
+    def _hour_start(path: Path) -> datetime | None:
+        """Read the UTC hour a file covers from its partition names.
+
+        Args:
+            path: The hourly file.
+
+        Returns:
+            The start of the hour, or None if the names cannot be parsed.
+        """
+        try:
+            day = path.parent.name.removeprefix("date=")
+            hour = path.name.removeprefix("hour=").removesuffix(".jsonl.gz")
+            return datetime.strptime(f"{day} {hour}", "%Y-%m-%d %H").replace(tzinfo=UTC)
+        except ValueError:
+            return None
+
+    @staticmethod
+    def _decode(member: bytes) -> Snapshot:
+        """Decode one gzip member into a snapshot.
+
+        Args:
+            member: The compressed bytes of one member.
+
+        Returns:
+            The snapshot it holds.
+
+        Raises:
+            ValueError: If the member is not a valid snapshot record.
+            KeyError: If a required field is missing.
+        """
+        record = json.loads(gzip.decompress(member))
+        return Snapshot(
+            feed=record["feed"],
+            fetched_at=datetime.fromisoformat(record["fetched_at"]),
+            payload=record["payload"],
+        )
+
+    @classmethod
+    def _snapshots_in(cls, path: Path) -> Iterator[Snapshot]:
+        """Read every complete snapshot in a file.
+
+        Args:
+            path: The hourly file to read.
+
+        Yields:
+            Each readable snapshot, in the order it was written.
+        """
+        try:
+            data = path.read_bytes()
+        except OSError as error:
+            logger.warning("Could not read %s: %s", path, error)
+            return
+        boundaries = member_boundaries(data)
+        for start, end in zip(boundaries, boundaries[1:], strict=False):
+            try:
+                yield cls._decode(data[start:end])
+            except (OSError, ValueError, KeyError) as error:
+                logger.warning("Skipping unreadable snapshot in %s: %s", path, error)
+
+    @classmethod
+    def _last_snapshot_in(cls, path: Path) -> Snapshot | None:
         """Read the last complete snapshot in a file.
 
         Args:
@@ -56,12 +158,7 @@ class GzipJsonlHistory:
             if len(boundaries) < 2:
                 return None
             # Each member holds one snapshot, so only the last member needs reading.
-            record = json.loads(gzip.decompress(data[boundaries[-2] : boundaries[-1]]))
-            return Snapshot(
-                feed=record["feed"],
-                fetched_at=datetime.fromisoformat(record["fetched_at"]),
-                payload=record["payload"],
-            )
+            return cls._decode(data[boundaries[-2] : boundaries[-1]])
         except (OSError, ValueError, KeyError) as error:
             logger.warning("Could not read %s: %s", path, error)
             return None
