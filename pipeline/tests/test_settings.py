@@ -35,3 +35,11 @@ def test_default_run_writes_only_2026_trips_and_holds_out_august() -> None:
     assert settings.max_chunks_per_file is None
     assert settings.demand_start.isoformat() == "2025-01-01"
     assert settings.demand_end.isoformat() == "2026-08-01"
+    assert settings.deployment == "one-device"
+    assert settings.results_dir is None
+
+
+def test_unknown_deployment_is_rejected() -> None:
+    """A mistyped deployment must not label a report wrongly."""
+    with pytest.raises(ValueError):
+        PipelineSettings.from_env({**ENV, "BIXI_DEPLOYMENT": "cloud"})

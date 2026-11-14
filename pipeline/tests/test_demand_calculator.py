@@ -36,3 +36,25 @@ def test_counts_outside_the_window_are_ignored() -> None:
     outside = MONDAY_8AM + WEEK_SECONDS
 
     assert _slot(_calculator(1).averages({outside: [9, 9]}), 0, 8).avg_departures == 0.0
+
+
+def test_slots_combine_local_weekday_and_hour() -> None:
+    """An hour in the window maps to weekday * 24 + hour, and others to None."""
+    calculator = _calculator(1)
+
+    assert calculator.slot_of(MONDAY_8AM) == 8
+    assert calculator.slot_of(MONDAY_8AM + 26 * 3_600) == 24 + 10
+    assert calculator.slot_of(MONDAY_8AM + WEEK_SECONDS) is None
+
+
+def test_flows_share_the_demand_denominator() -> None:
+    """Flows from one slot divide by the same occurrences as departures."""
+    calculator = _calculator(2)
+    slot = calculator.slot_of(MONDAY_8AM)
+
+    rows = calculator.flow_averages({"2": {slot: 3}, "3": {slot: 1}})
+
+    departures = _slot(calculator.averages({MONDAY_8AM: [4, 0]}), 0, 8).avg_departures
+    assert [(r.destination_station_id, r.avg_trips) for r in rows] == [("2", 1.5), ("3", 0.5)]
+    assert sum(r.avg_trips for r in rows) == departures
+    assert (rows[0].weekday, rows[0].hour) == (0, 8)

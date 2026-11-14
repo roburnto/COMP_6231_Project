@@ -101,13 +101,13 @@ def run_load(settings: PipelineSettings, source: StationSource) -> LoadReport:
     ray.init(runtime_env={"py_modules": [bixi_pipeline]})
     started = time.monotonic()
     matcher = ray.put(StationMatcher(stations))
+    calculator = ray.put(calculator)
     mapped = [
         map_chunk.options(num_returns=settings.partitions + 1).remote(
-            chunk, matcher, settings.cassandra, settings.partitions
+            chunk, matcher, calculator, settings.cassandra, settings.partitions
         )
         for chunk in chunks
     ]
-    calculator = ray.put(calculator)
     # A sample only sees part of the data, so it must not overwrite complete aggregates.
     groups = 0 if settings.max_chunks_per_file is not None else settings.partitions
     reduced = [
@@ -133,7 +133,9 @@ def run_load(settings: PipelineSettings, source: StationSource) -> LoadReport:
     written = ray.get(reduced)
     return LoadReport(
         by_year=by_year,
-        hourly_rows=sum(hourly for hourly, _ in written),
-        demand_rows=sum(demand for _, demand in written),
+        hourly_rows=sum(counts.hourly_rows for counts in written),
+        demand_rows=sum(counts.demand_rows for counts in written),
+        flow_rows=sum(counts.flow_rows for counts in written),
+        arrondissement_stations=sum(counts.arrondissement_stations for counts in written),
         elapsed_seconds=time.monotonic() - started,
     )

@@ -14,12 +14,16 @@ class LoadReport:
         by_year: Row counters for each input year.
         hourly_rows: Rows written to station_hourly_counts.
         demand_rows: Rows written to station_hourly_demand.
+        flow_rows: Rows written to station_pair_flows.
+        arrondissement_stations: Stations given an arrondissement.
         elapsed_seconds: Wall-clock duration of the map and reduce work.
     """
 
     by_year: dict[int, RowCounts]
     hourly_rows: int
     demand_rows: int
+    flow_rows: int
+    arrondissement_stations: int
     elapsed_seconds: float
 
     def to_dict(self) -> dict[str, Any]:
@@ -39,5 +43,7 @@ class LoadReport:
             "years": years,
             "hourly_rows": self.hourly_rows,
             "demand_rows": self.demand_rows,
+            "flow_rows": self.flow_rows,
+            "arrondissement_stations": self.arrondissement_stations,
             "elapsed_seconds": round(self.elapsed_seconds, 1),
         }
