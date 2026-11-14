@@ -1,0 +1,57 @@
+"""Holding training checkpoints in memory on the driver's node."""
+
+
+class CheckpointStore:
+    """Keeps the latest model of each target, run as a Ray actor beside the driver.
+
+    Ray Train's own checkpoints need storage that every node can reach, which the
+    cluster does not have. This actor lives on the driver's node, so it survives the
+    loss of any worker, and a restarted worker group resumes from its latest model.
+    """
+
+    def __init__(self) -> None:
+        """Start with no checkpoints."""
+        self._models: dict[str, tuple[str, int]] = {}
+        self._attempts: dict[str, int] = {}
+
+    def save(self, target: str, model: str, rounds: int) -> None:
+        """Store a model unless a model with more rounds is already stored.
+
+        Args:
+            target: The target the model predicts.
+            model: The model in LightGBM's text format.
+            rounds: Boosting rounds the model contains.
+        """
+        stored = self._models.get(target)
+        if stored is None or rounds >= stored[1]:
+            self._models[target] = (model, rounds)
+
+    def latest(self, target: str) -> tuple[str, int] | None:
+        """Read the latest model.
+
+        Args:
+            target: The target the model predicts.
+
+        Returns:
+            The model text and its rounds, or None before the first checkpoint.
+        """
+        return self._models.get(target)
+
+    def record_attempt(self, target: str) -> None:
+        """Count one start of the worker group.
+
+        Args:
+            target: The target being trained.
+        """
+        self._attempts[target] = self._attempts.get(target, 0) + 1
+
+    def attempts(self, target: str) -> int:
+        """Read how often the worker group started.
+
+        Args:
+            target: The target being trained.
+
+        Returns:
+            The number of starts.
+        """
+        return self._attempts.get(target, 0)

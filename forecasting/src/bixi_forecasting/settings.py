@@ -1,0 +1,109 @@
+"""Runtime settings for forecasting."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import date, datetime
+from pathlib import Path
+
+from bixi_forecasting.domain.cassandra_config import CassandraConfig
+from bixi_forecasting.domain.evaluation_split import EvaluationSplit
+
+DEPLOYMENTS = ("one-device", "laptops")
+
+
+def _positive_int(env: Mapping[str, str], name: str, default: int) -> int:
+    """Read a positive integer from the environment.
+
+    Args:
+        env: Environment variables to read from.
+        name: Name of the variable.
+        default: Value to use when the variable is not set.
+
+    Returns:
+        The parsed value.
+
+    Raises:
+        ValueError: If the value is not a positive integer.
+    """
+    value = int(env.get(name, str(default)))
+    if value <= 0:
+        raise ValueError(f"{name} must be positive, got {value}")
+    return value
+
+
+@dataclass(frozen=True)
+class ForecastSettings:
+    """Configuration for one training and forecasting run.
+
+    Attributes:
+        cassandra: How tasks connect to Cassandra.
+        split: The training and test periods.
+        read_tasks: Ray tasks that read stations in parallel.
+        train_workers: Ray Train workers that share each model.
+        cpus_per_worker: CPUs each training worker reserves and uses.
+        boost_rounds: Trees in each model.
+        checkpoint_every: Rounds between checkpoints.
+        max_failures: Worker group failures tolerated before the run gives up.
+        window_start: First forecast hour as Montreal local time, or None for now.
+        window_hours: Hours to forecast for each station.
+        deployment: "one-device" or "laptops", recorded in the report.
+        results_dir: Folder for the JSON report.
+    """
+
+    cassandra: CassandraConfig
+    split: EvaluationSplit
+    read_tasks: int
+    train_workers: int
+    cpus_per_worker: int
+    boost_rounds: int
+    checkpoint_every: int
+    max_failures: int
+    window_start: datetime | None
+    window_hours: int
+    deployment: str
+    results_dir: Path
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str]) -> "ForecastSettings":
+        """Build settings from environment variables.
+
+        Args:
+            env: Environment variables to read from.
+
+        Returns:
+            The loaded settings.
+
+        Raises:
+            KeyError: If a required variable is missing.
+            ValueError: If a value is invalid.
+        """
+        deployment = env.get("BIXI_DEPLOYMENT", "one-device")
+        if deployment not in DEPLOYMENTS:
+            raise ValueError(f"BIXI_DEPLOYMENT must be one of {DEPLOYMENTS}, got {deployment}")
+        max_failures = int(env.get("FORECAST_MAX_FAILURES", "3"))
+        if max_failures < 0:
+            raise ValueError(f"FORECAST_MAX_FAILURES must not be negative, got {max_failures}")
+        window_start = env.get("FORECAST_WINDOW_START")
+        return cls(
+            cassandra=CassandraConfig(
+                contact_points=tuple(env["CASSANDRA_CONTACT_POINTS"].split(",")),
+                local_dc=env["CASSANDRA_LOCAL_DC"],
+                keyspace=env["CASSANDRA_KEYSPACE"],
+                concurrency=_positive_int(env, "FORECAST_CONCURRENCY", 32),
+            ),
+            split=EvaluationSplit.from_dates(
+                date.fromisoformat(env.get("FORECAST_TRAIN_START", "2025-01-01")),
+                date.fromisoformat(env.get("FORECAST_TEST_START", "2026-08-01")),
+                date.fromisoformat(env.get("FORECAST_TEST_END", "2026-09-01")),
+            ),
+            read_tasks=_positive_int(env, "FORECAST_READ_TASKS", 16),
+            train_workers=_positive_int(env, "FORECAST_TRAIN_WORKERS", 4),
+            cpus_per_worker=_positive_int(env, "FORECAST_CPUS_PER_WORKER", 1),
+            boost_rounds=_positive_int(env, "FORECAST_BOOST_ROUNDS", 200),
+            checkpoint_every=_positive_int(env, "FORECAST_CHECKPOINT_EVERY", 20),
+            max_failures=max_failures,
+            window_start=datetime.fromisoformat(window_start) if window_start else None,
+            window_hours=_positive_int(env, "FORECAST_WINDOW_HOURS", 24),
+            deployment=deployment,
+            results_dir=Path(env.get("RESULTS_DIR", "results/task-3")),
+        )
