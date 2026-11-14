@@ -41,6 +41,7 @@ Run from the repository root. Tests run inside the Docker build, so a failing te
 |-|-|-|
 |`collector/`|`docker build -f collector/Dockerfile --target test .`|`docker run --rm -v "${PWD}/collector:/io" ghcr.io/astral-sh/ruff:0.17.2 check`|
 |`pipeline/`|`docker build --target test pipeline`, after the cluster's worker image is built|`docker run --rm -v "${PWD}/pipeline:/io" ghcr.io/astral-sh/ruff:0.17.2 check`|
+|`forecasting/`|`docker build --target test forecasting`, after the cluster's worker image is built|`docker run --rm -v "${PWD}/forecasting:/io" ghcr.io/astral-sh/ruff:0.17.2 check`|
 
 Add `format --check` in place of `check` to test formatting without changing files.
 

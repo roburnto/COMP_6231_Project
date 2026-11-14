@@ -1,0 +1,94 @@
+{
+  "experiment": "consistency-benchmark",
+  "started_at": "2026-11-13T20:27:54.272834+00:00",
+  "deployment": "one-device",
+  "concurrency": 32,
+  "table": "station_status_history",
+  "station_prefix": "benchmark-",
+  "levels": {
+    "ONE": {
+      "write": {
+        "requests": 2000,
+        "failed": 0,
+        "elapsed_seconds": 1.069,
+        "throughput_per_second": 1870.3,
+        "latency_ms": {
+          "count": 2000,
+          "mean_ms": 16.403,
+          "p50_ms": 16.231,
+          "p95_ms": 26.577,
+          "p99_ms": 34.234
+        }
+      },
+      "read": {
+        "requests": 2000,
+        "failed": 0,
+        "elapsed_seconds": 1.394,
+        "throughput_per_second": 1435.2,
+        "latency_ms": {
+          "count": 2000,
+          "mean_ms": 21.46,
+          "p50_ms": 20.287,
+          "p95_ms": 38.244,
+          "p99_ms": 47.523
+        }
+      }
+    },
+    "QUORUM": {
+      "write": {
+        "requests": 2000,
+        "failed": 0,
+        "elapsed_seconds": 1.15,
+        "throughput_per_second": 1739.3,
+        "latency_ms": {
+          "count": 2000,
+          "mean_ms": 17.655,
+          "p50_ms": 17.288,
+          "p95_ms": 30.839,
+          "p99_ms": 38.83
+        }
+      },
+      "read": {
+        "requests": 2000,
+        "failed": 0,
+        "elapsed_seconds": 1.47,
+        "throughput_per_second": 1360.4,
+        "latency_ms": {
+          "count": 2000,
+          "mean_ms": 22.597,
+          "p50_ms": 21.92,
+          "p95_ms": 38.648,
+          "p99_ms": 46.16
+        }
+      }
+    },
+    "ALL": {
+      "write": {
+        "requests": 2000,
+        "failed": 0,
+        "elapsed_seconds": 1.204,
+        "throughput_per_second": 1660.5,
+        "latency_ms": {
+          "count": 2000,
+          "mean_ms": 18.513,
+          "p50_ms": 17.913,
+          "p95_ms": 31.917,
+          "p99_ms": 46.167
+        }
+      },
+      "read": {
+        "requests": 2000,
+        "failed": 0,
+        "elapsed_seconds": 1.582,
+        "throughput_per_second": 1264.3,
+        "latency_ms": {
+          "count": 2000,
+          "mean_ms": 24.36,
+          "p50_ms": 23.078,
+          "p95_ms": 42.121,
+          "p99_ms": 52.848
+        }
+      }
+    }
+  }
+}

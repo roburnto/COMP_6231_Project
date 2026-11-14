@@ -6,7 +6,7 @@ Course project for COMP 6231 (Fall 2026), Team 7: Abdullah Itani, Mohamed Sanoko
 
 ## Repository
 
-Raw data collection, the cluster setup and the trip pipeline exist so far. The live Cassandra writer, forecasting, the dispatch board, the Cluster View and the dispatch agents are not built yet. All tooling runs in Docker, with nothing installed on the host.
+Raw data collection, the cluster setup, the trip pipeline, the live Cassandra writer and forecasting exist so far. The dispatch board, the Cluster View and the dispatch agents are not built yet. All tooling runs in Docker, with nothing installed on the host.
 
 |Path|Purpose|Docker names|
 |-|-|-|
@@ -15,6 +15,9 @@ Raw data collection, the cluster setup and the trip pipeline exist so far. The l
 |`cassandra/schema.cql`|Keyspace and draft table definitions|None|
 |`cluster/`|Cassandra and Ray nodes, on one device or on laptops|Project `comp6231-bixi-cluster`, containers `comp6231-bixi-cassandra-N` and `comp6231-bixi-ray-worker-N`|
 |`pipeline/`|Ray jobs that clean the trip CSVs and load Cassandra|Service `trip-data-pipeline` in the `cluster/` Compose files|
+|`docker-compose.live.yml`|Overlay that makes the collector also write to Cassandra, plus snapshot replay and the consistency benchmark|Services `gbfs-snapshot-replay` and `cassandra-consistency-benchmark`|
+|`forecasting/`|Distributed LightGBM training on Ray, writing `station_demand_forecast`|Project `comp6231-bixi-forecasting`, container `comp6231-bixi-demand-forecasting`|
+|`results/`|JSON run reports for the report. Per-request `*.jsonl` logs are not tracked|None|
 |`AGENTS.md`, `.claude/`|Rules for AI tools, plus shared Claude Code permissions, skills and a review agent|None|
 |`data/raw/gbfs/`|Collector output, not tracked by git|None|
 |`data/raw/trip_history/`|Trip CSVs for 2025 and 2026, placed by hand, not tracked by git|None|
@@ -140,7 +143,7 @@ Checked on 2026-11-09 against the live feeds and the full 2026 archive. The sche
 
 - Station IDs join exactly between `station_information` and `station_status` (1,114 each), and bikes + docks + disabled equals `capacity` at every station.
 - `last_reported` is per station and event-driven (median age about 13 minutes), with some implausible values near the 1970 epoch. Use it for `reported_at` so repeat polls overwrite one row.
-- The status schema has no out-of-service flags (`is_installed`, `is_renting`, `is_returning`), and a station filling up should be judged by docks, because disabled docks make `capacity` unreliable.
+- The status feed does carry `is_installed`, `is_renting` and `is_returning` as 0 or 1. A replayed hour on 2026-11-10 had 5 of 1,113 stations not installed. A station filling up should be judged by docks, because disabled docks make `capacity` unreliable.
 - Trip times are UTC epoch milliseconds, so bucket by America/Montreal. April to August holds 97.5% of trips.
 - Exact name, then normalized name, then nearest station within 100 m matches 95.9% of 18.96 million trip endpoints in 2026. 31 feed stations have no match. The pipeline measured 95.8% for 2026 and 91.0% for 2025.
 - 44,403 trips have no end station, 113,197 last under 60 seconds, and 3,245 last over 24 hours. There are no exact duplicate rows.
@@ -188,6 +191,8 @@ Done when:
 
 Status: built, and checked on the one-device cluster. A full run reconciled all 23,753,414 rows in about 10 minutes, and stored totals matched an independent recount. The 8-chunk sample took 87 s with four workers and 208 s with one, so writes to Cassandra limit the speedup. Hourly counts and demand are loaded. Only a 1.3 million row sample of trip rows is loaded, so the full 2026 load and the run across real laptops are still to do. Expect about 20 minutes for the full load, estimated from the sample.
 
+On 2026-11-13, on the one-device cluster, a full aggregate run without trip rows (`PIPELINE_TRIP_WRITE_YEARS` empty) took 197 s. It wrote 8,256,838 `station_pair_flows` rows and gave 1,081 of 1,113 stations an arrondissement. A second run gave an identical report and unchanged flow counts on sampled stations. About 840 `station_hourly_demand` rows from the earlier load no longer match current station IDs, so truncate the aggregate tables before the final load.
+
 ### Task 2: Live Pipeline and Quorum
 
 Build a `CassandraSink` implementing `SnapshotSink` from `collector/src/bixi_collector/ports/snapshot_sink.py`, a writer service, a replay command for recorded snapshots, and `dispatch-board/`, the small page that ranks stations. Write history keyed by `last_reported`, and write `station_status_latest` on every poll, at `QUORUM`. The board reads latest state and forecasts one station at a time. Writes `station_status_history` and `station_status_latest`. Covers replication with quorum, demo step 3, and the board used in demo steps 1 and 4.
@@ -201,6 +206,8 @@ Done when:
 - A Cluster View page beside the board, built for the demo, shows live node status, the replicas for a chosen station-day, `QUORUM` success and failure counts, write rate, the fifth node joining, and pipeline progress.
 - The writer and board request logs exist, and a benchmark report gives throughput and p50/p95/p99 latency at `ONE`, `QUORUM` and `ALL` (Table T2).
 
+Status: the live writer, replay and benchmark are built, and checked on the one-device cluster on 2026-11-13. The collector writes to Cassandra only with `docker-compose.live.yml`, which has not been applied to the recording collector. Replaying one recorded hour wrote 1,113 latest and 12,373 history rows at about 1,600 writes per second with no failures, and a second replay left both counts unchanged. The benchmark's `QUORUM` write p50 was 17 ms and read p50 22 ms. `TRACING ON` showed a `QUORUM` read using the coordinator's own replica plus one digest, 2 of 3 replicas. The dispatch board and Cluster View are not built, and the live overlay does not yet work on the laptop deployment's host network.
+
 ### Task 3: Forecasting and Fault Tolerance
 
 Build `forecasting/`. Train one shared gradient-boosted model across all the Ray workers, with the training data split between them and the station as a model input. Read `station_hourly_counts` and `station_hourly_demand`, and write predictions to `station_demand_forecast`. Start with a short trial on the one-device cluster, because distributed LightGBM on Ray and its recovery from a lost worker have not been tested yet. Covers fault tolerance and demo steps 4 and 5.
@@ -212,6 +219,8 @@ Done when:
 - With one Cassandra node down, the board keeps updating at `QUORUM`. With two down, some reads fail and it switches to `ONE` with the stale marker.
 - After restart, updates written during the outage are present.
 - A training report gives August 2026 MAE and RMSE for both models, and training time for one and four workers, with and without a worker killed (Table T3).
+
+Status: built, and checked on the one-device cluster on 2026-11-13 with four workers. LightGBM beat the weekday-and-hour average for August 2026, with MAE 1.466 against 1.550 for departures and 1.439 against 1.534 for arrivals. The run took 128 s and wrote 26,088 forecast rows. Stopping `ray-worker-2` during departures training caused one retry, raised that training from 53 s to 111 s, and gave identical accuracy. The one-worker timing, the Cassandra outage steps and a laptop Compose variant are still to do.
 
 ### Task 4: Cluster and Scaling
 
