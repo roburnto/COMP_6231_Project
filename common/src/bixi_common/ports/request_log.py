@@ -2,7 +2,7 @@
 
 from typing import Protocol
 
-from bixi_dispatch_board.domain.request_record import RequestRecord
+from bixi_common.domain.request_record import RequestRecord
 
 
 class RequestLog(Protocol):

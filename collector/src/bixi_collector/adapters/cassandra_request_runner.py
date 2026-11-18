@@ -7,9 +7,10 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
+from bixi_common.domain.request_record import RequestRecord
+from bixi_common.ports.request_log import RequestLog
+
 from bixi_collector.domain.cassandra_request import CassandraRequest
-from bixi_collector.domain.request_record import RequestRecord
-from bixi_collector.ports.request_log import RequestLog
 
 logger = logging.getLogger(__name__)
 

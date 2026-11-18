@@ -46,6 +46,7 @@ You only need Docker with Compose.
 |-|-|-|
 |`collector/`|GBFS feed collector, live Cassandra writer, replay and consistency benchmark|Built|
 |`cassandra/`|Keyspace and table definitions|Built|
+|`common/`|Shared Cassandra connection, request logging and settings parsing|Built|
 |`cluster/`|Cassandra and Ray nodes, for one device or several laptops|One device built, laptops not tested|
 |`pipeline/`|Ray jobs that clean the trip CSVs and load Cassandra|Built|
 |`forecasting/`|Distributed LightGBM training on Ray|Built|

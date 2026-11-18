@@ -4,8 +4,9 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+from bixi_common.domain.request_record import RequestRecord
+
 from bixi_collector.adapters.summary_request_log import SummaryRequestLog
-from bixi_collector.domain.request_record import RequestRecord
 
 SENT_AT = datetime(2026, 11, 13, 17, tzinfo=UTC)
 

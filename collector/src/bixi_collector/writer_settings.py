@@ -4,9 +4,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from bixi_collector.env_values import positive_int
-
-DEPLOYMENTS = ("one-device", "laptops")
+from bixi_common.domain.cassandra_config import CassandraConfig
+from bixi_common.env_values import contact_points, deployment, positive_int
 
 
 @dataclass(frozen=True)
@@ -31,6 +30,16 @@ class WriterSettings:
     results_dir: Path
     deployment: str
 
+    @property
+    def cassandra(self) -> CassandraConfig:
+        """The connection settings, as the shared connection takes them."""
+        return CassandraConfig(
+            contact_points=self.contact_points,
+            local_dc=self.local_dc,
+            keyspace=self.keyspace,
+            request_timeout_seconds=self.request_timeout_seconds,
+        )
+
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> "WriterSettings | None":
         """Build settings from environment variables, if Cassandra is configured.
@@ -44,13 +53,9 @@ class WriterSettings:
         Raises:
             ValueError: If a value is invalid.
         """
-        points = tuple(p.strip() for p in env.get("CASSANDRA_CONTACT_POINTS", "").split(","))
-        points = tuple(p for p in points if p)
+        points = contact_points(env)
         if not points:
             return None
-        deployment = env.get("BIXI_DEPLOYMENT", "one-device")
-        if deployment not in DEPLOYMENTS:
-            raise ValueError(f"BIXI_DEPLOYMENT must be one of {DEPLOYMENTS}, got {deployment!r}")
         return cls(
             contact_points=points,
             local_dc=env.get("CASSANDRA_LOCAL_DC", "dc1"),
@@ -58,5 +63,5 @@ class WriterSettings:
             concurrency=positive_int(env, "CASSANDRA_WRITE_CONCURRENCY", 32),
             request_timeout_seconds=positive_int(env, "CASSANDRA_REQUEST_TIMEOUT_SECONDS", 10),
             results_dir=Path(env.get("RESULTS_DIR", "/results/task-2")),
-            deployment=deployment,
+            deployment=deployment(env),
         )

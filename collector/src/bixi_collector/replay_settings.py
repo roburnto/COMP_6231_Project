@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
-from bixi_collector.env_values import utc_time
+from bixi_common.env_values import utc_time
 
 
 @dataclass(frozen=True)

@@ -1,0 +1,8 @@
+# Keep the build context to the collector and the shared package, so raw data and keys never enter it.
+**
+!common/pyproject.toml
+!common/src/**
+!collector/pyproject.toml
+!collector/src/**
+!collector/tests/**
+**/__pycache__

@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from bixi_collector.env_values import positive_int
+from bixi_common.env_values import positive_int
 
 
 @dataclass(frozen=True)

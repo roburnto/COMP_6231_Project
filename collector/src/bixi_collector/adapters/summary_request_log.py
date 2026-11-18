@@ -10,8 +10,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from bixi_common.domain.request_record import RequestRecord
+
 from bixi_collector.domain.latency_summary import LatencySummary
-from bixi_collector.domain.request_record import RequestRecord
 
 logger = logging.getLogger(__name__)
 

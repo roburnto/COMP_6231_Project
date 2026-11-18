@@ -6,7 +6,8 @@ services:
   dispatch-board:
     image: comp6231-bixi/dispatch-board:0.1
     build:
-      context: .
+      context: ..
+      dockerfile: dispatch-board/Dockerfile
     container_name: comp6231-bixi-dispatch-board
     environment:
       CASSANDRA_CONTACT_POINTS: ${CASSANDRA_CONTACT_POINTS:?set in the env file}

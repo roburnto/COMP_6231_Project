@@ -1,0 +1,8 @@
+# Keep the build context to the board and the shared package, so raw data and keys never enter it.
+**
+!common/pyproject.toml
+!common/src/**
+!dispatch-board/pyproject.toml
+!dispatch-board/src/**
+!dispatch-board/tests/**
+**/__pycache__

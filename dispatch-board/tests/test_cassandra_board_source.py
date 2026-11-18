@@ -6,9 +6,9 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from bixi_common.domain.request_record import RequestRecord
 
 from bixi_dispatch_board.adapters.cassandra_board_source import CassandraBoardSource
-from bixi_dispatch_board.domain.request_record import RequestRecord
 from bixi_dispatch_board.ports.board_read_error import BoardReadError
 
 HOUR = datetime(2026, 11, 13, 20, tzinfo=UTC)

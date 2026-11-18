@@ -5,9 +5,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from bixi_dispatch_board.env_values import positive_int, utc_hour
-
-DEPLOYMENTS = ("one-device", "laptops")
+from bixi_common.domain.cassandra_config import CassandraConfig
+from bixi_common.env_values import contact_points, deployment, positive_int, utc_time
 
 
 @dataclass(frozen=True)
@@ -40,6 +39,16 @@ class BoardSettings:
     request_timeout_seconds: int
     forecast_hour: datetime | None
 
+    @property
+    def cassandra(self) -> CassandraConfig:
+        """The connection settings, as the shared connection takes them."""
+        return CassandraConfig(
+            contact_points=self.contact_points,
+            local_dc=self.local_dc,
+            keyspace=self.keyspace,
+            request_timeout_seconds=self.request_timeout_seconds,
+        )
+
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> "BoardSettings":
         """Build settings from environment variables.
@@ -53,23 +62,22 @@ class BoardSettings:
         Raises:
             ValueError: If CASSANDRA_CONTACT_POINTS is missing or a value is invalid.
         """
-        points = tuple(p.strip() for p in env.get("CASSANDRA_CONTACT_POINTS", "").split(","))
-        points = tuple(p for p in points if p)
+        points = contact_points(env)
         if not points:
             raise ValueError("CASSANDRA_CONTACT_POINTS must be set")
-        deployment = env.get("BIXI_DEPLOYMENT", "one-device")
-        if deployment not in DEPLOYMENTS:
-            raise ValueError(f"BIXI_DEPLOYMENT must be one of {DEPLOYMENTS}, got {deployment!r}")
+        forecast_hour = utc_time(env, "BOARD_FORECAST_HOUR")
+        if forecast_hour is not None:
+            forecast_hour = forecast_hour.replace(minute=0, second=0, microsecond=0)
         return cls(
             contact_points=points,
             local_dc=env.get("CASSANDRA_LOCAL_DC", "dc1"),
             keyspace=env.get("CASSANDRA_KEYSPACE", "bixi"),
-            deployment=deployment,
+            deployment=deployment(env),
             results_dir=Path(env.get("RESULTS_DIR", "/results/task-2")),
             port=positive_int(env, "BOARD_PORT", 8080),
             refresh_seconds=positive_int(env, "BOARD_REFRESH_SECONDS", 10),
             top=positive_int(env, "BOARD_TOP", 25),
             read_concurrency=positive_int(env, "BOARD_READ_CONCURRENCY", 64),
             request_timeout_seconds=positive_int(env, "CASSANDRA_REQUEST_TIMEOUT_SECONDS", 5),
-            forecast_hour=utc_hour(env, "BOARD_FORECAST_HOUR"),
+            forecast_hour=forecast_hour,
         )

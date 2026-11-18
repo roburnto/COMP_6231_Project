@@ -13,6 +13,7 @@ Raw data collection, the cluster setup, the trip pipeline, the live Cassandra wr
 |`collector/`, `docker-compose.yml`|Records the five English GBFS feeds|Project `comp6231-bixi-dispatch`, container `comp6231-bixi-gbfs-feed-collector`|
 |`proposal/`, `proposal/docker-compose.yml`|Builds the proposal PDF, separately from the collector|Project `comp6231-bixi-proposal`, container `comp6231-bixi-proposal-latex-builder`|
 |`cassandra/schema.cql`|Keyspace and draft table definitions|None|
+|`common/`|Shared package for the collector, the board and the agents: Cassandra connection, request log and environment parsing|None|
 |`cluster/`|Cassandra and Ray nodes, on one device or on laptops|Project `comp6231-bixi-cluster`, containers `comp6231-bixi-cassandra-N` and `comp6231-bixi-ray-worker-N`|
 |`pipeline/`|Ray jobs that clean the trip CSVs and load Cassandra|Service `trip-data-pipeline` in the `cluster/` Compose files|
 |`docker-compose.live.yml`|Overlay that makes the collector also write to Cassandra, plus snapshot replay and the consistency benchmark|Services `gbfs-snapshot-replay` and `cassandra-consistency-benchmark`|

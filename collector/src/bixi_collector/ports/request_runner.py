@@ -3,8 +3,9 @@
 from collections.abc import Sequence
 from typing import Protocol
 
+from bixi_common.domain.request_record import RequestRecord
+
 from bixi_collector.domain.cassandra_request import CassandraRequest
-from bixi_collector.domain.request_record import RequestRecord
 
 
 class RequestRunner(Protocol):

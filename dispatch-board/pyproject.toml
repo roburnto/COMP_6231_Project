@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "Web page that ranks BIXI stations about to run out of bikes or docks, read from Cassandra."
 requires-python = ">=3.13"
 dependencies = [
+    "bixi-common==0.1.0",
     "cassandra-driver==3.30.1",
 ]
 

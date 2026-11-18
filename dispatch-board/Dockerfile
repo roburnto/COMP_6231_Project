@@ -4,12 +4,18 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
 WORKDIR /build
-COPY pyproject.toml ./
-COPY src ./src
 
-# Build this stage to run the tests: docker build --target test dispatch-board
+# The shared package is installed first, so this project's dependency on it is already met.
+COPY common/pyproject.toml /common/pyproject.toml
+COPY common/src /common/src
+RUN pip install --no-cache-dir --root-user-action=ignore /common && rm -rf /common
+
+COPY dispatch-board/pyproject.toml ./
+COPY dispatch-board/src ./src
+
+# Build this stage to run the tests: docker build -f dispatch-board/Dockerfile --target test .
 FROM base AS test
-COPY tests ./tests
+COPY dispatch-board/tests ./tests
 RUN pip install --no-cache-dir --root-user-action=ignore ".[test]" \
     && pytest
 

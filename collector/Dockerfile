@@ -4,6 +4,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
 WORKDIR /build
+
+# The shared package is installed first, so this project's dependency on it is already met.
+COPY common/pyproject.toml /common/pyproject.toml
+COPY common/src /common/src
+RUN pip install --no-cache-dir --root-user-action=ignore /common && rm -rf /common
+
 COPY collector/pyproject.toml ./
 COPY collector/src ./src
 

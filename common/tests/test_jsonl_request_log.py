@@ -4,8 +4,8 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
-from bixi_collector.adapters.jsonl_request_log import JsonlRequestLog
-from bixi_collector.domain.request_record import RequestRecord
+from bixi_common.adapters.jsonl_request_log import JsonlRequestLog
+from bixi_common.domain.request_record import RequestRecord
 
 
 def test_appends_one_json_line_per_request(tmp_path: Path) -> None:

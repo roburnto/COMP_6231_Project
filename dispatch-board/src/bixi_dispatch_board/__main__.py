@@ -6,10 +6,11 @@ import signal
 import threading
 from importlib.resources import files
 
+from bixi_common.adapters.cassandra_connection import CassandraConnection
+from bixi_common.adapters.jsonl_request_log import JsonlRequestLog
+
 from bixi_dispatch_board.adapters.board_http_server import BoardHttpServer
 from bixi_dispatch_board.adapters.cassandra_board_source import CassandraBoardSource
-from bixi_dispatch_board.adapters.cassandra_connection import CassandraConnection
-from bixi_dispatch_board.adapters.jsonl_request_log import JsonlRequestLog
 from bixi_dispatch_board.services.board_refresher import BoardRefresher
 from bixi_dispatch_board.settings import BoardSettings
 
@@ -22,7 +23,7 @@ def main() -> None:
     settings = BoardSettings.from_env(os.environ)
     page = files("bixi_dispatch_board").joinpath("static/board.html").read_bytes()
     request_log = JsonlRequestLog(settings.results_dir / "dispatch-board.jsonl")
-    connection = CassandraConnection(settings)
+    connection = CassandraConnection(settings.cassandra)
     session = connection.open()
     source = CassandraBoardSource(session, request_log, settings.read_concurrency)
     refresher = BoardRefresher(source, settings.top, settings.forecast_hour)

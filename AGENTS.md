@@ -23,6 +23,7 @@ Rules for any AI coding tool working in this repository. Read `CLAUDE.md` before
 ## Python
 
 - Each component is a proper installable project with one class per file, and each file is named after its class.
+- Code shared by the plain-Python services (the Cassandra connection, request logging and environment parsing) lives in `common/`, not in copies.
 - Docstrings use the Google style, and code must pass Ruff format and lint.
 - Put code comments on their own line above the code, as one line, never trailing.
 - Follow the rules in the "Rules for Every Task" section of `CLAUDE.md`.
@@ -42,7 +43,8 @@ Run from the repository root. Tests run inside the Docker build, so a failing te
 |`collector/`|`docker build -f collector/Dockerfile --target test .`|`docker run --rm -v "${PWD}/collector:/io" ghcr.io/astral-sh/ruff:0.17.2 check`|
 |`pipeline/`|`docker build --target test pipeline`, after the cluster's worker image is built|`docker run --rm -v "${PWD}/pipeline:/io" ghcr.io/astral-sh/ruff:0.17.2 check`|
 |`forecasting/`|`docker build --target test forecasting`, after the cluster's worker image is built|`docker run --rm -v "${PWD}/forecasting:/io" ghcr.io/astral-sh/ruff:0.17.2 check`|
-|`dispatch-board/`|`docker build --target test dispatch-board`|`docker run --rm -v "${PWD}/dispatch-board:/io" ghcr.io/astral-sh/ruff:0.17.2 check`|
+|`common/`|`docker build -f common/Dockerfile --target test .`|`docker run --rm -v "${PWD}/common:/io" ghcr.io/astral-sh/ruff:0.17.2 check`|
+|`dispatch-board/`|`docker build -f dispatch-board/Dockerfile --target test .`|`docker run --rm -v "${PWD}/dispatch-board:/io" ghcr.io/astral-sh/ruff:0.17.2 check`|
 
 Add `format --check` in place of `check` to test formatting without changing files.
 

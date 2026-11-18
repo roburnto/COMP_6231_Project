@@ -4,7 +4,7 @@ import json
 import threading
 from pathlib import Path
 
-from bixi_collector.domain.request_record import RequestRecord
+from bixi_common.domain.request_record import RequestRecord
 
 
 class JsonlRequestLog:
