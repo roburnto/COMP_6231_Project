@@ -1,19 +1,59 @@
 # Keeping BIXI Moving
 
-A live dispatch board that warns BIXI Montréal crews when stations are about to run out of bikes or docks. Built on Cassandra and Ray for COMP 6231 (Fall 2026), Team 7.
+A fault-tolerant distributed system that warns BIXI Montréal's rebalancing crews which stations are about to run out of bikes or docks. Live station status streams into a replicated Cassandra cluster. Ray trains a shared demand model across the nodes, and a dispatch board ranks the stations at risk, staying up while nodes fail. Everything runs in Docker, on one machine or across four laptop VMs. Built for COMP 6231 (Distributed Systems), Fall 2026, Team 7.
 
-Work in progress. The GBFS collector, the cluster setup, the trip pipeline, the live Cassandra writer, forecasting and the dispatch board are built, and checked on one device only. The Cluster View and the dispatch agents are not built yet.
+```mermaid
+flowchart LR
+  feed[BIXI GBFS feed<br/>every 10 s] --> collector[Collector<br/>and live writer]
+  trips[Trip history<br/>23.7 M trips, 4.7 GB] --> pipeline[Ray pipeline<br/>map and reduce]
+  collector -->|QUORUM writes| cassandra[(Cassandra<br/>4 nodes, RF 3)]
+  pipeline --> cassandra
+  cassandra --> training[Ray LightGBM<br/>distributed training]
+  training -->|forecasts| cassandra
+  cassandra -->|QUORUM, falls back to ONE| board[Dispatch board]
+  cassandra -.->|planned| agents[Agent containers<br/>leases and contract net]
+  agents -.-> llm[Local open model]
+```
+
+## Distributed Features
+
+|Feature|How it is built|How to see it|
+|-|-|-|
+|Sharding|Cassandra's consistent-hashing ring places each station-day partition on 3 of the nodes|`nodetool getendpoints` gives different replica sets for different keys|
+|Replication with quorum|Replication factor 3, with writes and reads at `QUORUM` (2 of 3)|`TRACING ON` shows a `QUORUM` read contacting 2 replicas|
+|Fault tolerance|The board falls back from `QUORUM` to `ONE` with a stale marker, and Ray retries a lost training worker from a checkpoint|Stop Cassandra nodes or a Ray worker while the board and training run|
+|Horizontal scaling|A fifth Cassandra and Ray node joins a running cluster (configured, not yet timed)|`nodetool status` shows token ownership before and after|
+|Lease failover (planned)|Agent containers claim zones with Cassandra lightweight transactions, which use Paxos|Kill an agent container, and another claims its zones|
+
+## Measured Results
+
+All of these were measured on the one-device cluster (four Cassandra and four Ray nodes in Docker on one machine), not yet on laptops.
+
+|Experiment|Result|
+|-|-|
+|Trip pipeline|23,753,414 rows reconciled into loaded, skipped and unmatched counts in 197 s, writing 8,256,838 station-pair flow rows. A rerun gave an identical report|
+|Live writer replay|One recorded hour written at about 1,590 writes per second with no failures. Replaying it again left row counts unchanged|
+|Consistency levels|`QUORUM` write p50 17 ms and read p50 22 ms|
+|Demand model (August 2026)|LightGBM MAE 1.466 against 1.550 for the weekday-and-hour average on departures, and 1.439 against 1.534 on arrivals|
+|Worker killed in training|Ray retried the lost worker, and accuracy was identical|
+|Two of four nodes down|1,117 of 2,227 `QUORUM` reads failed, and the board switched to `ONE` with a stale marker. It returned to `QUORUM` once the nodes came back|
+
+## Components
 
 You only need Docker with Compose.
 
-|Path|What's in it|
-|-|-|
-|`collector/`|GBFS feed collector|
-|`cassandra/`|Keyspace and table definitions|
-|`cluster/`|Cassandra and Ray nodes, for one device or several laptops|
-|`dispatch-board/`|Page that ranks stations about to run out of bikes or docks|
-|`data/`|Raw data, not tracked by git ([format](data/README.md))|
-|`proposal/`|Project proposal (LaTeX)|
+|Path|What's in it|Status|
+|-|-|-|
+|`collector/`|GBFS feed collector, live Cassandra writer, replay and consistency benchmark|Built|
+|`cassandra/`|Keyspace and table definitions|Built|
+|`cluster/`|Cassandra and Ray nodes, for one device or several laptops|One device built, laptops not tested|
+|`pipeline/`|Ray jobs that clean the trip CSVs and load Cassandra|Built|
+|`forecasting/`|Distributed LightGBM training on Ray|Built|
+|`dispatch-board/`|Page that ranks stations about to run out of bikes or docks|Built|
+|`dispatch-agents/`|Agent containers and a local open model|Designed, not built|
+|`results/`|JSON reports from every run|Built|
+|`data/`|Raw data, not tracked by git ([format](data/README.md))|Not tracked|
+|`proposal/`|Project proposal (LaTeX)|Built|
 
 ## Collecting GBFS data
 
@@ -158,6 +198,24 @@ docker build --target test pipeline
 docker run --rm -v "${PWD}/pipeline:/io" ghcr.io/astral-sh/ruff:0.17.2 check
 docker run --rm -v "${PWD}/pipeline:/io" ghcr.io/astral-sh/ruff:0.17.2 format --check
 ```
+
+## Forecasting
+
+With the cluster running and the hourly counts loaded, this trains one shared LightGBM model across the Ray workers, with the training data split between them and the station as a model input. It reports August 2026 accuracy against the weekday-and-hour average, and writes 24 hours of forecasts to `station_demand_forecast`. If a worker is lost, Ray retries it from the last checkpoint.
+
+```bash
+docker compose -f forecasting/docker-compose.yml --env-file cluster/local.env run --rm --name comp6231-bixi-demand-forecasting demand-forecasting
+```
+
+Each run writes a report to `results/task-3/training-<time>.json`. Pass settings with `-e`, for example `-e FORECAST_WINDOW_START=2026-11-18T07:00` to forecast a chosen morning.
+
+|Setting|Default|Purpose|
+|-|-|-|
+|`FORECAST_WINDOW_START`|Now|First forecast hour, as Montréal local time|
+|`FORECAST_WINDOW_HOURS`|`24`|Hours forecast for each station|
+|`FORECAST_TRAIN_WORKERS`|`4`|Ray workers that train the model|
+|`FORECAST_TEST_START`, `FORECAST_TEST_END`|`2026-08-01`, `2026-09-01`|Held-out month for accuracy|
+|`FORECAST_MAX_FAILURES`|`3`|Worker failures tolerated before training gives up|
 
 ## Writing station status to Cassandra
 
