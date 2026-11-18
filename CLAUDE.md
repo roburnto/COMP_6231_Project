@@ -6,7 +6,7 @@ Course project for COMP 6231 (Fall 2026), Team 7: Abdullah Itani, Mohamed Sanoko
 
 ## Repository
 
-Raw data collection, the cluster setup, the trip pipeline, the live Cassandra writer and forecasting exist so far. The dispatch board, the Cluster View and the dispatch agents are not built yet. All tooling runs in Docker, with nothing installed on the host.
+Raw data collection, the cluster setup, the trip pipeline, the live Cassandra writer, forecasting and the dispatch board exist so far. The Cluster View and the dispatch agents are not built yet. All tooling runs in Docker, with nothing installed on the host.
 
 |Path|Purpose|Docker names|
 |-|-|-|
@@ -17,6 +17,7 @@ Raw data collection, the cluster setup, the trip pipeline, the live Cassandra wr
 |`pipeline/`|Ray jobs that clean the trip CSVs and load Cassandra|Service `trip-data-pipeline` in the `cluster/` Compose files|
 |`docker-compose.live.yml`|Overlay that makes the collector also write to Cassandra, plus snapshot replay and the consistency benchmark|Services `gbfs-snapshot-replay` and `cassandra-consistency-benchmark`|
 |`forecasting/`|Distributed LightGBM training on Ray, writing `station_demand_forecast`|Project `comp6231-bixi-forecasting`, container `comp6231-bixi-demand-forecasting`|
+|`dispatch-board/`|Page ranking stations at risk, reading at `QUORUM` with a fallback to `ONE`|Project `comp6231-bixi-dispatch-board`, container `comp6231-bixi-dispatch-board`|
 |`results/`|JSON run reports for the report. Per-request `*.jsonl` logs are not tracked|None|
 |`AGENTS.md`, `.claude/`|Rules for AI tools, plus shared Claude Code permissions, skills and a review agent|None|
 |`data/raw/gbfs/`|Collector output, not tracked by git|None|
@@ -206,7 +207,13 @@ Done when:
 - A Cluster View page beside the board, built for the demo, shows live node status, the replicas for a chosen station-day, `QUORUM` success and failure counts, write rate, the fifth node joining, and pipeline progress.
 - The writer and board request logs exist, and a benchmark report gives throughput and p50/p95/p99 latency at `ONE`, `QUORUM` and `ALL` (Table T2).
 
-Status: the live writer, replay and benchmark are built, and checked on the one-device cluster on 2026-11-13. The collector writes to Cassandra only with `docker-compose.live.yml`, which has not been applied to the recording collector. Replaying one recorded hour wrote 1,113 latest and 12,373 history rows at about 1,600 writes per second with no failures, and a second replay left both counts unchanged. The benchmark's `QUORUM` write p50 was 17 ms and read p50 22 ms. `TRACING ON` showed a `QUORUM` read using the coordinator's own replica plus one digest, 2 of 3 replicas. The dispatch board and Cluster View are not built, and the live overlay does not yet work on the laptop deployment's host network.
+Status: the live writer, replay and benchmark are built, and checked on the one-device cluster on 2026-11-13. The collector writes to Cassandra only with `docker-compose.live.yml`, which has not been applied to the recording collector. Replaying one recorded hour wrote 1,113 latest and 12,373 history rows at about 1,600 writes per second with no failures, and a second replay left both counts unchanged. The benchmark's `QUORUM` write p50 was 17 ms and read p50 22 ms. `TRACING ON` showed a `QUORUM` read using the coordinator's own replica plus one digest, 2 of 3 replicas. The Cluster View is not built, and the live overlay does not yet work on the laptop deployment's host network.
+
+The dispatch board was built and checked on the one-device cluster on 2026-11-17, using the 2026-11-13 20:00 UTC forecast hour.
+
+- It ranks by the smaller of projected bikes and projected docks. It excluded 5 of 1,113 stations as out of service, and reads each station's latest state and forecast by key, about 2,200 reads per refresh.
+- With `cassandra-4` stopped it stayed at `QUORUM`. With `cassandra-3` also stopped, 1,117 of 2,227 `QUORUM` reads failed with `Unavailable`, and it switched to `ONE` with the stale marker. It returned to `QUORUM` once both nodes were healthy again.
+- It has no laptop Compose variant yet.
 
 ### Task 3: Forecasting and Fault Tolerance
 

@@ -2,7 +2,7 @@
 
 A live dispatch board that warns BIXI Montréal crews when stations are about to run out of bikes or docks. Built on Cassandra and Ray for COMP 6231 (Fall 2026), Team 7.
 
-Work in progress. The GBFS collector, the cluster setup and the trip pipeline are done. The live Cassandra writer is built but not yet run against the cluster. Forecasting and the board itself are not built yet.
+Work in progress. The GBFS collector, the cluster setup, the trip pipeline, the live Cassandra writer, forecasting and the dispatch board are built, and checked on one device only. The Cluster View and the dispatch agents are not built yet.
 
 You only need Docker with Compose.
 
@@ -11,6 +11,7 @@ You only need Docker with Compose.
 |`collector/`|GBFS feed collector|
 |`cassandra/`|Keyspace and table definitions|
 |`cluster/`|Cassandra and Ray nodes, for one device or several laptops|
+|`dispatch-board/`|Page that ranks stations about to run out of bikes or docks|
 |`data/`|Raw data, not tracked by git ([format](data/README.md))|
 |`proposal/`|Project proposal (LaTeX)|
 
@@ -191,6 +192,29 @@ Results go to `results/task-2/`. The live writer appends one summary line per mi
 |`BENCHMARK_REQUESTS`|`2000`|Writes, then reads, per consistency level|
 |`BENCHMARK_WARMUP`|`200`|Untimed writes first|
 |`CASSANDRA_NETWORK`|`comp6231-bixi-cluster_default`|Docker network the cluster runs on|
+
+## Dispatch board
+
+With the cluster running, the board ranks in-service stations by how close they are to running out of bikes or docks within the hour. It uses each station's latest state and its forecast for that hour. It reads at `QUORUM`. If any `QUORUM` read fails, it reads again at `ONE` and shows a "possibly stale" banner, and the next refresh tries `QUORUM` again.
+
+```bash
+docker compose -f dispatch-board/docker-compose.yml --env-file cluster/local.env up -d --build
+```
+
+The page is at <http://127.0.0.1:8080>, and its data at <http://127.0.0.1:8080/api/board>. Forecasts only exist for the hours the last forecasting run covered. To show one of them, set `BOARD_FORECAST_HOUR`; without a forecast, a station is ranked on its current counts alone.
+
+```bash
+BOARD_FORECAST_HOUR=2026-11-13T20:00:00Z docker compose -f dispatch-board/docker-compose.yml --env-file cluster/local.env up -d --build
+```
+
+Each read is logged to `results/task-2/dispatch-board.jsonl`, which is not tracked by git. That is about 2,200 reads per refresh, or about 2 MB per minute, so delete the file between experiments.
+
+|Setting|Default|Purpose|
+|-|-|-|
+|`BOARD_REFRESH_SECONDS`|`10`|Time between refreshes, the feed's TTL|
+|`BOARD_TOP`|`25`|Stations shown|
+|`BOARD_READ_CONCURRENCY`|`64`|Reads in flight|
+|`CASSANDRA_REQUEST_TIMEOUT_SECONDS`|`5`|Client timeout per read|
 
 ## Development
 

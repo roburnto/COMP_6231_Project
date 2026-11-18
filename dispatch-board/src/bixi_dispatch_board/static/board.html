@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BIXI Dispatch Board</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --fg: #1d1d1b; --muted: #6b6b66; --line: #dcdcd6;
+    --empty: #b3261e; --full: #1f5fbf; --ok: #2e7d32; --warn-bg: #b3261e; --warn-fg: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161615; --fg: #ececea; --muted: #a0a09a; --line: #34342f;
+      --empty: #ff8a80; --full: #82b1ff; --ok: #81c784; --warn-bg: #8c1d18; --warn-fg: #ffffff; }
+  }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg);
+    font: 14px/1.4 system-ui, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .meta { color: var(--muted); margin-bottom: 12px; }
+  .level { font-weight: 600; color: var(--ok); }
+  .banner { display: none; background: var(--warn-bg); color: var(--warn-fg);
+    padding: 8px 12px; border-radius: 4px; margin-bottom: 12px; font-weight: 600; }
+  .stale .banner { display: block; }
+  .stale .level { color: var(--empty); }
+  .wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .empty { color: var(--empty); font-weight: 600; }
+  .full { color: var(--full); font-weight: 600; }
+  .note { color: var(--muted); }
+</style>
+</head>
+<body>
+<h1>BIXI Dispatch Board</h1>
+<div class="meta" id="meta">Waiting for the first refresh…</div>
+<div class="banner" id="banner">Possibly stale: read at ONE because a QUORUM read failed.</div>
+<div class="wrap">
+<table>
+  <thead>
+    <tr>
+      <th>#</th><th>Station</th><th>Borough</th><th>Risk</th>
+      <th class="num">Bikes</th><th class="num">Docks</th>
+      <th class="num">Departures</th><th class="num">Arrivals</th>
+      <th class="num">Bikes in 1 h</th><th class="num">Docks in 1 h</th>
+    </tr>
+  </thead>
+  <tbody id="rows"></tbody>
+</table>
+</div>
+<script>
+  function cell(text, className) {
+    const td = document.createElement("td");
+    td.textContent = text;
+    if (className) td.className = className;
+    return td;
+  }
+  async function refresh() {
+    const meta = document.getElementById("meta");
+    try {
+      const response = await fetch("/api/board", { cache: "no-store" });
+      const board = await response.json();
+      if (!response.ok) { meta.textContent = board.error; return; }
+      document.body.classList.toggle("stale", board.stale);
+      const read = new Date(board.generated_at).toLocaleTimeString();
+      const hour = new Date(board.forecast_hour).toLocaleString();
+      meta.innerHTML = "";
+      meta.append("Read at ");
+      const level = document.createElement("span");
+      level.className = "level";
+      level.textContent = board.consistency || "no level";
+      meta.append(level, ` at ${read} · forecast hour ${hour} · ${board.in_service} in service,`
+        + ` ${board.out_of_service} out of service · ${board.failed_requests} of`
+        + ` ${board.requests} reads failed`);
+      if (board.error) document.getElementById("banner").textContent =
+        "Possibly stale: " + board.error;
+      const body = document.getElementById("rows");
+      body.replaceChildren(...board.rows.map((row, index) => {
+        const tr = document.createElement("tr");
+        tr.append(
+          cell(index + 1), cell(row.name), cell(row.arrondissement || "–"),
+          cell(row.kind === "empty" ? "Running out of bikes" : "Running out of docks", row.kind),
+          cell(row.bikes_available, "num"), cell(row.docks_available, "num"),
+          cell(row.forecast_missing ? "–" : row.predicted_departures, "num"),
+          cell(row.forecast_missing ? "–" : row.predicted_arrivals, "num"),
+          cell(row.projected_bikes, "num"), cell(row.projected_docks, "num"));
+        return tr;
+      }));
+    } catch (error) {
+      meta.textContent = "Board unreachable: " + error;
+    }
+  }
+  refresh();
+  setInterval(refresh, 3000);
+</script>
+</body>
+</html>

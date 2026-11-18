@@ -1,0 +1,75 @@
+"""Runtime settings for the dispatch board."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+from bixi_dispatch_board.env_values import positive_int, utc_hour
+
+DEPLOYMENTS = ("one-device", "laptops")
+
+
+@dataclass(frozen=True)
+class BoardSettings:
+    """How to reach Cassandra, how to serve the page and where to log requests.
+
+    Attributes:
+        contact_points: Nodes used to discover the cluster.
+        local_dc: Name of the data centre.
+        keyspace: Keyspace holding the tables.
+        deployment: Where the cluster runs, one device or laptops.
+        results_dir: Directory for the request log.
+        port: Port the page is served on.
+        refresh_seconds: Time between refreshes.
+        top: Stations shown on the page.
+        read_concurrency: Reads allowed in flight.
+        request_timeout_seconds: Client-side timeout for each read.
+        forecast_hour: A fixed forecast hour in UTC, or None for the current hour.
+    """
+
+    contact_points: tuple[str, ...]
+    local_dc: str
+    keyspace: str
+    deployment: str
+    results_dir: Path
+    port: int
+    refresh_seconds: int
+    top: int
+    read_concurrency: int
+    request_timeout_seconds: int
+    forecast_hour: datetime | None
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str]) -> "BoardSettings":
+        """Build settings from environment variables.
+
+        Args:
+            env: Environment variables to read from.
+
+        Returns:
+            The settings.
+
+        Raises:
+            ValueError: If CASSANDRA_CONTACT_POINTS is missing or a value is invalid.
+        """
+        points = tuple(p.strip() for p in env.get("CASSANDRA_CONTACT_POINTS", "").split(","))
+        points = tuple(p for p in points if p)
+        if not points:
+            raise ValueError("CASSANDRA_CONTACT_POINTS must be set")
+        deployment = env.get("BIXI_DEPLOYMENT", "one-device")
+        if deployment not in DEPLOYMENTS:
+            raise ValueError(f"BIXI_DEPLOYMENT must be one of {DEPLOYMENTS}, got {deployment!r}")
+        return cls(
+            contact_points=points,
+            local_dc=env.get("CASSANDRA_LOCAL_DC", "dc1"),
+            keyspace=env.get("CASSANDRA_KEYSPACE", "bixi"),
+            deployment=deployment,
+            results_dir=Path(env.get("RESULTS_DIR", "/results/task-2")),
+            port=positive_int(env, "BOARD_PORT", 8080),
+            refresh_seconds=positive_int(env, "BOARD_REFRESH_SECONDS", 10),
+            top=positive_int(env, "BOARD_TOP", 25),
+            read_concurrency=positive_int(env, "BOARD_READ_CONCURRENCY", 64),
+            request_timeout_seconds=positive_int(env, "CASSANDRA_REQUEST_TIMEOUT_SECONDS", 5),
+            forecast_hour=utc_hour(env, "BOARD_FORECAST_HOUR"),
+        )
