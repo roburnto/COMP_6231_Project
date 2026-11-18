@@ -105,12 +105,36 @@ CREATE TABLE IF NOT EXISTS dispatch_plans (
   PRIMARY KEY ((zone, day), planned_at, move_id)
 ) WITH CLUSTERING ORDER BY (planned_at DESC, move_id ASC);
 
--- Stations the anomaly agent flags as broken rather than busy.
+-- Stations the anomaly agent flags as broken rather than busy. llm is false when the rules
+-- alone reported it. On a keyspace created earlier, add it with ALTER TABLE ... ADD llm boolean.
 CREATE TABLE IF NOT EXISTS station_anomalies (
   day date,
   detected_at timestamp,
   station_id text,
   kind text,
   reason text,
+  llm boolean,
   PRIMARY KEY ((day), detected_at, station_id)
 ) WITH CLUSTERING ORDER BY (detected_at DESC, station_id ASC);
+
+-- Zone and role leases for the agent containers. Every write is a lightweight transaction
+-- (IF NOT EXISTS to claim, IF holder = ? to renew), and the TTL on each write sets expiry.
+CREATE TABLE IF NOT EXISTS agent_leases (
+  lease text PRIMARY KEY,
+  holder text,
+  acquired_at timestamp
+);
+
+-- Contract-net tenders between zones: the call for proposals, one row per bid, and the award.
+CREATE TABLE IF NOT EXISTS dispatch_tenders (
+  day date,
+  tender_id uuid,
+  bidder text,
+  posted_by text,
+  kind text,
+  bikes int,
+  bid_bikes int,
+  bid_cost double,
+  awarded_to text,
+  PRIMARY KEY ((day), tender_id, bidder)
+);

@@ -18,6 +18,7 @@ Raw data collection, the cluster setup, the trip pipeline, the live Cassandra wr
 |`docker-compose.live.yml`|Overlay that makes the collector also write to Cassandra, plus snapshot replay and the consistency benchmark|Services `gbfs-snapshot-replay` and `cassandra-consistency-benchmark`|
 |`forecasting/`|Distributed LightGBM training on Ray, writing `station_demand_forecast`|Project `comp6231-bixi-forecasting`, container `comp6231-bixi-demand-forecasting`|
 |`dispatch-board/`|Page ranking stations at risk, reading at `QUORUM` with a fallback to `ONE`|Project `comp6231-bixi-dispatch-board`, container `comp6231-bixi-dispatch-board`|
+|`dispatch-agents/`|Agent containers and the local model (Task 5), not built yet|Containers `comp6231-bixi-dispatch-agent-N` and `comp6231-bixi-local-llm`|
 |`results/`|JSON run reports for the report. Per-request `*.jsonl` logs are not tracked|None|
 |`AGENTS.md`, `.claude/`|Rules for AI tools, plus shared Claude Code permissions, skills and a review agent|None|
 |`data/raw/gbfs/`|Collector output, not tracked by git|None|
@@ -25,15 +26,15 @@ Raw data collection, the cluster setup, the trip pipeline, the live Cassandra wr
 
 ## Project Summary
 
-A live dispatch board that warns BIXI Montréal crews which stations are about to run out of bikes or docks. Live station status is the centre of the project, and trip history supports it. Claude agents running as Ray actors on the cluster read the live state, forecasts and trip flows, plan truck moves and flag broken stations.
+A live dispatch board that warns BIXI Montréal crews which stations are about to run out of bikes or docks. Live station status is the centre of the project, and trip history supports it. Agents running in light containers across the laptops read the live state, forecasts and trip flows, plan truck moves and flag broken stations, with a local open model investigating anomalies.
 
-Stack: Apache Cassandra (replication factor 3) and Ray in Docker, inside bridged VirtualBox Ubuntu VMs, with the Claude API for the agents. Four nodes on four laptops, plus a fifth node added during the demo. The fifth node can be a second VM on the strongest laptop.
+Stack: Apache Cassandra (replication factor 3) and Ray in Docker, inside bridged VirtualBox Ubuntu VMs, with a local open model served by Ollama for the agents. Four nodes on four laptops, plus a fifth node added during the demo. The fifth node can be a second VM on the strongest laptop.
 
 ## Decisions and Constraints
 
-- Everything must be able to run across multiple laptops. Paid services are allowed where they add value, such as the Claude API for the agents, and their keys live only in `.env`.
+- Everything must be able to run across multiple laptops. Paid services are allowed where they add value, and their keys live only in `.env`. The agents use none, and run a local open model instead of a hosted LLM.
 - Flink and Couchbase were considered and rejected. MongoDB is not accepted by the course.
-- The AI part has two layers. The first is one shared gradient-boosted demand model, trained across all the workers with Ray and LightGBM on CPUs, with the data split between them. Station is a model input. The second is Claude agents that consume its forecasts and the live state to plan dispatch (Task 5).
+- The AI part has two layers. The first is one shared gradient-boosted demand model, trained across all the workers with Ray and LightGBM on CPUs, with the data split between them. Station is a model input. The second is the dispatch agents in containers, which consume its forecasts and the live state to plan truck moves, trade moves between zones by contract net, and use a local open model to investigate anomalies (Task 5).
 - The cluster runs either on one device or across laptops. Application code only reads `CASSANDRA_CONTACT_POINTS`, `RAY_ADDRESS` and `TRIP_DATA_DIR`, so it never knows which one it is on. `cluster/node-base.yml` is the single definition of a node.
 - The proposal stays a high-level proposal. Do not update it with implementation detail.
 - Recorded GBFS snapshots are shared through a private Backblaze B2 bucket, uploaded hourly by a container. The trip zip is not uploaded, because anyone can download it from BIXI.
@@ -76,10 +77,10 @@ Nothing is assigned to a specific member yet.
 
 Not built yet. The presentation and demo are 5 minutes each, and the demo follows one rush-hour story.
 
-1. Cluster overview: `nodetool status` shows four healthy nodes, station updates stream in, the dispatch board ranks the stations at risk, and the agents post truck plans beside it.
+1. Cluster overview: `nodetool status` shows four healthy nodes, station updates stream in, the dispatch board ranks the stations at risk, and the agents post truck plans and contract-net awards beside it.
 2. Sharding: `nodetool getendpoints` shows which nodes hold a station-day, and that a different key maps to a different set of nodes.
 3. Quorum: the same query runs at `QUORUM`, with an explanation of why the read sees the latest write.
-4. Fault tolerance: stop one node, and the board keeps updating at `QUORUM`. Stop a second node and some `QUORUM` queries fail, so the board switches to `ONE` and marks its data as possibly stale, and the agents label their plans the same way. Stop a Ray worker during training, and the job still finishes. The zone agent on that worker is restarted elsewhere, and planning continues.
+4. Fault tolerance: stop one node, and the board keeps updating at `QUORUM`. Stop a second node and some `QUORUM` queries fail, so the board switches to `ONE` and marks its data as possibly stale, and the agents label their plans the same way. Stop a Ray worker during training, and the job still finishes. Kill an agent container, and its leases expire and another container claims its zones, so planning continues. Stop `local-llm`, and the anomaly agent falls back to rules.
 5. Recovery: restart the nodes, show them return to the cluster, and confirm the station updates written during the outage are present.
 6. Scaling: add the fifth node and follow its status and data streaming in `nodetool`.
 
@@ -92,7 +93,7 @@ Keep these short, like the other rows on the sheet.
 |Session|Blank|
 |Group Size|4|
 |DS features|Data Sharding, Replication, Fault Tolerance, Horizontal Scaling|
-|System(s)|Cassandra, Ray, Docker, VirtualBox, Claude|
+|System(s)|Cassandra, Ray, Docker, VirtualBox, Ollama|
 |Datasets topic|BIXI Station Availability|
 |Datasets Size|4.7 GB|
 |Data Source|BIXI Open Data / GBFS|
@@ -158,10 +159,9 @@ Checked on 2026-11-09 against the live feeds and the full 2026 archive. The sche
 1. Update the registration sheet (add Ray, dataset size 4.7 GB), and mention Cassandra to the TAs, since it is not on their list.
 2. GBFS recording is paused, with about 57 hours recorded between 9 and 13 November. Resume it if a full week is needed.
 3. Choose who takes each task below. None are assigned yet.
-4. Create a shared Claude API key with a spending limit, kept in `.env`.
-5. Build the foundational layer first: Task 1's arrondissement and station-pair flows, Task 2's live writer, and Task 3's forecasting. The board, the agents and the laptop work build on it.
-6. Integrate on the real four-laptop cluster over your own router, and confirm the data fits on the laptops.
-7. Run full timed rehearsals, and finish the report and slides.
+4. Build the foundational layer first: Task 1's arrondissement and station-pair flows, Task 2's live writer, and Task 3's forecasting. The board, the agents and the laptop work build on it.
+5. Integrate on the real four-laptop cluster over your own router, and confirm the data fits on the laptops.
+6. Run full timed rehearsals, and finish the report and slides.
 
 ### Rules for Every Task
 
@@ -242,17 +242,34 @@ Done when:
 
 ### Task 5: Dispatch Agents
 
-Build `dispatch-agents/`, with Claude agents running as Ray actors on the cluster. Zone agents each own the stations of a group of arrondissements and plan truck moves inside their zone. A coordinator agent settles moves between zones. An anomaly agent flags stations that look broken rather than busy: a stuck or 1970 `last_reported`, no change while forecast demand is high, or an entry in `system_alerts`. A replay command drives a real 2026 rush hour through the cluster and scores the plans by empty or full station-minutes prevented, compared with doing nothing. Agent tools are read-only queries over `stations`, `station_status_latest`, `station_demand_forecast` and station-pair flows. New tables for station-pair flows (written by the Task 1 pipeline), dispatch plans and anomalies go into `cassandra/schema.cql` when the schema is agreed. Covers fault tolerance of the agents and demo steps 1 and 4.
+Build `dispatch-agents/`: light `dispatch-agent` containers, one per laptop, plus one `local-llm` container. No paid service or API key is used. Covers fault tolerance of the agents and demo steps 1 and 4.
+
+- Zone agents: zones are groups of arrondissements. Each cycle, the agent holding a zone:
+  - reads `station_status_latest`, `station_demand_forecast` and `station_pair_flows` at `QUORUM`, with the board's fallback to `ONE`
+  - plans truck moves (rebalancing) with min-cost flow over the zone's surplus and deficit stations, within the truck's capacity, and writes `dispatch_plans`
+  - compares the next cycle's state with what it expected
+  - never depends on the model to plan
+- Moves between zones: settled by the contract-net protocol in `dispatch_tenders`. A zone short of bikes or docks posts a call, surplus zones bid, and the best bid is awarded. There is no coordinator container.
+- Leases: zones and the anomaly role are claimed in `agent_leases` with lightweight transactions (`INSERT ... IF NOT EXISTS USING TTL`, which uses Paxos) and renewed each cycle. A dead container's leases expire and other containers claim them. Starting another container spreads the zones over one more machine.
+- Anomaly agent: rules pick a few suspect stations per cycle, from a stuck or 1970 `last_reported`, no change while forecast demand is high, or an entry in `system_alerts`. The holder of the anomaly role investigates each one in a tool-use loop on the local model:
+  - Its read-only tools are `get_status_history`, `get_forecast`, `get_alerts` and `get_neighbours`.
+  - It finishes with `report_anomaly(kind, reason)`, which writes `station_anomalies`.
+  - Tool calls are checked against a schema, and an invalid call goes back to the model as a tool error.
+  - The model also writes a one-line reason for each awarded move between zones.
+- Local model: an Ollama image with a pinned version, on the strongest laptop with a 4 GB limit, reached through `LLM_URL`. It runs a small instruct model with tool calling, such as Qwen 2.5 3B at Q4 (about 2 GB). The weights are pulled once into a volume.
+- Fallback: if `LLM_URL` is unreachable or times out, suspects are reported by the rules alone with `llm` false. Planning is unaffected.
+- Evaluation: a replay of a real 2026 rush hour scores the empty and full station-minutes prevented, compared with doing nothing and with a greedy rules baseline.
 
 Done when:
 
 - Plans are produced each cycle from live data.
-- Stopping a Ray worker mid-cycle still yields a full plan.
-- Plans carry the stale marker when the board reads at `ONE`.
-- The replay score is reported, with the drift limitation stated.
-- Anomalies are listed with their reason.
-- A canned-plan fallback exists for when the API is unreachable.
-- An agent run report gives plan latency per cycle, bikes moved, anomaly precision on a hand-checked sample, tokens and cost per cycle, and zone agent restart time (Figure F4 and Table T3).
+- Killing an agent container hands its zones to another container within one lease TTL, and the takeover time is reported.
+- Plans carry the stale marker when the agents read at `ONE`.
+- Moves between zones are settled by contract net, with no coordinator.
+- The replay score is reported against both baselines, with the drift limitation stated.
+- Anomalies are listed with the model's reason, and precision on a hand-checked sample is reported with and without the model.
+- The rules fallback works with `local-llm` stopped.
+- An agent run report gives plan latency per cycle, bikes moved, model latency and tokens per cycle, and takeover time (Figure F4 and Table T3).
 
 ### Shared by All Tasks
 
@@ -268,12 +285,12 @@ A 4-page report fits about 4 figures and 3 tables. Each comes from files in `res
 |F1 Architecture|None, a diagram|Drawn|Shared|
 |F2 Fault-tolerance timeline|Per-second `QUORUM` success and failure, read latency p50/p99 and the board's consistency level, with node stops and restarts marked|Request logs and capture markers|2, 3, 4|
 |F3 Scaling|Load time and speedup for 1, 2 and 4 workers. Token ownership and load per node before and after the fifth node, and its join and streaming time|`LoadReport`, `nodetool status` and `netstats`|1, 4|
-|F4 Replayed rush hour|Empty and full station-minutes over time, doing nothing versus agent plans|Replay scorer|5|
+|F4 Replayed rush hour|Empty and full station-minutes over time, for doing nothing, the rules baseline and agent plans|Replay scorer|5|
 |T1 Data|Files, sizes, rows, loaded, skipped and unmatched counts, match rate per year, GBFS hours and snapshots, on-disk size per node|`LoadReport`, `du`, `nodetool tablestats`|1|
 |T2 Consistency levels|Throughput and p50/p95/p99 latency at `ONE`, `QUORUM` and `ALL`, and replicas a `QUORUM` read contacts|Benchmark report, `proxyhistograms`, `TRACING ON`|2|
-|T3 Forecast and agents|MAE and RMSE versus the weekday-and-hour average, training time, plan latency, bikes moved, anomaly precision, tokens and cost|Training and agent run reports|3, 5|
+|T3 Forecast and agents|MAE and RMSE versus the weekday-and-hour average, training time, plan latency, bikes moved, anomaly precision with and without the model, model latency and tokens, lease takeover time|Training and agent run reports|3, 5|
 
-Numbers for the Demo Scenario text: time for a stopped node to return to `UN`, outage writes present after restart, zone agent restart time, training time with a worker killed, and disk and memory per node.
+Numbers for the Demo Scenario text: time for a stopped node to return to `UN`, outage writes present after restart, lease takeover time after an agent container is killed, training time with a worker killed, and disk and memory per node.
 
 ## Known Risks
 
@@ -282,7 +299,7 @@ Numbers for the Demo Scenario text: time for a stopped node to return to `UN`, o
 - Loading and streaming over Wi-Fi will be slow. Load data before the demo, and rehearse and time the fifth node joining, since it may not finish within the demo.
 - Campus Wi-Fi may block laptop-to-laptop traffic. Use your own router or a phone hotspot for the demo.
 - Cassandra has no built-in dashboard, so the demo relies on the Cluster View page from Task 2. Ray has its own dashboard on port 8265.
-- The agents need internet access for the Claude API, so the demo keeps a canned-plan fallback. Replay at high speed can hit API cost and rate limits, so cap the agent cycle rate. Keep the API key out of chat.
+- The local model needs about 2 GB of RAM beyond its host's nodes, and is slow on CPUs, so cap the suspect stations investigated per cycle and keep the rules fallback. Pull the model weights before the demo, since there may be no internet.
 
 ## Working Preferences
 
