@@ -1,9 +1,10 @@
 """Tests for rank_stations."""
 
+from bixi_common.domain.demand_forecast import DemandForecast
+from bixi_common.domain.station import Station
+from bixi_common.domain.station_status import StationStatus
+
 from bixi_dispatch_board.domain.board_reading import BoardReading
-from bixi_dispatch_board.domain.demand_forecast import DemandForecast
-from bixi_dispatch_board.domain.station import Station
-from bixi_dispatch_board.domain.station_status import StationStatus
 from bixi_dispatch_board.services.risk_ranking import rank_stations
 
 

@@ -3,9 +3,9 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from bixi_dispatch_board.domain.demand_forecast import DemandForecast
-from bixi_dispatch_board.domain.station import Station
-from bixi_dispatch_board.domain.station_status import StationStatus
+from bixi_common.domain.demand_forecast import DemandForecast
+from bixi_common.domain.station import Station
+from bixi_common.domain.station_status import StationStatus
 
 
 @dataclass(frozen=True)

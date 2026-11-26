@@ -1,7 +1,8 @@
 """Ranking stations by how close they are to running out of bikes or docks."""
 
+from bixi_common.domain.demand_forecast import DemandForecast
+
 from bixi_dispatch_board.domain.board_reading import BoardReading
-from bixi_dispatch_board.domain.demand_forecast import DemandForecast
 from bixi_dispatch_board.domain.station_risk import StationRisk
 
 _NO_DEMAND = DemandForecast(departures=0.0, arrivals=0.0)

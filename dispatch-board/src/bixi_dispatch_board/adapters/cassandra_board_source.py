@@ -7,13 +7,13 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
+from bixi_common.domain.demand_forecast import DemandForecast
 from bixi_common.domain.request_record import RequestRecord
+from bixi_common.domain.station import Station
+from bixi_common.domain.station_status import StationStatus
 from bixi_common.ports.request_log import RequestLog
 
 from bixi_dispatch_board.domain.board_reading import BoardReading
-from bixi_dispatch_board.domain.demand_forecast import DemandForecast
-from bixi_dispatch_board.domain.station import Station
-from bixi_dispatch_board.domain.station_status import StationStatus
 from bixi_dispatch_board.ports.board_read_error import BoardReadError
 
 logger = logging.getLogger(__name__)

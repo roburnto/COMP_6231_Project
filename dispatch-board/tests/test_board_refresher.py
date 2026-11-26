@@ -3,9 +3,10 @@
 import json
 from datetime import UTC, datetime
 
+from bixi_common.domain.station import Station
+from bixi_common.domain.station_status import StationStatus
+
 from bixi_dispatch_board.domain.board_reading import BoardReading
-from bixi_dispatch_board.domain.station import Station
-from bixi_dispatch_board.domain.station_status import StationStatus
 from bixi_dispatch_board.ports.board_read_error import BoardReadError
 from bixi_dispatch_board.services.board_refresher import BoardRefresher
 
