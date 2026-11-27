@@ -1,0 +1,8 @@
+# Keep the build context to the agents and the shared package, so raw data and keys never enter it.
+**
+!common/pyproject.toml
+!common/src/**
+!dispatch-agents/pyproject.toml
+!dispatch-agents/src/**
+!dispatch-agents/tests/**
+**/__pycache__

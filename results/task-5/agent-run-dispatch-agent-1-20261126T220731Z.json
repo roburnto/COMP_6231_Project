@@ -1,0 +1,33 @@
+{
+  "agent_id": "dispatch-agent-1",
+  "deployment": "one-device",
+  "started_at": "2026-11-26T22:05:15.442677+00:00",
+  "ended_at": "2026-11-26T22:07:31.606774+00:00",
+  "cycles": 14,
+  "cycle_ms": {
+    "p50": 956.879,
+    "p95": 1519.717,
+    "p99": 1724.686,
+    "max": 1724.686
+  },
+  "plan_ms": {
+    "p50": 229.066,
+    "p95": 632.241,
+    "p99": 795.106,
+    "max": 795.106
+  },
+  "plans": 44,
+  "stale_plans": 0,
+  "failed_zones": 0,
+  "moves": 241,
+  "bikes_moved": 873,
+  "mean_drift_bikes": 0.001,
+  "takeovers": [],
+  "contract_net": {
+    "calls": 81,
+    "bids": 65,
+    "awards": 31,
+    "traded_moves": 84,
+    "traded_bikes": 312
+  }
+}

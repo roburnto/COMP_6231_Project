@@ -11,7 +11,7 @@ flowchart LR
   cassandra --> training[Ray LightGBM<br/>distributed training]
   training -->|forecasts| cassandra
   cassandra -->|QUORUM, falls back to ONE| board[Dispatch board]
-  cassandra -.->|planned| agents[Agent containers<br/>leases and contract net]
+  cassandra <-->|leases, plans, tenders| agents[Agent containers<br/>leases and contract net]
   agents -.-> llm[Local open model]
 ```
 
@@ -23,7 +23,7 @@ flowchart LR
 |Replication with quorum|Replication factor 3, with writes and reads at `QUORUM` (2 of 3)|`TRACING ON` shows a `QUORUM` read contacting 2 replicas|
 |Fault tolerance|The board falls back from `QUORUM` to `ONE` with a stale marker, and Ray retries a lost training worker from a checkpoint|Stop Cassandra nodes or a Ray worker while the board and training run|
 |Horizontal scaling|A fifth Cassandra and Ray node joins a running cluster (configured, not yet timed)|`nodetool status` shows token ownership before and after|
-|Lease failover (planned)|Agent containers claim zones with Cassandra lightweight transactions, which use Paxos|Kill an agent container, and another claims its zones|
+|Lease failover|Agent containers claim zones with Cassandra lightweight transactions, which use Paxos|Kill an agent container, and another claims its zones|
 
 ## Measured Results
 
@@ -37,6 +37,8 @@ All of these were measured on the one-device cluster (four Cassandra and four Ra
 |Demand model (August 2026)|LightGBM MAE 1.466 against 1.550 for the weekday-and-hour average on departures, and 1.439 against 1.534 on arrivals|
 |Worker killed in training|Ray retried the lost worker, and accuracy was identical|
 |Two of four nodes down|1,117 of 2,227 `QUORUM` reads failed, and the board switched to `ONE` with a stale marker. It returned to `QUORUM` once the nodes came back|
+|Agent container killed|Of three agents holding nine zones, the other two claimed the killed agent's three zones 29.8 s after its last renewal, within the 30 s lease. With two Cassandra nodes down, the agents planned at `ONE` with a stale marker|
+|Contract net|In about 2.5 minutes, three agents posted 283 calls, made 187 bids and awarded 105 calls, each stored in both the poster's and the winner's plans|
 
 ## Components
 
@@ -51,7 +53,7 @@ You only need Docker with Compose.
 |`pipeline/`|Ray jobs that clean the trip CSVs and load Cassandra|Built|
 |`forecasting/`|Distributed LightGBM training on Ray|Built|
 |`dispatch-board/`|Page that ranks stations about to run out of bikes or docks|Built|
-|`dispatch-agents/`|Agent containers and a local open model|Designed, not built|
+|`dispatch-agents/`|Agent containers that lease zones, plan truck moves and trade moves between zones|Zone agents and contract net built. The local model not built|
 |`results/`|JSON reports from every run|Built|
 |`data/`|Raw data, not tracked by git ([format](data/README.md))|Not tracked|
 |`proposal/`|Project proposal (LaTeX)|Built|
@@ -274,6 +276,62 @@ Each read is logged to `results/task-2/dispatch-board.jsonl`, which is not track
 |`BOARD_TOP`|`25`|Stations shown|
 |`BOARD_READ_CONCURRENCY`|`64`|Reads in flight|
 |`CASSANDRA_REQUEST_TIMEOUT_SECONDS`|`5`|Client timeout per read|
+
+## Dispatch agents
+
+Each agent container claims a share of the nine zones (groups of arrondissements) in `agent_leases`. It uses lightweight transactions: `IF NOT EXISTS` to claim, and `IF holder = ?` to renew or release, each with a TTL. There is no coordinator. Each cycle an agent:
+
+- renews its zones
+- gives up any beyond its fair share when more agents are alive
+- claims free zones up to that share
+
+A killed agent stops renewing, so its leases expire after one TTL and the others claim its zones.
+
+For each zone it holds, the agent reads every station's latest state and forecast at `QUORUM`, or at `ONE` with a stale marker. It then plans truck moves as a min-cost flow:
+
+- bikes go from stations above half full to stations below it, shortest distance first
+- every move must help a station projected to have fewer than `AGENT_RISK_THRESHOLD` bikes or docks
+- each move is at most one truckload, and each zone has `AGENT_TRUCKS_PER_ZONE` truckloads per cycle
+
+Moves are written to `dispatch_plans` at the level the state was read at.
+
+Stations a zone cannot fix by itself are traded with other zones by contract net, through `dispatch_tenders`, with no coordinator. Only zones read at `QUORUM` take part:
+
+- **Call:** a zone posts a call for each station at risk that its own moves left short of bikes or docks, up to `AGENT_CALLS_PER_ZONE` each cycle.
+- **Bid:** holders of other zones bid from their nearest station that can spare bikes or docks within `AGENT_MAX_MOVE_M`. The cost is the distance in metres, and bikes already offered in live bids are not offered again.
+- **Award:** after one cycle, the posting zone awards the lowest-cost bid with a lightweight transaction (`IF awarded_to = null`), so a call is awarded once even if two agents briefly hold the zone.
+- **Plans:** the poster and the winner both store the awarded move in their own zone's `dispatch_plans`, under an ID fixed by the tender, so an agent taking over a zone rewrites the same row.
+
+Tenders expire after `AGENT_TENDER_TTL_SECONDS`, and a station is not called for again while a call for it is live.
+
+```bash
+AGENT_FORECAST_HOUR=2026-11-13T20:00:00Z docker compose -f dispatch-agents/docker-compose.yml --env-file cluster/local.env up -d --build
+```
+
+This starts three agents, `dispatch-agent-1` to `dispatch-agent-3`. To see the failover, run `docker kill comp6231-bixi-dispatch-agent-2`, and the others log `Took over` once its leases expire. `docker stop` instead releases the zones at once.
+
+Each request is logged to `results/task-5/dispatch-agent-<id>.jsonl`, which is not tracked by git. On stop, each agent writes `results/task-5/agent-run-<id>-<time>.json` with:
+
+- plan latency
+- moves and bikes moved
+- stale plans
+- drift between expected and observed bikes
+- each takeover, with the time from the previous holder's last renewal
+- contract-net calls, bids, awards, and traded moves and bikes
+
+If too few replicas of a zone's lease are up for a lightweight transaction, the agent keeps planning the zone until its lease would have expired, then stops. No other agent can claim the zone until the replicas return. Leases favour safety over availability.
+
+|Setting|Default|Purpose|
+|-|-|-|
+|`AGENT_CYCLE_SECONDS`|`10`|Time between cycles|
+|`AGENT_LEASE_TTL_SECONDS`|`30`|Lease lifetime without renewal, at least two cycles|
+|`AGENT_TRUCK_CAPACITY`|`20`|Bikes per move|
+|`AGENT_TRUCKS_PER_ZONE`|`2`|Truckloads per zone and cycle|
+|`AGENT_RISK_THRESHOLD`|`3`|Projected bikes or docks below which a station is at risk|
+|`AGENT_MAX_MOVE_M`|`5000`|Longest move, in metres|
+|`AGENT_CALLS_PER_ZONE`|`3`|Contract-net calls a zone posts per cycle|
+|`AGENT_TENDER_TTL_SECONDS`|`600`|Lifetime of calls, bids and awards, at least three cycles|
+|`AGENT_FORECAST_HOUR`|Current hour|Fixed forecast hour, for hours a forecasting run covered|
 
 ## Development
 

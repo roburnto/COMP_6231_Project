@@ -6,7 +6,7 @@ Course project for COMP 6231 (Fall 2026), Team 7: Abdullah Itani, Mohamed Sanoko
 
 ## Repository
 
-Raw data collection, the cluster setup, the trip pipeline, the live Cassandra writer, forecasting and the dispatch board exist so far. The Cluster View and the dispatch agents are not built yet. All tooling runs in Docker, with nothing installed on the host.
+Raw data collection, the cluster setup, the trip pipeline, the live Cassandra writer, forecasting, the dispatch board, the zone agents and contract net exist so far. The Cluster View, the anomaly agent and the local model are not built yet. All tooling runs in Docker, with nothing installed on the host.
 
 |Path|Purpose|Docker names|
 |-|-|-|
@@ -19,7 +19,7 @@ Raw data collection, the cluster setup, the trip pipeline, the live Cassandra wr
 |`docker-compose.live.yml`|Overlay that makes the collector also write to Cassandra, plus snapshot replay and the consistency benchmark|Services `gbfs-snapshot-replay` and `cassandra-consistency-benchmark`|
 |`forecasting/`|Distributed LightGBM training on Ray, writing `station_demand_forecast`|Project `comp6231-bixi-forecasting`, container `comp6231-bixi-demand-forecasting`|
 |`dispatch-board/`|Page ranking stations at risk, reading at `QUORUM` with a fallback to `ONE`|Project `comp6231-bixi-dispatch-board`, container `comp6231-bixi-dispatch-board`|
-|`dispatch-agents/`|Agent containers and the local model (Task 5), not built yet|Containers `comp6231-bixi-dispatch-agent-N` and `comp6231-bixi-local-llm`|
+|`dispatch-agents/`|Agent containers and the local model (Task 5). Zone agents and contract net built, the rest not yet|Containers `comp6231-bixi-dispatch-agent-N` and `comp6231-bixi-local-llm`|
 |`results/`|JSON run reports for the report. Per-request `*.jsonl` logs are not tracked|None|
 |`AGENTS.md`, `.claude/`|Rules for AI tools, plus shared Claude Code permissions, skills and a review agent|None|
 |`data/raw/gbfs/`|Collector output, not tracked by git|None|
@@ -271,6 +271,27 @@ Done when:
 - Anomalies are listed with the model's reason, and precision on a hand-checked sample is reported with and without the model.
 - The rules fallback works with `local-llm` stopped.
 - An agent run report gives plan latency per cycle, bikes moved, model latency and tokens per cycle, and takeover time (Figure F4 and Table T3).
+
+Status: the zone agents are built, and were checked on the one-device cluster on 2026-11-26 with three agents and the 2026-11-13 20:00 UTC forecast hour.
+
+- Nine zones are mapped from arrondissements. A station with no arrondissement, or an unknown one, joins the zone of its nearest mapped station.
+- Each agent claimed three zones with no overlap and planned each one every 10 s at `QUORUM`. A zone plan took a p50 of about 0.4 s.
+- After `docker kill` of `dispatch-agent-2`, the other two took its three zones 28.7 s after the kill, which was 29.8 s after its last renewal, within the 30 s TTL.
+- With `cassandra-3` and `cassandra-4` stopped, every zone read fell back to `ONE` and its plan was marked stale. Lease transactions lost quorum, so zones were dropped at lease expiry and could not be claimed by anyone, which favours safety over availability. About 4 s after both nodes were back `UN`, all nine zones were held again at `QUORUM`.
+- The state was the recorded replay with no live writer, so the same moves were planned every cycle. The reported bikes moved add up every cycle's plan, and drift is near zero.
+
+Contract net was built and checked on the one-device cluster on 2026-11-26, in a 2.5-minute run with three agents and the same forecast hour.
+
+- A zone posts a call for each station at risk that its own moves leave short, and holders of other zones bid from their nearest spare station within 5 km, at a cost of the distance in metres. After one cycle the poster awards the lowest cost with a lightweight transaction, and both zones store the move under an ID fixed by the tender.
+- `dispatch_tenders` gained `station_id`, `posted_at`, `bid_station_id` and `awarded_at`, because a call has to name its station.
+- The three agents posted 283 calls, made 187 bids and awarded 105 calls. 205 contract-net plan rows were stored, about two per award. Agent 3 started last and awarded calls that the earlier holders of its zones had posted.
+- Only zones read at `QUORUM` trade. The outage run was not repeated with contract net, and that behaviour is checked only in unit tests.
+- Distances are straight lines, so some awarded moves cross the river, such as Plateau to Longueuil at 3.5 km.
+- Because the state is static, every zone stays short and posts new calls each cycle, so these counts are larger than live data would give.
+
+The agents do not read `station_pair_flows`, because the forecast already covers each station's arrivals and contract net needed only distances. It fits better as the anomaly agent's `get_neighbours` tool, as the stations linked by trips.
+
+The anomaly agent, the local model, the replay scorer and a laptop Compose variant are still to do.
 
 ### Shared by All Tasks
 

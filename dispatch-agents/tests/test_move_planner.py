@@ -1,0 +1,119 @@
+"""Tests for MovePlanner."""
+
+from bixi_common.domain.demand_forecast import DemandForecast
+from bixi_common.domain.station import Station
+from bixi_common.domain.station_status import StationStatus
+
+from bixi_dispatch_agents.services.move_planner import MovePlanner
+
+
+def station(station_id: str, latitude: float) -> Station:
+    """Build a station on one meridian, so distance follows latitude.
+
+    Args:
+        station_id: The station ID.
+        latitude: Its latitude.
+
+    Returns:
+        The station.
+    """
+    return Station(station_id, f"S{station_id}", "Ville-Marie", latitude, -73.57)
+
+
+def status(bikes: int, docks: int, in_service: bool = True) -> StationStatus:
+    """Build a station's state.
+
+    Args:
+        bikes: Bikes available.
+        docks: Docks available.
+        in_service: Whether it is installed, renting and returning.
+
+    Returns:
+        The state.
+    """
+    return StationStatus(bikes, docks, in_service, True, True, None)
+
+
+def test_fills_an_empty_station_from_the_nearest_donor() -> None:
+    """The empty station gets bikes from the closer of two full ones, up to its target."""
+    stations = [station("empty", 45.500), station("near", 45.501), station("far", 45.520)]
+    statuses = {"empty": status(0, 20), "near": status(18, 2), "far": status(18, 2)}
+    planner = MovePlanner(truck_capacity=20, trucks=1, risk_threshold=3, max_move_m=5000)
+
+    result = planner.plan(stations, statuses, {})
+    moves, at_risk = list(result.moves), result.at_risk
+
+    assert at_risk == 3
+    near = [m for m in moves if m.from_station_id == "near"]
+    assert near and near[0].to_station_id == "empty"
+    assert sum(m.bikes for m in moves if m.to_station_id == "empty") == 10
+    assert "Sempty" in near[0].reason
+    assert 100 < near[0].distance_m < 120
+
+
+def test_forecast_demand_creates_risk() -> None:
+    """A station with bikes now but heavy forecast departures is planned for."""
+    stations = [station("busy", 45.500), station("spare", 45.501)]
+    statuses = {"busy": status(6, 14), "spare": status(16, 4)}
+    forecasts = {"busy": DemandForecast(departures=8.0, arrivals=1.0)}
+    planner = MovePlanner(truck_capacity=20, trucks=1, risk_threshold=3, max_move_m=5000)
+
+    result = planner.plan(stations, statuses, forecasts)
+    moves, at_risk = list(result.moves), result.at_risk
+
+    assert at_risk == 1
+    assert [(m.from_station_id, m.to_station_id) for m in moves] == [("spare", "busy")]
+    assert moves[0].bikes == 6
+
+
+def test_respects_truck_budget_and_move_size() -> None:
+    """No move exceeds one truck, and the total stays within the zone's trucks."""
+    stations = [station(str(i), 45.5 + i * 0.001) for i in range(6)]
+    statuses = {
+        "0": status(0, 40),
+        "1": status(0, 40),
+        "2": status(0, 40),
+        "3": status(40, 0),
+        "4": status(40, 0),
+        "5": status(40, 0),
+    }
+    planner = MovePlanner(truck_capacity=5, trucks=2, risk_threshold=3, max_move_m=5000)
+
+    moves = planner.plan(stations, statuses, {}).moves
+
+    assert all(m.bikes <= 5 for m in moves)
+    assert sum(m.bikes for m in moves) == 10
+
+
+def test_ignores_out_of_service_distant_and_safe_stations() -> None:
+    """Nothing moves when the only donor is too far or the stations are not at risk."""
+    stations = [station("empty", 45.500), station("far", 45.600), station("off", 45.5001)]
+    statuses = {"empty": status(0, 20), "far": status(18, 2), "off": status(18, 2, False)}
+    planner = MovePlanner(truck_capacity=20, trucks=2, risk_threshold=3, max_move_m=5000)
+
+    result = planner.plan(stations, statuses, {})
+    moves, at_risk = list(result.moves), result.at_risk
+
+    assert moves == []
+    assert at_risk == 2
+
+    safe = MovePlanner(truck_capacity=20, trucks=2, risk_threshold=3, max_move_m=5000)
+    calm = {"empty": status(8, 12), "far": status(12, 8)}
+    calm_result = safe.plan(stations[:2], calm, {})
+    assert (calm_result.moves, calm_result.at_risk, calm_result.shortages) == ((), 0, ())
+
+
+def test_reports_what_the_zone_leaves_short_and_spare() -> None:
+    """An empty station with no donor is short, and a station above target spares bikes."""
+    stations = [station("empty", 45.500), station("far", 45.600), station("rich", 45.6001)]
+    statuses = {"empty": status(0, 20), "far": status(16, 4), "rich": status(15, 5)}
+    planner = MovePlanner(truck_capacity=20, trucks=2, risk_threshold=3, max_move_m=5000)
+
+    result = planner.plan(stations, statuses, {})
+
+    assert result.moves == ()
+    assert [(s.station_id, s.kind, s.bikes) for s in result.shortages] == [("empty", "bikes", 10)]
+    assert [(s.station_id, s.kind, s.bikes) for s in result.spares] == [
+        ("far", "bikes", 6),
+        ("rich", "bikes", 5),
+    ]

@@ -45,6 +45,7 @@ Run from the repository root. Tests run inside the Docker build, so a failing te
 |`forecasting/`|`docker build --target test forecasting`, after the cluster's worker image is built|`docker run --rm -v "${PWD}/forecasting:/io" ghcr.io/astral-sh/ruff:0.17.2 check`|
 |`common/`|`docker build -f common/Dockerfile --target test .`|`docker run --rm -v "${PWD}/common:/io" ghcr.io/astral-sh/ruff:0.17.2 check`|
 |`dispatch-board/`|`docker build -f dispatch-board/Dockerfile --target test .`|`docker run --rm -v "${PWD}/dispatch-board:/io" ghcr.io/astral-sh/ruff:0.17.2 check`|
+|`dispatch-agents/`|`docker build -f dispatch-agents/Dockerfile --target test .`|`docker run --rm -v "${PWD}/dispatch-agents:/io" ghcr.io/astral-sh/ruff:0.17.2 check`|
 
 Add `format --check` in place of `check` to test formatting without changing files.
 

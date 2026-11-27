@@ -125,16 +125,25 @@ CREATE TABLE IF NOT EXISTS agent_leases (
   acquired_at timestamp
 );
 
--- Contract-net tenders between zones: the call for proposals, one row per bid, and the award.
+-- Contract-net tenders between zones. The call is the row with an empty bidder: posted_by is
+-- the zone short at station_id, kind is "bikes" or "docks", and awarded_to and awarded_at are
+-- set by a lightweight transaction. Each other row is one zone's bid from bid_station_id, with
+-- bid_cost in metres. On a keyspace created earlier, add the new columns with
+-- ALTER TABLE dispatch_tenders ADD (station_id text, posted_at timestamp, bid_station_id text,
+-- awarded_at timestamp).
 CREATE TABLE IF NOT EXISTS dispatch_tenders (
   day date,
   tender_id uuid,
   bidder text,
   posted_by text,
   kind text,
+  station_id text,
   bikes int,
+  posted_at timestamp,
+  bid_station_id text,
   bid_bikes int,
   bid_cost double,
   awarded_to text,
+  awarded_at timestamp,
   PRIMARY KEY ((day), tender_id, bidder)
 );
