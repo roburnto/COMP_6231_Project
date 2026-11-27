@@ -1,0 +1,67 @@
+@startuml components
+' UML component diagram. Components never call each other: each one depends only on Cassandra
+' tables, shown as dependencies labelled with what it does to them. Dashed elements are planned.
+!theme plain
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 12
+skinparam shadowing false
+skinparam nodesep 40
+skinparam ranksep 70
+
+component "Live writer" as writer
+component "Trip pipeline\n(Ray)" as pipeline
+component "Forecast training\n(Ray, LightGBM)" as training
+
+component "Cassandra keyspace bixi {replication factor 3}" <<database>> as db {
+  artifact live <<tables>> [
+    **Live state**
+    ----
+    station_status_latest
+    station_status_history
+  ]
+  artifact hist <<tables>> [
+    **Trip history**
+    ----
+    stations
+    station_trips_by_day
+    station_hourly_counts
+    station_hourly_demand
+    station_pair_flows
+  ]
+  artifact fc <<tables>> [
+    **Forecasts**
+    ----
+    station_demand_forecast
+  ]
+  artifact coord <<tables>> [
+    **Agent coordination**
+    ----
+    agent_leases
+    dispatch_plans
+    dispatch_tenders
+    station_anomalies (planned)
+  ]
+}
+
+component "Dispatch board" as board
+component "Zone agents" as zoneAgents
+component "Anomaly agent" as anomalyAgent #line.dashed
+
+live -[hidden]right- hist
+hist -[hidden]right- fc
+fc -[hidden]right- coord
+
+writer ..> live : <<write>>
+pipeline ..> hist : <<write>>
+training ..> hist : <<read>>
+training ..> fc : <<write>>
+
+live <.. board : <<read>>
+fc <.. board : <<read>>
+live <.. zoneAgents : <<read>>
+fc <.. zoneAgents : <<read>>
+coord <.. zoneAgents : <<read, write>>
+hist <.. anomalyAgent : <<read>>
+coord <.. anomalyAgent : <<write>>
+
+@enduml

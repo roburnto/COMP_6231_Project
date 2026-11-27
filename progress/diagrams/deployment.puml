@@ -1,0 +1,53 @@
+@startuml deployment
+' UML deployment diagram of the system. Dashed elements are planned and not built yet.
+!theme plain
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 12
+skinparam shadowing false
+skinparam linetype polyline
+skinparam nodesep 60
+skinparam ranksep 80
+
+actor "Dispatcher" as dispatcher
+node "BIXI GBFS feed" <<external system>> as gbfs
+node "Object storage\n(Backblaze B2)" <<external system>> as b2
+
+node "Service host" <<device>> as svc {
+  node "Docker Engine" <<executionEnvironment>> as svcDocker {
+    component "Pipeline and\ntraining drivers" as drivers
+    component "Ray head" as rayHead
+    component "GBFS collector\nand live writer" as collector
+    component "Dispatch board" as board
+  }
+}
+
+node "Cluster node\n{N nodes, N >= 4}" <<device>> as cn {
+  node "Linux VM" <<executionEnvironment>> as vm {
+    node "Docker Engine" <<executionEnvironment>> as cnDocker {
+      component "Ray worker" as rayWorker
+      component "Cassandra node" as cass
+      component "Dispatch agent" as agent
+    }
+    artifact "Trip history CSVs" as csv
+  }
+}
+
+node "Model host" <<device>> as modelHost #line.dashed {
+  node "Docker Engine" <<executionEnvironment>> as llmDocker #line.dashed {
+    component "Local LLM\n(Ollama)" as llm #line.dashed
+  }
+}
+
+drivers -right-> rayHead : submit jobs
+collector -up-> b2 : S3 API, hourly
+collector -up-> gbfs : HTTPS, every 10 s
+dispatcher --> board : HTTP
+rayWorker -up-> rayHead : Ray protocol
+collector --> cass : CQL writes
+board --> cass : CQL reads
+rayWorker -right-> cass : CQL
+agent -left-> cass : CQL, LWT
+rayWorker --> csv : reads
+agent ..> llm : HTTP
+
+@enduml

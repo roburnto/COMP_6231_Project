@@ -1,0 +1,26 @@
+@startuml fault-tolerance
+' UML state machines for how a reader (the board or a zone agent) and a zone lease react to failures.
+!theme plain
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 12
+skinparam shadowing false
+
+state "Reader consistency" as reader {
+  [*] --> Quorum
+  state "Reading at QUORUM" as Quorum : fresh data\n2 of 3 replicas answer
+  state "Reading at ONE" as One : output marked stale\nno contract-net trades
+  Quorum --> Quorum : one replica down\n[quorum still met]
+  Quorum --> One : QUORUM read fails\n[fewer than 2 replicas up]
+  One --> Quorum : next cycle's QUORUM\nread succeeds
+}
+
+state "Zone lease" as lease {
+  [*] --> Free
+  state Free : no holder
+  state "Held by agent" as Held : renewed every cycle\nby LWT
+  Free --> Held : claim succeeds\n[quorum available]
+  Held --> Held : renew\n[holder alive]
+  Held --> Free : TTL expires\n[holder dead or no quorum]
+}
+
+@enduml

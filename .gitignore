@@ -16,6 +16,7 @@ cluster/lan.env
 
 # LaTeX build output
 proposal/build/
+progress/build/
 
 # Python
 __pycache__/

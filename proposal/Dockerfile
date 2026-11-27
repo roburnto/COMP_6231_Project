@@ -11,4 +11,6 @@ RUN apt-get update \
         texlive-bibtex-extra \
         texlive-plain-generic \
         texlive-publishers \
+        texlive-font-utils \
+        ghostscript \
     && rm -rf /var/lib/apt/lists/*

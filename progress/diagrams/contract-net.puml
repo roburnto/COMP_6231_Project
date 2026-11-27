@@ -1,0 +1,39 @@
+@startuml contract-net
+' UML sequence diagram of zone leases and one contract-net trade between two agents.
+!theme plain
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 12
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+
+participant "Agent 1\n(holds zone A)" as a1
+database "Cassandra" as db
+participant "Agent 2\n(holds zone B)" as a2
+
+== Leases ==
+a1 -> db : claim zone A\nINSERT ... IF NOT EXISTS USING TTL 30 (LWT)
+db --> a1 : [applied]
+loop every 10 s cycle
+  a1 -> db : renew\nUPDATE ... IF holder = agent 1 (LWT)
+end
+note over a2, db : If an agent stops renewing, its lease expires\nafter 30 s and another agent claims the zone.
+
+== Contract net ==
+a1 -> a1 : plan zone A by min-cost flow,\na station is still short
+a1 -> db : post call (station, bikes or docks, amount)
+a2 -> db : read open calls
+db --> a2 : call from zone A
+a2 -> a2 : pick nearest spare station\nwithin 5 km
+a2 -> db : bid (station, bikes, cost in metres)
+... bid window: one cycle ...
+a1 -> db : read bids
+db --> a1 : bids
+a1 -> db : award lowest bid\nUPDATE ... IF awarded_to = null (LWT)
+db --> a1 : [applied]
+par
+  a1 -> db : store move in zone A plan\n(move ID fixed by tender)
+else
+  a2 -> db : store move in zone B plan\n(same move ID)
+end
+
+@enduml

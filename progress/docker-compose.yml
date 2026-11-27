@@ -1,0 +1,29 @@
+name: comp6231-bixi-progress
+
+# Reuses the proposal's LaTeX image, and renders the UML diagrams with PlantUML.
+services:
+  progress-latex-builder:
+    image: comp6231-bixi/proposal-latex-builder:0.2
+    container_name: comp6231-bixi-progress-latex-builder
+    build: ../proposal
+    working_dir: /progress
+    volumes:
+      - .:/progress
+    # Converts the rendered UML diagrams to PDF in build/, then compiles the report.
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        mkdir -p build/diagrams
+        && for f in diagrams/*.eps; do epstopdf "$$f" --outfile="build/diagrams/$$(basename "$$f" .eps).pdf"; done
+        && latexmk -pdf -interaction=nonstopmode -halt-on-error -output-directory=build progress.tex
+
+  # Renders the UML sources in diagrams/ to SVG for viewing and EPS for LaTeX, next to each source.
+  progress-uml-renderer:
+    image: plantuml/plantuml:1.2025.4
+    container_name: comp6231-bixi-progress-uml-renderer
+    working_dir: /progress
+    volumes:
+      - .:/progress
+    entrypoint: ["sh", "-c"]
+    command:
+      - java -jar /opt/plantuml.jar -tsvg diagrams/*.puml && java -jar /opt/plantuml.jar -teps diagrams/*.puml

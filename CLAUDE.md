@@ -12,6 +12,7 @@ Raw data collection, the cluster setup, the trip pipeline, the live Cassandra wr
 |-|-|-|
 |`collector/`, `docker-compose.yml`|Records the five English GBFS feeds|Project `comp6231-bixi-dispatch`, container `comp6231-bixi-gbfs-feed-collector`|
 |`proposal/`, `proposal/docker-compose.yml`|Builds the proposal PDF, separately from the collector|Project `comp6231-bixi-proposal`, container `comp6231-bixi-proposal-latex-builder`|
+|`progress/`|Progress report PDF. Its UML diagrams are PlantUML sources in `progress/diagrams/`, rendered to SVG and EPS beside them|Project `comp6231-bixi-progress`, containers `comp6231-bixi-progress-uml-renderer` and `comp6231-bixi-progress-latex-builder`|
 |`cassandra/schema.cql`|Keyspace and draft table definitions|None|
 |`common/`|Shared package for the collector, the board and the agents: Cassandra connection, request log and environment parsing|None|
 |`cluster/`|Cassandra and Ray nodes, on one device or on laptops|Project `comp6231-bixi-cluster`, containers `comp6231-bixi-cassandra-N` and `comp6231-bixi-ray-worker-N`|
@@ -40,7 +41,7 @@ Stack: Apache Cassandra (replication factor 3) and Ray in Docker, inside bridged
 - The proposal stays a high-level proposal. Do not update it with implementation detail.
 - Recorded GBFS snapshots are shared through a private Backblaze B2 bucket, uploaded hourly by a container. The trip zip is not uploaded, because anyone can download it from BIXI.
 - Only one machine runs the collector at a time. Collection must not be redundant: first start pulls only missing archive files, and restarts resume from the last stored snapshot.
-- Keep one document per purpose: `proposal/proposal.tex` for the proposal, this file for context and tasks, `AGENTS.md` for rules that AI tools follow, `README.md` for running things, `data/README.md` for the raw data format.
+- Keep one document per purpose: `proposal/proposal.tex` for the proposal, `progress/progress.tex` for the team's progress report, this file for context and tasks, `AGENTS.md` for rules that AI tools follow, `README.md` for running things, `data/README.md` for the raw data format.
 - `proposal/proposal.tex` must never mention other teams.
 - Another team uses Citi Bike trips with PostgreSQL and LangGraph, so keep this project focused on live station data and distributed behaviour rather than plain trip analysis. The agents act on live state and run sharded across the cluster, rather than answering questions about the data.
 
