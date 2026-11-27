@@ -38,7 +38,7 @@ All of these were measured on the one-device cluster (four Cassandra and four Ra
 |Worker killed in training|Ray retried the lost worker, and accuracy was identical|
 |Two of four nodes down|1,117 of 2,227 `QUORUM` reads failed, and the board switched to `ONE` with a stale marker. It returned to `QUORUM` once the nodes came back|
 |Agent container killed|Of three agents holding nine zones, the other two claimed the killed agent's three zones 29.8 s after its last renewal, within the 30 s lease. With two Cassandra nodes down, the agents planned at `ONE` with a stale marker|
-|Contract net|In about 2.5 minutes, three agents posted 283 calls, made 187 bids and awarded 105 calls, each stored in both the poster's and the winner's plans|
+|Contract net|In about 2.5 minutes, three agents posted 283 calls, made 187 bids and awarded 105 calls. A query partway through found about two plan rows per award, one in the poster's zone and one in the winner's|
 
 ## Components
 

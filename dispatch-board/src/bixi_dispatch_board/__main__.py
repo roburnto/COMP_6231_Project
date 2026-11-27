@@ -8,6 +8,7 @@ from importlib.resources import files
 
 from bixi_common.adapters.cassandra_connection import CassandraConnection
 from bixi_common.adapters.jsonl_request_log import JsonlRequestLog
+from bixi_common.adapters.logged_reader import LoggedReader
 
 from bixi_dispatch_board.adapters.board_http_server import BoardHttpServer
 from bixi_dispatch_board.adapters.cassandra_board_source import CassandraBoardSource
@@ -25,7 +26,8 @@ def main() -> None:
     request_log = JsonlRequestLog(settings.results_dir / "dispatch-board.jsonl")
     connection = CassandraConnection(settings.cassandra)
     session = connection.open()
-    source = CassandraBoardSource(session, request_log, settings.read_concurrency)
+    reader = LoggedReader(session, request_log, settings.read_concurrency)
+    source = CassandraBoardSource(session, reader)
     refresher = BoardRefresher(source, settings.top, settings.forecast_hour)
     server = BoardHttpServer(("0.0.0.0", settings.port), refresher, page)
     stop = threading.Event()

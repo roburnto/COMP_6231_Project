@@ -1,7 +1,5 @@
 """Reading the board's rows from Cassandra, one station at a time."""
 
-import time
-from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
@@ -9,7 +7,6 @@ from bixi_common.adapters.logged_reader import LoggedReader
 from bixi_common.domain.demand_forecast import DemandForecast
 from bixi_common.domain.station import Station
 from bixi_common.domain.station_status import StationStatus
-from bixi_common.ports.request_log import RequestLog
 
 from bixi_dispatch_board.domain.board_reading import BoardReading
 from bixi_dispatch_board.ports.board_read_error import BoardReadError
@@ -18,22 +15,14 @@ from bixi_dispatch_board.ports.board_read_error import BoardReadError
 class CassandraBoardSource:
     """Reads stations, then each station's latest state and forecast by its partition key."""
 
-    def __init__(
-        self,
-        session: Any,
-        request_log: RequestLog,
-        concurrency: int,
-        clock: Callable[[], float] = time.perf_counter,
-    ) -> None:
+    def __init__(self, session: Any, reader: LoggedReader) -> None:
         """Prepare the statements.
 
         Args:
             session: An open session, with one execution profile per consistency level.
-            request_log: Receives one entry per read.
-            concurrency: Reads allowed in flight.
-            clock: Monotonic clock in seconds, used to measure latency.
+            reader: Sends and logs each read.
         """
-        self._reader = LoggedReader(session, request_log, concurrency, clock)
+        self._reader = reader
         self._known_stations: list[Station] = []
         self._stations = session.prepare("SELECT station_id, name, arrondissement FROM stations")
         self._latest = session.prepare(

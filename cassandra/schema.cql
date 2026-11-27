@@ -117,8 +117,10 @@ CREATE TABLE IF NOT EXISTS station_anomalies (
   PRIMARY KEY ((day), detected_at, station_id)
 ) WITH CLUSTERING ORDER BY (detected_at DESC, station_id ASC);
 
--- Zone and role leases for the agent containers. Every write is a lightweight transaction
--- (IF NOT EXISTS to claim, IF holder = ? to renew), and the TTL on each write sets expiry.
+-- Zone and role leases for the agent containers. Every lease write is a lightweight
+-- transaction (IF NOT EXISTS to claim, IF holder = ? to renew or release), and the TTL on
+-- each write sets expiry. Rows named agent:<id> are plain TTL heartbeats, one per live agent,
+-- written only by that agent and counted to share the zones fairly.
 CREATE TABLE IF NOT EXISTS agent_leases (
   lease text PRIMARY KEY,
   holder text,

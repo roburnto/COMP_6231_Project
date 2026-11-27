@@ -66,7 +66,7 @@ class ContractNet:
         self._calls_per_zone = calls_per_zone
         self._window = timedelta(seconds=bid_window_seconds)
         self._ttl = tender_ttl_seconds
-        self._recorded: set[tuple[uuid.UUID, str]] = set()
+        self._recorded: set[uuid.UUID] = set()
 
     def cycle(
         self,
@@ -82,7 +82,8 @@ class ContractNet:
             now: Time of the cycle.
 
         Returns:
-            One plan per awarded move newly seen for one of the zones, to be stored.
+            One plan per awarded move not yet stored for one of the zones. Pass each one
+            to stored once it is written.
         """
         day = now.astimezone(MONTREAL).date()
         tenders = self._store.tenders(day)
@@ -165,12 +166,32 @@ class ContractNet:
             if bid is None:
                 continue
             for zone in (tender.posted_by, tender.awarded_to):
-                key = (tender.tender_id, zone)
-                if zone not in results or key in self._recorded:
-                    continue
-                self._recorded.add(key)
-                plans.append(self._plan(zone, tender, bid, stations))
+                if zone in results and self._move_id(tender, zone) not in self._recorded:
+                    plans.append(self._plan(zone, tender, bid, stations))
         return plans
+
+    def stored(self, plan: ZonePlan) -> None:
+        """Note that an awarded move was stored, so it is not returned again.
+
+        A move whose write failed is not noted, so the next cycle returns it again.
+
+        Args:
+            plan: A plan returned by cycle, once written.
+        """
+        self._recorded.update(move.move_id for move in plan.moves if move.move_id is not None)
+
+    @staticmethod
+    def _move_id(tender: Tender, zone: str) -> uuid.UUID:
+        """Fix the ID of an awarded move in one zone's plans.
+
+        Args:
+            tender: The awarded call.
+            zone: The poster or the winner.
+
+        Returns:
+            The same ID for every agent that stores the move for that zone.
+        """
+        return uuid.uuid5(tender.tender_id, zone)
 
     def _bid(
         self,
@@ -320,7 +341,7 @@ class ContractNet:
             bikes=bid.bikes,
             distance_m=round(bid.cost),
             reason=reason,
-            move_id=uuid.uuid5(tender.tender_id, zone),
+            move_id=ContractNet._move_id(tender, zone),
         )
         return ZonePlan(
             zone=zone,

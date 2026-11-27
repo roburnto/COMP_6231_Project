@@ -130,9 +130,11 @@ class ZoneAgent:
         """
         trades = self._contract_net.cycle(results, self._stations, now)
         for trade in trades:
-            if not self._sink.write(trade):
-                logger.warning("Could not store an awarded move for %s", trade.zone)
-            self._report.add_trade(trade)
+            if self._sink.write(trade):
+                self._contract_net.stored(trade)
+                self._report.add_trade(trade)
+            else:
+                logger.warning("Could not store an awarded move for %s, retrying", trade.zone)
         return trades
 
     def _plan_zone(

@@ -216,3 +216,21 @@ def test_a_new_holder_of_the_zone_rewrites_the_same_move_without_awarding_again(
     assert [p.zone for p in first_plans] == [p.zone for p in second_plans] == ["downtown"]
     assert first_plans[0].moves[0].move_id == second_plans[0].moves[0].move_id
     assert (first_report.awards, second_report.awards, second_report.calls) == (1, 0, 0)
+
+
+def test_an_awarded_move_is_returned_until_it_is_stored() -> None:
+    """A move whose write failed comes back next cycle, and a stored one does not."""
+    store = MemoryTenderStore()
+    poster = make_net(store, AgentRunReport("a", "one-device", NOW))
+    bidder = make_net(store, AgentRunReport("b", "one-device", NOW))
+
+    poster.cycle({"downtown": SHORT}, STATIONS, NOW)
+    bidder.cycle({"plateau": SPARE}, STATIONS, NOW + timedelta(seconds=1))
+    first = poster.cycle({"downtown": SHORT}, STATIONS, NOW + timedelta(seconds=10))
+    again = poster.cycle({"downtown": SHORT}, STATIONS, NOW + timedelta(seconds=20))
+    poster.stored(again[0])
+    after = poster.cycle({"downtown": SHORT}, STATIONS, NOW + timedelta(seconds=30))
+
+    assert len(first) == len(again) == 1
+    assert first[0].moves[0].move_id == again[0].moves[0].move_id
+    assert after == []

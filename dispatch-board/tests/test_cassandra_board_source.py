@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from bixi_common.adapters.logged_reader import LoggedReader
 from bixi_common.domain.request_record import RequestRecord
 
 from bixi_dispatch_board.adapters.cassandra_board_source import CassandraBoardSource
@@ -133,7 +134,9 @@ def test_reads_each_station_by_key_and_logs_every_read() -> None:
     session = FakeSession()
     log = ListLog()
 
-    reading = CassandraBoardSource(session, log, concurrency=2).read("QUORUM", HOUR)
+    reading = CassandraBoardSource(session, LoggedReader(session, log, concurrency=2)).read(
+        "QUORUM", HOUR
+    )
 
     assert reading.requests == 5
     assert set(session.profiles) == {"QUORUM"}
@@ -153,7 +156,9 @@ def test_any_failed_read_fails_the_level() -> None:
     log = ListLog()
 
     with pytest.raises(BoardReadError) as caught:
-        CassandraBoardSource(session, log, concurrency=2).read("QUORUM", HOUR)
+        CassandraBoardSource(session, LoggedReader(session, log, concurrency=2)).read(
+            "QUORUM", HOUR
+        )
 
     assert (caught.value.requests, caught.value.failed_requests) == (5, 1)
     assert [e.error for e in log.entries if not e.success] == ["TimeoutError"]
@@ -163,7 +168,7 @@ def test_a_failed_scan_still_reads_each_known_station() -> None:
     """After a failed scan the last station list is used, so per-station failures still show."""
     session = FakeSession()
     log = ListLog()
-    source = CassandraBoardSource(session, log, concurrency=2)
+    source = CassandraBoardSource(session, LoggedReader(session, log, concurrency=2))
 
     session.scan_fails = True
     with pytest.raises(BoardReadError) as first:

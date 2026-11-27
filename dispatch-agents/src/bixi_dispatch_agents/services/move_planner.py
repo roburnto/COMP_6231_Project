@@ -3,7 +3,6 @@
 import math
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 
 import networkx as nx
 from bixi_common.domain.demand_forecast import DemandForecast
@@ -12,24 +11,11 @@ from bixi_common.domain.station_status import StationStatus
 
 from bixi_dispatch_agents.domain.plan_result import PlanResult
 from bixi_dispatch_agents.domain.planned_move import PlannedMove
+from bixi_dispatch_agents.domain.projection import Projection
 from bixi_dispatch_agents.domain.station_balance import BIKES, DOCKS, StationBalance
 
 _NO_DEMAND = DemandForecast(departures=0.0, arrivals=0.0)
 _EARTH_RADIUS_M = 6_371_000
-
-
-@dataclass(frozen=True)
-class _Projection:
-    """A station's state at the end of the forecast hour if nothing is moved."""
-
-    station: Station
-    bikes: int
-    docks: int
-    projected_bikes: float
-    projected_docks: float
-    target: int
-    empty_risk: bool
-    full_risk: bool
 
 
 class MovePlanner:
@@ -148,8 +134,8 @@ class MovePlanner:
 
     def _leftovers(
         self,
-        donors: Sequence[_Projection],
-        receivers: Sequence[_Projection],
+        donors: Sequence[Projection],
+        receivers: Sequence[Projection],
         moves: Sequence[PlannedMove],
     ) -> tuple[tuple[StationBalance, ...], tuple[StationBalance, ...]]:
         """Find what the zone's own moves leave short at stations at risk, and spare elsewhere.
@@ -194,7 +180,7 @@ class MovePlanner:
         station: Station,
         statuses: Mapping[str, StationStatus],
         forecasts: Mapping[str, DemandForecast],
-    ) -> _Projection | None:
+    ) -> Projection | None:
         """Project one station to the end of the hour.
 
         Args:
@@ -212,7 +198,7 @@ class MovePlanner:
         net = demand.arrivals - demand.departures
         projected_bikes = status.bikes_available + net
         projected_docks = status.docks_available - net
-        return _Projection(
+        return Projection(
             station=station,
             bikes=status.bikes_available,
             docks=status.docks_available,
@@ -224,7 +210,7 @@ class MovePlanner:
         )
 
     @staticmethod
-    def _supply(projection: _Projection) -> int:
+    def _supply(projection: Projection) -> int:
         """Bikes a station can give without falling below its target.
 
         Args:
@@ -237,7 +223,7 @@ class MovePlanner:
         return max(0, min(projection.bikes, spare))
 
     @staticmethod
-    def _demand(projection: _Projection) -> int:
+    def _demand(projection: Projection) -> int:
         """Bikes a station can take without rising above its target.
 
         Args:
@@ -251,7 +237,7 @@ class MovePlanner:
 
     @staticmethod
     def _move(
-        donor: _Projection, receiver: _Projection, bikes: int, graph: nx.DiGraph
+        donor: Projection, receiver: Projection, bikes: int, graph: nx.DiGraph
     ) -> PlannedMove:
         """Describe one move, naming the station at risk that it helps.
 
