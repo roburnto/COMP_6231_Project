@@ -1,0 +1,48 @@
+@startuml anomaly-investigation
+' UML sequence diagram of one anomaly cycle: the role holder reads the cluster, rules pick
+' suspects, and the local model investigates each one through checked, read-only tool calls.
+!theme plain
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+
+participant "Anomaly agent\n(holder of role:anomaly,\nany node)" as agent
+participant "Tool validator" as check
+database "Cassandra" as db
+participant "Local LLM\n(any node offering one)" as llm
+
+== Sense ==
+agent -> db : read latest state, alerts and today's\nanomalies at QUORUM (ONE if it fails)
+agent -> agent : rules pick up to N suspects:\nnamed in an alert, stuck reporting,\nor silent while busy
+agent -> db : read node_registry
+db --> agent : nodes offering llm_url
+
+== Investigate each suspect ==
+agent -> llm : station state, rule, what it saw,\ntool definitions
+loop until report_anomaly, or the step limit
+  llm --> agent : tool call, such as\nget_status_history(station_id, hours)
+  agent -> check : arguments against the tool's schema
+  alt valid
+    agent -> db : read-only query
+    db --> agent : rows
+    agent -> llm : tool result
+  else invalid or unknown station
+    agent -> llm : tool error, so the model can retry
+  end
+end
+llm --> agent : report_anomaly(kind, reason)
+
+== Act ==
+alt kind is an anomaly
+  agent -> db : INSERT station_anomalies\n(llm = true)
+else kind is normal
+  agent -> agent : clear the suspect for today
+end
+
+note over agent, llm
+  If no model is offered, it times out, or it never reports,
+  the rule's own verdict is stored with llm = false.
+end note
+
+@enduml

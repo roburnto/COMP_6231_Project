@@ -1,46 +1,82 @@
 @startuml deployment
-' UML deployment diagram. Every node runs the same stack, so scaling out means adding a node.
-' Profile-only roles carry the profile that enables them. Dashed elements are planned.
+' UML deployment diagram. Any number of devices, each running its own node from cluster/node.yml.
+' Every node runs the same roles. Braces give each role's rule rather than a fixed place.
+' Dashed elements are planned.
 !theme plain
 skinparam defaultFontName Helvetica
-skinparam defaultFontSize 12
+skinparam defaultFontSize 11
 skinparam shadowing false
-skinparam nodesep 40
-skinparam ranksep 70
+skinparam nodesep 20
+skinparam ranksep 45
 
 actor "Dispatcher" as dispatcher
 node "BIXI GBFS feed" <<external system>> as gbfs
-node "Object storage" <<external system>> as storage
 
-node "Node\n{N identical nodes, N >= 3, one per machine}" <<device>> as cn {
-  node "Linux VM" <<executionEnvironment>> as vm {
-    node "Docker Engine" <<executionEnvironment>> as docker {
-      component "Cassandra node" as cass
-      component "Ray worker" as rayWorker
-      component "Collector\n{one holder}" as collector
-      component "Dispatch board" as board
-      component "Dispatch agent" as agent
-      component "Ray head\n{profile seed}" as rayHead
-      component "Archive uploader\n{profile archive}" as uploader
-      component "Local LLM\n{profile model}" as llm #line.dashed
-    }
-    artifact "Trip history CSVs" as csv
-    artifact "GBFS archive" as archive
+node "Device 1" <<device>> {
+  node "node-1 : Linux VM\n+ Docker" <<executionEnvironment>> as vm1 {
+    component "Cassandra node" as c1
+    component "Ray worker" as w1
+    component "Collector\n{polls only while\nit holds the role}" as col1
+    component "Dispatch board" as b1
+    component "Dispatch agent\n{its share of zones}" as a1
+    component "Ray head\n{profile seed,\none node}" as rh
   }
 }
 
-dispatcher --> board : HTTP
-collector -up-> gbfs : HTTPS
-uploader -up-> storage : S3 API
-collector --> archive : writes
-uploader --> archive : reads
-rayWorker --> csv : reads
-collector --> cass : CQL
-board --> cass : CQL
-agent --> cass : CQL
-rayWorker --> cass : CQL
-rayWorker --> rayHead : Ray protocol
-agent ..> llm : HTTP
-cn "1" -- "N-1" cn : gossip, replication,\nRay, leases
+node "Device 2" <<device>> {
+  node "node-2 : Linux VM\n+ Docker" <<executionEnvironment>> as vm2 {
+    component "Cassandra node" as c2
+    component "Ray worker" as w2
+    component "Collector\n{polls only while\nit holds the role}" as col2
+    component "Dispatch board" as b2
+    component "Dispatch agent\n{its share of zones}" as a2
+  }
+}
+
+label "· · ·" as dots
+
+node "Device N" <<device>> {
+  node "node-N : Linux VM\n+ Docker" <<executionEnvironment>> as vmN {
+    component "Cassandra node" as cN
+    component "Ray worker" as wN
+    component "Collector\n{polls only while\nit holds the role}" as colN
+    component "Dispatch board" as bN
+    component "Dispatch agent\n{its share of zones}" as aN
+    component "Local LLM\n{profile model, any node\nwith memory to spare}" as llm #line.dashed
+  }
+}
+
+' Each node's roles in one column.
+c1 -[hidden]down- w1
+w1 -[hidden]down- col1
+col1 -[hidden]down- b1
+b1 -[hidden]down- a1
+a1 -[hidden]down- rh
+c2 -[hidden]down- w2
+w2 -[hidden]down- col2
+col2 -[hidden]down- b2
+b2 -[hidden]down- a2
+cN -[hidden]down- wN
+wN -[hidden]down- colN
+colN -[hidden]down- bN
+bN -[hidden]down- aN
+aN -[hidden]down- llm
+
+col1 -up-> gbfs : HTTPS poll,\nby the one holder
+dispatcher -down-> b2 : HTTP, any\nnode's board
+
+vm1 -right- vm2 : network
+vm2 -right- dots
+dots -right- vmN : network
+
+note bottom of dots
+  N >= 3, because every row has 3 copies (replication factor 3).
+  Scaling out is starting the same node on one more device.
+  Over the network: Cassandra gossip and replication between all
+  nodes, Ray workers to the Ray head, and the leases and registry
+  rows every role writes. Every role reaches Cassandra through any
+  node, and any node can hold a single-holder role or a zone.
+  The archive uploader (profile archive) is left out for space.
+end note
 
 @enduml
