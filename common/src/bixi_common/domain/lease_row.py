@@ -9,8 +9,9 @@ class LeaseRow:
     """A lease and who holds it.
 
     Attributes:
-        lease: Name of the lease, "zone:<name>" for a zone or "agent:<id>" for a live agent.
-        holder: ID of the agent holding it.
+        lease: Name of the lease: "zone:<name>" for a zone, "role:<name>" for a single-holder
+            role, or "agent:<id>" for a live agent.
+        holder: ID of the process holding it.
         renewed_at: UTC time of the last write to the lease, from WRITETIME.
     """
 

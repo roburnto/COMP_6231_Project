@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from bixi_common.adapters.jsonl_request_log import JsonlRequestLog
+from bixi_common.domain.role_settings import RoleSettings
 from bixi_common.ports.request_log import RequestLog
 
 from bixi_collector.adapters.background_sink import BackgroundSink
@@ -25,10 +26,8 @@ from bixi_collector.benchmark_settings import BenchmarkSettings
 from bixi_collector.domain.feed_descriptor import FeedDescriptor
 from bixi_collector.domain.poll_timing import PollTiming
 from bixi_collector.domain.replay_report import ReplayReport
-from bixi_collector.ports.change_detector import ChangeDetector
 from bixi_collector.ports.feed_fetch_error import FeedFetchError
 from bixi_collector.ports.feed_fetcher import FeedFetcher
-from bixi_collector.ports.snapshot_history import SnapshotHistory
 from bixi_collector.ports.snapshot_sink import SnapshotSink
 from bixi_collector.replay_settings import ReplaySettings
 from bixi_collector.services.backoff import backoff_seconds
@@ -37,6 +36,8 @@ from bixi_collector.services.feed_poller import FeedPoller
 from bixi_collector.services.snapshot_replay import SnapshotReplay
 from bixi_collector.settings import Settings
 from bixi_collector.writer_settings import WriterSettings
+
+COLLECTOR_ROLE = "collector"
 
 # The driver is imported only when Cassandra is used, so the plain collector never loads it.
 if TYPE_CHECKING:
@@ -141,24 +142,71 @@ def _discover_until_available(
     return []
 
 
-def _resume_from_history(
-    feeds: list[FeedDescriptor],
-    history: SnapshotHistory,
-    detector: ChangeDetector,
-) -> None:
-    """Load the last stored snapshot of each feed into the change detector.
+def _collector_role(
+    writer: WriterSettings,
+    roles: RoleSettings,
+    node_id: str,
+    active: threading.Event,
+    stop: threading.Event,
+) -> threading.Thread:
+    """Start the thread that keeps this node's claim on the collector role.
+
+    It connects to Cassandra, retrying until it can, then announces the node and claims or
+    renews the collector lease every interval. Pollers poll only while ``active`` is set.
 
     Args:
-        feeds: The feeds being collected.
-        history: Source of previously stored snapshots.
-        detector: Change detector to prepare.
+        writer: Cassandra and results settings.
+        roles: Announcement interval and lease TTL.
+        node_id: ID of this node.
+        active: Set while this node holds the collector role.
+        stop: Set to end the thread, which then releases the role.
+
+    Returns:
+        The started thread.
     """
-    # An unchanged feed must not be stored again just because the collector restarted.
-    for feed in feeds:
-        snapshot = history.latest(feed.name)
-        if snapshot is not None:
-            detector.mark_stored(snapshot)
-            logger.info("%s: resuming after %s", feed.name, snapshot.fetched_at.isoformat())
+    from bixi_common.adapters.cassandra_connection import CassandraConnection
+    from bixi_common.adapters.cassandra_lease_store import CassandraLeaseStore
+    from bixi_common.adapters.cassandra_node_registry import CassandraNodeRegistry
+    from bixi_common.adapters.logged_reader import LoggedReader
+    from bixi_common.services.role_lease import RoleLease
+    from bixi_common.services.role_runner import RoleRunner
+
+    def run() -> None:
+        connection = CassandraConnection(writer.cassandra)
+        request_log = JsonlRequestLog(writer.results_dir / f"collector-role-{node_id}.jsonl")
+        failures = 0
+        session = None
+        while session is None and not stop.is_set():
+            try:
+                session = connection.open()
+            # Cassandra may still be starting, so the node stays on standby and retries.
+            except Exception as error:
+                failures += 1
+                delay = backoff_seconds(failures, 5, 60)
+                logger.warning("Role connection failed (%s), retrying in %ds", error, delay)
+                stop.wait(delay)
+        if session is not None:
+            reader = LoggedReader(session, request_log, concurrency=2)
+            lease = RoleLease(
+                CassandraLeaseStore(session, reader), COLLECTOR_ROLE, node_id, roles.ttl_seconds
+            )
+            runner = RoleRunner(
+                COLLECTOR_ROLE,
+                node_id,
+                CassandraNodeRegistry(session, reader),
+                roles.interval_seconds,
+                roles.ttl_seconds,
+                lease=lease,
+                active=active,
+            )
+            runner.start(stop)
+            runner.join()
+        connection.close()
+        request_log.close()
+
+    thread = threading.Thread(target=run, name="collector-role")
+    thread.start()
+    return thread
 
 
 def _live_cassandra_sink(
@@ -211,7 +259,18 @@ def main() -> None:
     feeds = _discover_until_available(fetcher, settings, stop)
     logger.info("Discovered %d feeds: %s", len(feeds), ", ".join(f.name for f in feeds))
 
-    files = GzipJsonlSink(settings.output_dir)
+    roles = RoleSettings.from_env(os.environ)
+    # On a cluster node the collector runs on every node, and only the holder of the
+    # collector role polls. Elsewhere it always polls, exactly as before.
+    active: threading.Event | None = None
+    role_thread: threading.Thread | None = None
+    if roles.node_id is not None and writer is not None:
+        active = threading.Event()
+        role_thread = _collector_role(writer, roles, roles.node_id, active, stop)
+    elif roles.node_id is not None:
+        logger.warning("NODE_ID is set without Cassandra, so this collector always polls")
+
+    files = GzipJsonlSink(settings.output_dir, roles.node_id)
     sink: SnapshotSink = files
     background: BackgroundSink | None = None
     connection: CassandraConnection | None = None
@@ -232,7 +291,7 @@ def main() -> None:
         )
         sink = FanOutSink(files, [background])
     detector = DataHashChangeDetector()
-    _resume_from_history(feeds, GzipJsonlHistory(settings.output_dir), detector)
+    history = GzipJsonlHistory(settings.output_dir)
     timing = PollTiming(
         min_poll_seconds=settings.min_poll_seconds,
         backoff_base_seconds=settings.backoff_base_seconds,
@@ -240,7 +299,7 @@ def main() -> None:
     )
     threads = [
         threading.Thread(
-            target=FeedPoller(feed, fetcher, sink, detector, timing, stop).run,
+            target=FeedPoller(feed, fetcher, sink, detector, timing, stop, history, active).run,
             name=feed.name,
         )
         for feed in feeds
@@ -249,6 +308,8 @@ def main() -> None:
         thread.start()
     for thread in threads:
         thread.join()
+    if role_thread is not None:
+        role_thread.join()
     if background is not None:
         background.close(_LIVE_CLOSE_SECONDS)
     if connection is not None:

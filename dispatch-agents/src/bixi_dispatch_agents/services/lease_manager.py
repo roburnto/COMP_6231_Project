@@ -6,9 +6,10 @@ import math
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 
-from bixi_dispatch_agents.domain.lease_row import LeaseRow
+from bixi_common.domain.lease_row import LeaseRow
+from bixi_common.ports.lease_store import LeaseStore
+
 from bixi_dispatch_agents.domain.takeover import Takeover
-from bixi_dispatch_agents.ports.lease_store import LeaseStore
 
 logger = logging.getLogger(__name__)
 

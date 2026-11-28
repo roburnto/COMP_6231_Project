@@ -6,7 +6,7 @@ A fault-tolerant distributed system that warns BIXI Montréal's rebalancing crew
 flowchart LR
   feed[BIXI GBFS feed<br/>every 10 s] --> collector[Collector<br/>and live writer]
   trips[Trip history<br/>23.7 M trips, 4.7 GB] --> pipeline[Ray pipeline<br/>map and reduce]
-  collector -->|QUORUM writes| cassandra[(Cassandra<br/>4 nodes, RF 3)]
+  collector -->|QUORUM writes| cassandra[(Cassandra<br/>N nodes, RF 3)]
   pipeline --> cassandra
   cassandra --> training[Ray LightGBM<br/>distributed training]
   training -->|forecasts| cassandra
@@ -22,8 +22,8 @@ flowchart LR
 |Sharding|Cassandra's consistent-hashing ring places each station-day partition on 3 of the nodes|`nodetool getendpoints` gives different replica sets for different keys|
 |Replication with quorum|Replication factor 3, with writes and reads at `QUORUM` (2 of 3)|`TRACING ON` shows a `QUORUM` read contacting 2 replicas|
 |Fault tolerance|The board falls back from `QUORUM` to `ONE` with a stale marker, and Ray retries a lost training worker from a checkpoint|Stop Cassandra nodes or a Ray worker while the board and training run|
-|Horizontal scaling|A fifth Cassandra and Ray node joins a running cluster (configured, not yet timed)|`nodetool status` shows token ownership before and after|
-|Lease failover|Agent containers claim zones with Cassandra lightweight transactions, which use Paxos|Kill an agent container, and another claims its zones|
+|Horizontal scaling|Every node runs the same stack, so a fifth node joins with the same command as the others and Cassandra streams its share of the data|`nodetool status` shows token ownership before and after|
+|Lease failover|Agents claim zones, and nodes claim single-holder roles such as the collector, with Cassandra lightweight transactions, which use Paxos|Kill an agent or the collector holding its role, and another node takes over|
 
 ## Measured Results
 
@@ -38,6 +38,8 @@ All of these were measured on the one-device cluster (four Cassandra and four Ra
 |Worker killed in training|Ray retried the lost worker, and accuracy was identical|
 |Two of four nodes down|1,117 of 2,227 `QUORUM` reads failed, and the board switched to `ONE` with a stale marker. It returned to `QUORUM` once the nodes came back|
 |Agent container killed|Of three agents holding nine zones, the other two claimed the killed agent's three zones 29.8 s after its last renewal, within the 30 s lease. With two Cassandra nodes down, the agents planned at `ONE` with a stale marker|
+|Collector failover|After `docker kill` of the collector holding the role, node 3 took over 29 s later, 30.9 s after the last renewal, and resumed right after the last stored snapshot|
+|Fifth node join|A fifth node started with the same command joined in about 108 s, streaming its share of about 120 MiB in 19 s. Ownership per node fell from about 75% to 60%, and the agents spread the zones over five nodes|
 |Contract net|In about 2.5 minutes, three agents posted 283 calls, made 187 bids and awarded 105 calls. A query partway through found about two plan rows per award, one in the poster's zone and one in the winner's|
 
 ## Components
@@ -48,8 +50,8 @@ You only need Docker with Compose.
 |-|-|-|
 |`collector/`|GBFS feed collector, live Cassandra writer, replay and consistency benchmark|Built|
 |`cassandra/`|Keyspace and table definitions|Built|
-|`common/`|Shared Cassandra connection, request logging and settings parsing|Built|
-|`cluster/`|Cassandra and Ray nodes, for one device or several laptops|One device built, laptops not tested|
+|`common/`|Shared Cassandra connection, request logging, settings parsing, leases, the role runner and the node registry|Built|
+|`cluster/`|The one node definition, with overlays for one device or one node per laptop VM|One device built, laptops not tested|
 |`pipeline/`|Ray jobs that clean the trip CSVs and load Cassandra|Built|
 |`forecasting/`|Distributed LightGBM training on Ray|Built|
 |`dispatch-board/`|Page that ranks stations about to run out of bikes or docks|Built|
@@ -57,10 +59,11 @@ You only need Docker with Compose.
 |`results/`|JSON reports from every run|Built|
 |`data/`|Raw data, not tracked by git ([format](data/README.md))|Not tracked|
 |`proposal/`|Project proposal (LaTeX)|Built|
+|`progress/`|Progress report (LaTeX) with UML diagrams in PlantUML|Built|
 
 ## Collecting GBFS data
 
-From the repo root:
+On the cluster, every node runs a collector and the role holder records, as described under [Cluster](#cluster). Without a cluster, run the standalone collector from the repo root:
 
 ```bash
 docker compose up -d --build gbfs-feed-collector
@@ -104,44 +107,60 @@ Task 1 needs the full 2025 CSV and the January–August 2026 CSV from [BIXI open
 
 ## Cluster
 
-Each node is one Cassandra container and one Ray worker. Application code only reads `CASSANDRA_CONTACT_POINTS`, `RAY_ADDRESS` and `TRIP_DATA_DIR`, so the same code runs on one device or on laptops.
+Every machine runs the same node, defined once in `cluster/node.yml`, so scaling out means starting one more copy with a new `NODE_NUMBER`. Each node runs these roles:
+
+|Role|On each node|
+|-|-|
+|Cassandra node|Always. Together the nodes form one ring with replication factor 3|
+|Ray worker|Always. Together the workers form one Ray cluster|
+|GBFS collector|Always, but only the node holding the `role:collector` lease polls. The others wait on standby and take over if it stops|
+|Dispatch board|Always, so any node's address serves the board|
+|Dispatch agent|Always. The agents share the zones through leases|
+|Ray head and schema|Only with the `seed` profile, on the first node, like Cassandra's seeds|
+|Local model|Only with the `model` profile, on a node with about 4 GB to spare|
+|Archive uploader|Only with the `archive` profile. It uploads only the files this node recorded|
+
+Each role announces itself in `node_registry` with a TTL, so a query shows which nodes are live and what runs on them. Single-holder roles are claimed in `agent_leases` with lightweight transactions, the same way zones are. Application code only reads `CASSANDRA_CONTACT_POINTS`, `RAY_ADDRESS` and `TRIP_DATA_DIR`, so the same code runs on one device or on laptops.
 
 ### One device
 
-Four nodes can use up to about 18 GB of memory (about 9 GB idle). The first start takes a few minutes because each node waits for the previous one.
+Each node is its own Compose project, and all of them share one Docker network that stands in for the LAN. Four nodes use about 14 GB of memory when idle. `cluster/one-device.sh` creates the network, starts node 1 with the seed profile and the others one at a time, then applies the schema once three nodes are up. Starting four nodes took about 4 minutes. `down` stops every node and removes the network, and keeps the volumes:
 
 ```bash
-docker compose -f cluster/docker-compose.local.yml --env-file cluster/local.env up -d --build
-docker exec comp6231-bixi-cassandra-1 nodetool status
-docker exec comp6231-bixi-ray-head ray status --address 127.0.0.1:6379
+cluster/one-device.sh up
+cluster/one-device.sh down
+docker exec comp6231-bixi-cassandra-1 cqlsh -e "SELECT node_id, roles FROM bixi.node_registry"
 ```
 
-The Ray Dashboard is at <http://127.0.0.1:8265>. It shows workers, jobs and task progress. On laptops, use the first VM's address instead.
-
-Stop and restart a node to simulate a failure:
+Give `up` a count to start a different number of nodes, such as `cluster/one-device.sh up 3`. The commands below run one node at a time:
 
 ```bash
-docker stop comp6231-bixi-cassandra-4
+NODE="docker compose -f cluster/node.yml -f cluster/one-device.yml --env-file cluster/local.env"
+```
+
+Node N's board is at `http://127.0.0.1:808N`. The Ray Dashboard is at <http://127.0.0.1:8265>. On laptops, use any VM's address instead.
+
+Add the fifth node with the same command. It streams its share of the data, which took about 2 minutes on one device:
+
+```bash
+NODE_NUMBER=5 $NODE up -d --wait
+```
+
+To take a node out for good, decommission it first so its data moves to the others, then stop it:
+
+```bash
+docker exec comp6231-bixi-cassandra-5 nodetool decommission
+NODE_NUMBER=5 $NODE down
+```
+
+Stop and restart one container to simulate a failure. For example, `docker kill comp6231-bixi-gbfs-feed-collector-1` on the node holding the collector role makes another node take over within one lease TTL:
+
+```bash
+docker kill comp6231-bixi-cassandra-4
 docker start comp6231-bixi-cassandra-4
 ```
 
-Add the fifth node:
-
-```bash
-docker compose -f cluster/docker-compose.local.yml --env-file cluster/local.env --profile scale up -d cassandra-5 ray-worker-5
-```
-
-Short on memory? Three nodes is the minimum for replication factor 3:
-
-```bash
-docker compose -f cluster/docker-compose.local.yml --env-file cluster/local.env up -d cassandra-1 cassandra-2 cassandra-3 cassandra-init ray-head ray-worker-1 ray-worker-2 ray-worker-3
-```
-
-Shut it down (add `-v` to delete the data too):
-
-```bash
-docker compose -f cluster/docker-compose.local.yml --env-file cluster/local.env --profile scale down
-```
+Stopping a node's project keeps its data. Add `-v` only to delete it.
 
 ### Laptops
 
@@ -153,30 +172,21 @@ On each VM:
 2. Copy the trip CSVs to `data/raw/trip_history/`.
 3. Allow all traffic between VMs on the router's subnet. Cassandra and Ray both use several ports.
 
-Start the first VM with the Ray head:
+Start the first VM with the seed profile, then the others one at a time:
 
 ```bash
-docker compose -f cluster/docker-compose.lan.yml --env-file cluster/lan.env --profile head up -d --build
+docker compose -f cluster/node.yml -f cluster/lan.yml --env-file cluster/lan.env --profile seed up -d --build
+docker compose -f cluster/node.yml -f cluster/lan.yml --env-file cluster/lan.env up -d --build
 ```
 
-Then start the other VMs, one at a time:
-
-```bash
-docker compose -f cluster/docker-compose.lan.yml --env-file cluster/lan.env up -d --build
-```
-
-Once three nodes show `UN`, apply the schema from any one VM:
-
-```bash
-docker compose -f cluster/docker-compose.lan.yml --env-file cluster/lan.env --profile init up cassandra-init
-```
+The commands in the rest of this README use `$NODE` for one device. On a laptop, use `docker compose -f cluster/node.yml -f cluster/lan.yml --env-file cluster/lan.env` instead.
 
 ## Loading the trip data
 
 With the cluster running, this cleans both CSVs across the Ray workers and loads Cassandra. It needs the trip CSVs in `data/raw/trip_history/` and at least one recorded `station_information` snapshot. Add `--build` after changing the pipeline.
 
 ```bash
-docker compose -f cluster/docker-compose.local.yml --env-file cluster/local.env --profile jobs run --rm --name comp6231-bixi-trip-data-pipeline trip-data-pipeline
+NODE_NUMBER=1 $NODE --profile jobs run --rm trip-data-pipeline
 ```
 
 It finishes by printing a report, and fails if any input row is unaccounted for. A complete Task 1 run must report 23,753,414 input rows across 2025 and 2026. The report distinguishes trip-event writes from input trips: each matched trip can write a departure and an arrival. Only 2026 writes trip events; both years contribute hourly counts. Average demand ends before August 2026 to preserve Task 3's evaluation month.
@@ -207,7 +217,7 @@ docker run --rm -v "${PWD}/pipeline:/io" ghcr.io/astral-sh/ruff:0.17.2 format --
 With the cluster running and the hourly counts loaded, this trains one shared LightGBM model across the Ray workers, with the training data split between them and the station as a model input. It reports August 2026 accuracy against the weekday-and-hour average, and writes 24 hours of forecasts to `station_demand_forecast`. If a worker is lost, Ray retries it from the last checkpoint.
 
 ```bash
-docker compose -f forecasting/docker-compose.yml --env-file cluster/local.env run --rm --name comp6231-bixi-demand-forecasting demand-forecasting
+NODE_NUMBER=1 $NODE --profile jobs run --rm demand-forecasting
 ```
 
 Each run writes a report to `results/task-3/training-<time>.json`. Pass settings with `-e`, for example `-e FORECAST_WINDOW_START=2026-11-18T07:00` to forecast a chosen morning.
@@ -222,26 +232,20 @@ Each run writes a report to `results/task-3/training-<time>.json`. Pass settings
 
 ## Writing station status to Cassandra
 
-With the cluster running, the collector can also write every `station_status` snapshot to `station_status_history` and `station_status_latest` at `QUORUM`. It is the same single collector, so BIXI is still polled once. Cassandra writes run on their own thread and never delay or block the raw files: if the cluster is down the collector keeps recording and connects once it is back. Rebuild the image after changing the collector.
+On a cluster node, the collector that holds the collector role also writes every `station_status` snapshot to `station_status_history` and `station_status_latest` at `QUORUM`, so BIXI is polled once for the whole cluster. Cassandra writes run on their own thread and never delay or block the raw files. If the role holder stops, another node takes over within one lease TTL and resumes after the last snapshot it can see in its archive. On laptops each node only sees its own archive, so one unchanged snapshot per feed may be stored twice at a handover.
 
-```bash
-docker compose -f docker-compose.yml -f docker-compose.live.yml --env-file cluster/local.env up -d --build gbfs-feed-collector
-```
-
-Without `docker-compose.live.yml` the collector writes only the raw files, as before. A bad Cassandra setting only disables the writer and is logged.
-
-Applying the overlay recreates the collector container, so recording stops for a few seconds. Only run it on the one machine that is recording, never on a second machine, since that would start a second collector.
+Each node names its files `hour=HH.node=node-N.jsonl.gz`, so an hour recorded partly on two nodes keeps both parts, and the readers merge them in fetch order. A collector started without `NODE_ID`, like the standalone one in `docker-compose.yml`, keeps the plain `hour=HH.jsonl.gz` name and always polls. Run the standalone collector only when no cluster is running, so there is still one collector.
 
 Replay recorded snapshots into Cassandra. Times are UTC, and `REPLAY_SPEED=60` plays an hour in a minute (`0`, the default, is as fast as possible). Replaying the same snapshots again rewrites the same rows, and an older snapshot never overwrites a newer latest state.
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.live.yml --env-file cluster/local.env --profile tools run --rm -e REPLAY_START=2026-11-10T12:00 -e REPLAY_END=2026-11-10T13:00 -e REPLAY_SPEED=60 gbfs-snapshot-replay
+NODE_NUMBER=1 $NODE --profile tools run --rm -e REPLAY_START=2026-11-10T12:00 -e REPLAY_END=2026-11-10T13:00 -e REPLAY_SPEED=60 gbfs-snapshot-replay
 ```
 
 Measure write and read throughput and latency at `ONE`, `QUORUM` and `ALL`. It writes synthetic rows for stations named `benchmark-0` to `benchmark-63`, which no real station uses.
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.live.yml --env-file cluster/local.env --profile tools run --rm cassandra-consistency-benchmark
+NODE_NUMBER=1 $NODE --profile tools run --rm cassandra-consistency-benchmark
 ```
 
 Results go to `results/task-2/`. The live writer appends one summary line per minute to `live-writer.jsonl`, with successes, failures and p50/p99 latency for each table and consistency level, and the request rate. Replay and the benchmark append one line per request to `replay.jsonl` and `consistency-benchmark.jsonl`. These `.jsonl` logs are not tracked by git. Each run also writes a report, `replay-<time>.json` or `consistency-benchmark-<time>.json`, which is tracked. Reports say `one-device` unless `BIXI_DEPLOYMENT=laptops` is set. Benchmark rows expire after a day.
@@ -252,23 +256,18 @@ Results go to `results/task-2/`. The live writer appends one summary line per mi
 |`CASSANDRA_REQUEST_TIMEOUT_SECONDS`|`10`|Client timeout per request|
 |`BENCHMARK_REQUESTS`|`2000`|Writes, then reads, per consistency level|
 |`BENCHMARK_WARMUP`|`200`|Untimed writes first|
-|`CASSANDRA_NETWORK`|`comp6231-bixi-cluster_default`|Docker network the cluster runs on|
 
 ## Dispatch board
 
 With the cluster running, the board ranks in-service stations by how close they are to running out of bikes or docks within the hour. It uses each station's latest state and its forecast for that hour. It reads at `QUORUM`. If any `QUORUM` read fails, it reads again at `ONE` and shows a "possibly stale" banner, and the next refresh tries `QUORUM` again.
 
-```bash
-docker compose -f dispatch-board/docker-compose.yml --env-file cluster/local.env up -d --build
-```
-
-The page is at <http://127.0.0.1:8080>, and its data at <http://127.0.0.1:8080/api/board>. Forecasts only exist for the hours the last forecasting run covered. To show one of them, set `BOARD_FORECAST_HOUR`; without a forecast, a station is ranked on its current counts alone.
+Every node serves the board, so any node shows the same page. On one device, node N's page is at `http://127.0.0.1:808N` and its data at `http://127.0.0.1:808N/api/board`. Forecasts only exist for the hours the last forecasting run covered. To show one of them, set `BOARD_FORECAST_HOUR`; without a forecast, a station is ranked on its current counts alone.
 
 ```bash
-BOARD_FORECAST_HOUR=2026-11-13T20:00:00Z docker compose -f dispatch-board/docker-compose.yml --env-file cluster/local.env up -d --build
+BOARD_FORECAST_HOUR=2026-11-13T20:00:00Z NODE_NUMBER=1 $NODE up -d dispatch-board
 ```
 
-Each read is logged to `results/task-2/dispatch-board.jsonl`, which is not tracked by git. That is about 2,200 reads per refresh, or about 2 MB per minute, so delete the file between experiments.
+Each read is logged to `results/task-2/dispatch-board-node-N.jsonl`, which is not tracked by git. Each board reads about 2,200 rows per refresh, or about 2 MB per minute, so delete the file between experiments.
 
 |Setting|Default|Purpose|
 |-|-|-|
@@ -305,10 +304,10 @@ Stations a zone cannot fix by itself are traded with other zones by contract net
 Tenders expire after `AGENT_TENDER_TTL_SECONDS`, and a station is not called for again while a call for it is live.
 
 ```bash
-AGENT_FORECAST_HOUR=2026-11-13T20:00:00Z docker compose -f dispatch-agents/docker-compose.yml --env-file cluster/local.env up -d --build
+for n in 1 2 3 4; do AGENT_FORECAST_HOUR=2026-11-13T20:00:00Z NODE_NUMBER=$n $NODE up -d dispatch-agent; done
 ```
 
-This starts three agents, `dispatch-agent-1` to `dispatch-agent-3`. To see the failover, run `docker kill comp6231-bixi-dispatch-agent-2`, and the others log `Took over` once its leases expire. `docker stop` instead releases the zones at once.
+Every node runs one agent, `dispatch-agent-N`, so the zones spread over every node. To see the failover, run `docker kill comp6231-bixi-dispatch-agent-2`, and the others log `Took over` once its leases expire. `docker stop` instead releases the zones at once.
 
 Each request is logged to `results/task-5/dispatch-agent-<id>.jsonl`, which is not tracked by git. On stop, each agent writes `results/task-5/agent-run-<id>-<time>.json` with:
 

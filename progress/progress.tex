@@ -36,19 +36,29 @@ The system has every layer needed for the demo except the laptop deployment, the
   \item \textbf{Sharding:} Cassandra places each station-day partition on 3 of 4 nodes, and Ray splits the trip pipeline and model training across its workers.
   \item \textbf{Replication with quorum:} with a replication factor of 3, a \texttt{QUORUM} read was traced contacting 2 of 3 replicas.
   \item \textbf{Fault tolerance:} the board, the agents and training each kept working through a node, worker or container failure.
-  \item \textbf{Horizontal scaling:} the trip pipeline ran in 87\,s on four workers against 208\,s on one, while the fifth node's join is configured but not yet timed.
+  \item \textbf{Horizontal scaling:} every node runs the same stack, and a fifth node started with the same command joined in about 108\,s. The trip pipeline ran in 87\,s on four workers against 208\,s on one.
 \end{itemize}
 
 \section{Architecture}
 
-Figure~\ref{fig:deployment} shows the deployment. The system runs on $N$ identical cluster nodes, each a Linux VM holding a Cassandra node, a Ray worker and a dispatch agent in Docker, plus a service host for ingestion, job submission and the dispatch board, and a host for the local model. Scaling out means adding a cluster node: Cassandra moves part of the token ring onto it and Ray schedules work on its worker. Application code reads only the contact points of Cassandra and Ray and the trip data folder, so the same containers run with every node on one machine, as today, or one node per machine.
+Figure~\ref{fig:deployment} shows the deployment. Every node runs the same stack, so there is no special host: each node is a Linux VM running a Cassandra node, a Ray worker, a collector, the dispatch board and a dispatch agent in Docker. Profiles add the Ray head on the first node, like Cassandra's seed nodes, the local model on any node with memory to spare, and the archive uploader. Scaling out means starting one more copy of the node: Cassandra moves part of the token ring onto it, Ray schedules work on its worker, and the agents spread the zones over it. Application code reads only the contact points of Cassandra and Ray and the trip data folder, so the same containers run with every node on one machine, as today, or one node per machine.
 
 \begin{figure*}
   \centering
   \includegraphics[width=\textwidth]{build/diagrams/deployment.pdf}
-  \caption{UML deployment diagram. Each of the $N$ cluster nodes runs the same containers: together the Cassandra nodes form one ring with replication factor 3, and the Ray workers form one Ray cluster. Dashed elements are planned and not built yet.}
-  \Description{Deployment diagram with a service host, N cluster nodes and a model host, connected to the BIXI GBFS feed and object storage.}
+  \caption{UML deployment diagram of one node, of which there are $N$. The Cassandra nodes form one ring with replication factor 3, the Ray workers form one Ray cluster, and only one node's collector polls at a time. Roles in braces run only with that profile. Dashed elements are planned and not built yet.}
+  \Description{Deployment diagram of one generic node holding Cassandra, Ray, the collector, the board, the agent and optional roles, connected to the BIXI GBFS feed and object storage.}
   \label{fig:deployment}
+\end{figure*}
+
+Every service is a pluggable role, as Figure~\ref{fig:roles} shows. A service runs through a \texttt{RoleRunner}, which announces it on its node in a registry table, so a query lists the live nodes and what runs on each. A role that must have one holder, such as the collector, adds a \texttt{RoleLease}: the same container runs on every node, and only the holder of the role's lease works, while the others wait on standby and take over within one lease lifetime if it stops. Storage sits behind interfaces, so another backend plugs in without changing the services.
+
+\begin{figure*}
+  \centering
+  \includegraphics[width=0.7\textwidth]{build/diagrams/roles.pdf}
+  \caption{UML class diagram of the role abstraction shared by every service.}
+  \Description{Class diagram: the collector, board and agent each use a RoleRunner, which announces through the NodeRegistry interface and, for a single-holder role, keeps a RoleLease over the LeaseStore interface. Cassandra classes implement both interfaces.}
+  \label{fig:roles}
 \end{figure*}
 
 Figure~\ref{fig:dataflow} shows the components and the data they share. Components never call each other. Each one writes and reads Cassandra tables, so any of them can stop without breaking the others.
@@ -74,17 +84,17 @@ Table~\ref{tab:status} gives the status of each task. ``Built'' means it works o
     Task & Status & Built and checked & Left to do \\
     \midrule
     1. Data and sharding & Built & Ray pipeline cleans both CSVs, matches stations and loads hourly counts, demand averages and station-pair flows. All 23,753,414 rows reconcile, and a rerun changes nothing & Truncate the aggregate tables, run the full 2026 trip-row load (about 20 minutes), and time 1 against 4 workers on laptops \\
-    2. Live pipeline and quorum & Mostly built & Live Cassandra writer, snapshot replay, consistency benchmark, and the dispatch board with its \texttt{QUORUM}-to-\texttt{ONE} fallback & Cluster View page, the live writer on the laptops' network, and a laptop Compose file for the board \\
-    3. Forecasting and fault tolerance & Built & Distributed LightGBM beats the weekday-and-hour average for August 2026 and survives a killed Ray worker & One-worker timing, the Cassandra outage and recovery run, and a laptop Compose file \\
-    4. Cluster and scaling & Not started & The cluster definition works on one device & VM recipe, static addresses, firewall rules, a capture command, and a timed rehearsal of the fifth node joining \\
-    5. Dispatch agents & Half built & Zone agents with leases, min-cost-flow truck plans, stale marking, and contract net between zones, pushed for review & Anomaly agent with the local model, a replay scorer, and a laptop Compose file \\
+    2. Live pipeline and quorum & Mostly built & Live Cassandra writer, snapshot replay, consistency benchmark, and the dispatch board with its \texttt{QUORUM}-to-\texttt{ONE} fallback & Cluster View page, and the run on laptops \\
+    3. Forecasting and fault tolerance & Built & Distributed LightGBM beats the weekday-and-hour average for August 2026 and survives a killed Ray worker & One-worker timing, and the Cassandra outage and recovery run \\
+    4. Cluster and scaling & Started & One node definition runs every node, with single-holder roles that fail over and a registry of live nodes. A fifth node joined with the same command & VM recipe, static addresses, firewall rules, the laptop run, a capture command, and a fallback for a slow join \\
+    5. Dispatch agents & Half built & Zone agents with leases, min-cost-flow truck plans, stale marking, and contract net between zones, pushed for review & Anomaly agent with the local model, and a replay scorer \\
     \bottomrule
   \end{tabularx}
 \end{table*}
 
 \section{Measured Results}
 
-Table~\ref{tab:results} lists every measurement so far, newest first. Each comes from a JSON run report in the repository's \texttt{results} folder. Nothing has yet been measured over Wi-Fi, the fifth node's join has not been timed, and contract net during an outage is checked only by unit tests.
+Table~\ref{tab:results} lists every measurement so far, newest first. Each comes from a JSON run report in the repository's \texttt{results} folder. Nothing has yet been measured over Wi-Fi, and contract net during an outage is checked only by unit tests.
 
 \begin{table*}
   \caption{Measured results on the one-device cluster}
@@ -94,6 +104,8 @@ Table~\ref{tab:results} lists every measurement so far, newest first. Each comes
     \toprule
     Date & Experiment & Result \\
     \midrule
+    27 Nov & Collector killed on the role holder & Node 3 took over the collector role 29\,s after the kill, 30.9\,s after the last renewal, and resumed right after the last stored snapshot \\
+    27 Nov & Fifth node added & Started with the same command as the others, it joined in about 108\,s and streamed about 120\,MiB in 19\,s. Ownership per node fell from about 75\% to 60\% \\
     26 Nov & Contract net, 3 agents, 2.5 minutes & 283 calls, 187 bids and 105 awards, giving 210 traded moves, one row in the poster's zone and one in the winner's. The replayed state never changed, so short zones kept calling \\
     26 Nov & Agent container killed & The other two agents took its 3 zones 28.7\,s after the kill, within the 30\,s lease \\
     26 Nov & Zone agents, 2 Cassandra nodes down & Every zone read fell back to \texttt{ONE} and its plan was marked stale. Leases lost quorum, so zones stayed unheld until about 4\,s after the nodes returned \\
@@ -125,15 +137,15 @@ The agents have no coordinator. Figure~\ref{fig:agents} shows how they agree thr
 
 Figure~\ref{fig:faults} shows how readers and leases react to failures. Losing one Cassandra node changes nothing visible, because \texttt{QUORUM} still reaches 2 of 3 replicas. Losing two makes some \texttt{QUORUM} reads fail, so the board and agents read at \texttt{ONE} and mark their output stale. The leases then favour safety over availability: no agent can claim a zone without quorum, so no zone is ever planned twice.
 
-Other failures are handled outside Cassandra. When a Ray worker is killed during training, Ray retries its work on the remaining workers. When an agent container dies, its leases expire and the other agents claim its zones. When the local model is stopped, the planned anomaly agent will fall back to rules alone, and truck planning never waits on the model.
+Other failures are handled outside Cassandra. When a Ray worker is killed during training, Ray retries its work on the remaining workers. When an agent container dies, its leases expire and the other agents claim its zones. When the collector holding its role dies, another node's collector claims the role and resumes recording. When the local model is stopped, the planned anomaly agent will fall back to rules alone, and truck planning never waits on the model.
 
-\begin{figure}
+\begin{figure*}
   \centering
-  \includegraphics[width=\columnwidth]{build/diagrams/fault-tolerance.pdf}
-  \caption{UML state machines of a reader's consistency level and of a zone lease.}
+  \includegraphics[width=0.7\textwidth]{build/diagrams/fault-tolerance.pdf}
+  \caption{UML state machines of a reader's consistency level, and of a lease on a zone or a single-holder role.}
   \Description{Two state machines: a reader moves between QUORUM and ONE, and a zone lease moves between free and held.}
   \label{fig:faults}
-\end{figure}
+\end{figure*}
 
 \section{Remaining Work}
 
@@ -143,7 +155,7 @@ The work below is in the recommended order. Steps 1 to 5 can be split between me
   \item Review and merge the zone agents and contract net.
   \item Build the anomaly agent and the local model, with a rules-only fallback when the model is stopped.
   \item Build the replay scorer, which scores empty and full station-minutes in a replayed 2026 rush hour for doing nothing, a greedy baseline and the agents.
-  \item Close the Task 2 gaps: the Cluster View page, the live writer on the laptops' network, and laptop Compose files for the board and agents.
+  \item Close the Task 2 gap: the Cluster View page.
   \item Close the Task 1 and 3 gaps: the full 2026 trip-row load, one-worker training time, and the Cassandra outage and recovery run.
   \item Move to the laptops: check each laptop's memory and VirtualBox support, write the VM recipe, set up our own router, copy the trip data, build the capture command and rehearse the fifth node joining.
   \item Wrap up: update the registration sheet, integrate on four laptops, run timed rehearsals, and write the final report and slides.

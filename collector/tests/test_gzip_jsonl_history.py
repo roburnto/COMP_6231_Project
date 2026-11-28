@@ -82,3 +82,22 @@ def test_snapshots_skips_a_torn_final_write(tmp_path: Path) -> None:
     snapshots = list(GzipJsonlHistory(tmp_path).snapshots("feed"))
 
     assert [s.payload["data"]["value"] for s in snapshots] == [1]
+
+
+def test_an_hour_split_between_nodes_reads_back_in_fetch_order(tmp_path: Path) -> None:
+    """When the collector role moves mid-hour, both nodes' files are merged by fetch time."""
+    first = GzipJsonlSink(tmp_path, "node-1")
+    second = GzipJsonlSink(tmp_path, "node-2")
+    base = datetime(2026, 11, 9, 16, 0, tzinfo=UTC)
+    for minute, sink in ((5, first), (10, first), (20, second), (30, second)):
+        sink.write(Snapshot("feed", base.replace(minute=minute), {"data": {"value": minute}}))
+    # A plain file from before the cluster, in an earlier hour, still reads first.
+    GzipJsonlSink(tmp_path).write(_snapshot(9, 1))
+
+    history = GzipJsonlHistory(tmp_path)
+    snapshots = list(history.snapshots("feed"))
+    latest = history.latest("feed")
+
+    assert (tmp_path / "feed" / "date=2026-11-09" / "hour=16.node=node-2.jsonl.gz").exists()
+    assert [s.payload["data"]["value"] for s in snapshots] == [1, 5, 10, 20, 30]
+    assert latest is not None and latest.payload["data"] == {"value": 30}

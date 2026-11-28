@@ -5,8 +5,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from bixi_common.adapters.logged_reader import LoggedReader
-
-from bixi_dispatch_agents.domain.lease_row import LeaseRow
+from bixi_common.domain.lease_row import LeaseRow
 
 # Lightweight transactions commit at QUORUM, with their Paxos round at SERIAL.
 LEVEL = "QUORUM"

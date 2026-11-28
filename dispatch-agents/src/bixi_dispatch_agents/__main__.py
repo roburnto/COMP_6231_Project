@@ -7,10 +7,13 @@ import threading
 from datetime import UTC, datetime
 
 from bixi_common.adapters.cassandra_connection import CassandraConnection
+from bixi_common.adapters.cassandra_lease_store import CassandraLeaseStore
+from bixi_common.adapters.cassandra_node_registry import CassandraNodeRegistry
 from bixi_common.adapters.jsonl_request_log import JsonlRequestLog
 from bixi_common.adapters.logged_reader import LoggedReader
+from bixi_common.domain.role_settings import RoleSettings
+from bixi_common.services.role_runner import RoleRunner
 
-from bixi_dispatch_agents.adapters.cassandra_lease_store import CassandraLeaseStore
 from bixi_dispatch_agents.adapters.cassandra_plan_sink import CassandraPlanSink
 from bixi_dispatch_agents.adapters.cassandra_tender_store import CassandraTenderStore
 from bixi_dispatch_agents.adapters.cassandra_zone_source import CassandraZoneSource
@@ -70,6 +73,16 @@ def main() -> None:
         settings.forecast_hour,
     )
     stop = threading.Event()
+    roles = RoleSettings.from_env(os.environ)
+    # On a cluster node the agent announces itself, so the node registry lists it.
+    if roles.node_id is not None:
+        RoleRunner(
+            "dispatch-agent",
+            roles.node_id,
+            CassandraNodeRegistry(session, reader),
+            roles.interval_seconds,
+            roles.ttl_seconds,
+        ).start(stop)
 
     def shut_down(_signum: int, _frame: object) -> None:
         """Stop after the current cycle when Docker stops the container.

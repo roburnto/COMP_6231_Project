@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
-from bixi_dispatch_agents.adapters.cassandra_lease_store import CassandraLeaseStore
+from bixi_common.adapters.cassandra_lease_store import CassandraLeaseStore
 
 NOW = datetime(2026, 11, 26, 17, 0, tzinfo=UTC)
 

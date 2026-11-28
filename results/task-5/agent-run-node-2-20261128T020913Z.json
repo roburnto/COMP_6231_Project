@@ -1,0 +1,64 @@
+{
+  "agent_id": "node-2",
+  "deployment": "one-device",
+  "started_at": "2026-11-27T20:32:09.830583+00:00",
+  "ended_at": "2026-11-28T02:09:13.426278+00:00",
+  "cycles": 2023,
+  "cycle_ms": {
+    "p50": 819.381,
+    "p95": 1010.142,
+    "p99": 2012.527,
+    "max": 8719.527
+  },
+  "plan_ms": {
+    "p50": 219.713,
+    "p95": 486.734,
+    "p99": 680.077,
+    "max": 2848.318
+  },
+  "plans": 6053,
+  "stale_plans": 3,
+  "failed_zones": 0,
+  "moves": 25978,
+  "bikes_moved": 160224,
+  "mean_drift_bikes": 0.002,
+  "takeovers": [
+    {
+      "zone": "sherbrooke",
+      "previous_holder": "node-1",
+      "claimed_at": "2026-11-27T20:32:29.878520+00:00",
+      "seconds": 20.543
+    },
+    {
+      "zone": "east",
+      "previous_holder": "node-1",
+      "claimed_at": "2026-11-27T20:32:29.878520+00:00",
+      "seconds": 20.688
+    },
+    {
+      "zone": "south-shore",
+      "previous_holder": "node-1",
+      "claimed_at": "2026-11-27T20:32:29.878520+00:00",
+      "seconds": 20.504
+    },
+    {
+      "zone": "rosemont-villeray",
+      "previous_holder": "node-1",
+      "claimed_at": "2026-11-27T20:32:29.878520+00:00",
+      "seconds": 20.568
+    },
+    {
+      "zone": "downtown",
+      "previous_holder": "node-5",
+      "claimed_at": "2026-11-27T20:42:09.859276+00:00",
+      "seconds": 31.582
+    }
+  ],
+  "contract_net": {
+    "calls": 2457,
+    "bids": 5394,
+    "awards": 1878,
+    "traded_moves": 6296,
+    "traded_bikes": 20041
+  }
+}

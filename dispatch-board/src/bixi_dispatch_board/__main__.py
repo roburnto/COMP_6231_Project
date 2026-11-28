@@ -7,8 +7,11 @@ import threading
 from importlib.resources import files
 
 from bixi_common.adapters.cassandra_connection import CassandraConnection
+from bixi_common.adapters.cassandra_node_registry import CassandraNodeRegistry
 from bixi_common.adapters.jsonl_request_log import JsonlRequestLog
 from bixi_common.adapters.logged_reader import LoggedReader
+from bixi_common.domain.role_settings import RoleSettings
+from bixi_common.services.role_runner import RoleRunner
 
 from bixi_dispatch_board.adapters.board_http_server import BoardHttpServer
 from bixi_dispatch_board.adapters.cassandra_board_source import CassandraBoardSource
@@ -23,7 +26,10 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     settings = BoardSettings.from_env(os.environ)
     page = files("bixi_dispatch_board").joinpath("static/board.html").read_bytes()
-    request_log = JsonlRequestLog(settings.results_dir / "dispatch-board.jsonl")
+    roles = RoleSettings.from_env(os.environ)
+    # Every node serves the board, so each node keeps its own request log.
+    log_name = "dispatch-board" if roles.node_id is None else f"dispatch-board-{roles.node_id}"
+    request_log = JsonlRequestLog(settings.results_dir / f"{log_name}.jsonl")
     connection = CassandraConnection(settings.cassandra)
     session = connection.open()
     reader = LoggedReader(session, request_log, settings.read_concurrency)
@@ -49,6 +55,16 @@ def main() -> None:
     signal.signal(signal.SIGTERM, shut_down)
     signal.signal(signal.SIGINT, shut_down)
     worker.start()
+    # On a cluster node every node serves the board, and announces the port it serves on.
+    if roles.node_id is not None:
+        RoleRunner(
+            "dispatch-board",
+            roles.node_id,
+            CassandraNodeRegistry(session, reader),
+            roles.interval_seconds,
+            roles.ttl_seconds,
+            capabilities={"board_port": str(settings.port)},
+        ).start(stop)
     logger.info(
         "Serving the board on port %d (%s), forecast hour %s",
         settings.port,

@@ -95,7 +95,7 @@ class AgentSettings:
         if forecast_hour is not None:
             forecast_hour = forecast_hour.replace(minute=0, second=0, microsecond=0)
         return cls(
-            agent_id=env.get("AGENT_ID") or socket.gethostname(),
+            agent_id=env.get("AGENT_ID") or env.get("NODE_ID") or socket.gethostname(),
             contact_points=points,
             local_dc=env.get("CASSANDRA_LOCAL_DC", "dc1"),
             keyspace=env.get("CASSANDRA_KEYSPACE", "bixi"),

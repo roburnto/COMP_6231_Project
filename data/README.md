@@ -9,7 +9,7 @@ Raw data only. Files here are unmodified source data and are not tracked by git.
 
 ## GBFS Snapshot Format
 
-Files are stored as `raw/gbfs/<feed>/date=YYYY-MM-DD/hour=HH.jsonl.gz`, with dates and hours in UTC.
+Files are stored as `raw/gbfs/<feed>/date=YYYY-MM-DD/hour=HH.jsonl.gz`, with dates and hours in UTC. A collector on a cluster node adds its node, as `hour=HH.node=node-N.jsonl.gz`, so an hour recorded partly on two nodes keeps both parts. Readers merge the parts of an hour in fetch order.
 
 Each line is one snapshot, written only when the feed's `data` object has changed:
 

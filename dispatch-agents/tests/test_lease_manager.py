@@ -2,7 +2,8 @@
 
 from datetime import UTC, datetime, timedelta
 
-from bixi_dispatch_agents.domain.lease_row import LeaseRow
+from bixi_common.domain.lease_row import LeaseRow
+
 from bixi_dispatch_agents.services.lease_manager import LeaseManager
 
 ZONES = ["a", "b", "c", "d"]

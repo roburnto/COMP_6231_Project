@@ -14,10 +14,10 @@ state "Reader consistency" as reader {
   One --> Quorum : next cycle's QUORUM\nread succeeds
 }
 
-state "Zone lease" as lease {
+state "Zone or role lease" as lease {
   [*] --> Free
   state Free : no holder
-  state "Held by agent" as Held : renewed every cycle\nby LWT
+  state "Held" as Held : by one agent or node\nrenewed every cycle by LWT
   Free --> Held : claim succeeds\n[quorum available]
   Held --> Held : renew\n[holder alive]
   Held --> Free : TTL expires\n[holder dead or no quorum]

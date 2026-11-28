@@ -117,7 +117,8 @@ CREATE TABLE IF NOT EXISTS station_anomalies (
   PRIMARY KEY ((day), detected_at, station_id)
 ) WITH CLUSTERING ORDER BY (detected_at DESC, station_id ASC);
 
--- Zone and role leases for the agent containers. Every lease write is a lightweight
+-- Zone leases for the agents and single-holder role leases, such as role:collector, for any
+-- node's services. Every lease write is a lightweight
 -- transaction (IF NOT EXISTS to claim, IF holder = ? to renew or release), and the TTL on
 -- each write sets expiry. Rows named agent:<id> are plain TTL heartbeats, one per live agent,
 -- written only by that agent and counted to share the zones fairly.
@@ -125,6 +126,16 @@ CREATE TABLE IF NOT EXISTS agent_leases (
   lease text PRIMARY KEY,
   holder text,
   acquired_at timestamp
+);
+
+-- Every node advertises the roles running on it and what it offers, such as a local model's
+-- URL. Each role's process adds itself with a TTL, and each set or map element keeps its own
+-- TTL, so a stopped role drops out on its own and a node with no live role disappears.
+CREATE TABLE IF NOT EXISTS node_registry (
+  node_id text PRIMARY KEY,
+  roles set<text>,
+  capabilities map<text, text>,
+  seen_at timestamp
 );
 
 -- Contract-net tenders between zones. The call is the row with an empty bidder: posted_by is

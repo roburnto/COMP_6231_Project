@@ -1,0 +1,48 @@
+# Runs one node per VM on the machine's real address, so nodes on different laptops reach
+# each other over the LAN. Set NODE_NUMBER and NODE_IP in lan.env on each VM.
+
+services:
+  cassandra:
+    network_mode: host
+    environment:
+      CASSANDRA_LISTEN_ADDRESS: ${NODE_IP:?set in the env file}
+      CASSANDRA_BROADCAST_ADDRESS: ${NODE_IP}
+
+  ray-worker:
+    network_mode: host
+
+  gbfs-feed-collector:
+    network_mode: host
+
+  gbfs-archive-restore:
+    network_mode: host
+
+  gbfs-archive-uploader:
+    network_mode: host
+
+  dispatch-board:
+    network_mode: host
+
+  dispatch-agent:
+    network_mode: host
+
+  local-llm:
+    network_mode: host
+
+  ray-head:
+    network_mode: host
+
+  cassandra-init:
+    network_mode: host
+
+  trip-data-pipeline:
+    network_mode: host
+
+  demand-forecasting:
+    network_mode: host
+
+  gbfs-snapshot-replay:
+    network_mode: host
+
+  cassandra-consistency-benchmark:
+    network_mode: host

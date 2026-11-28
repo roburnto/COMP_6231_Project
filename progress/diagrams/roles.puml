@@ -1,0 +1,65 @@
+@startuml roles
+' UML class diagram of the plug-and-play role abstraction in common/. Each service runs as a role
+' through RoleRunner. A single-holder role adds a RoleLease, so it fails over between nodes.
+' Storage sits behind interfaces, so another backend plugs in without changing the services.
+!theme plain
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 12
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+hide empty members
+
+package "Services, one container each" {
+  class "Collector" as Collector
+  class "DispatchBoard" as Board
+  class "DispatchAgent" as Agent
+}
+
+package "common" {
+  class RoleRunner {
+    +active : Event
+    +step() : bool
+    +start(stop)
+  }
+  class RoleLease {
+    +held : bool
+    +takeover_seconds : float
+    +cycle() : bool
+    +release()
+  }
+  interface NodeRegistry {
+    +announce(node, role, capabilities, ttl)
+    +nodes() : NodeRecord[*]
+  }
+  interface LeaseStore {
+    +claim(lease, holder, ttl)
+    +renew(lease, holder, ttl)
+    +release(lease, holder)
+    +leases() : LeaseRow[*]
+  }
+  class NodeRecord {
+    +node_id : str
+    +roles : set
+    +capabilities : map
+  }
+  class CassandraNodeRegistry
+  class CassandraLeaseStore
+}
+
+Collector --> "1" RoleRunner : runs as role\n"collector"
+Board --> "1" RoleRunner : runs as role\n"dispatch-board"
+Agent --> "1" RoleRunner : runs as role\n"dispatch-agent"
+RoleRunner --> "1" NodeRegistry : announces in
+RoleRunner --> "0..1" RoleLease : single holder only
+RoleLease --> "1" LeaseStore
+NodeRegistry ..> NodeRecord
+NodeRegistry <|.. CassandraNodeRegistry
+LeaseStore <|.. CassandraLeaseStore
+
+note bottom of CassandraLeaseStore
+  role:<name> lease, claimed with
+  INSERT ... IF NOT EXISTS USING TTL
+  and renewed with IF holder = ?
+end note
+
+@enduml

@@ -1,8 +1,8 @@
-"""Interface for the lease table that decides which agent plans each zone."""
+"""Interface for the lease table that decides who holds each zone or single-holder role."""
 
 from typing import Protocol
 
-from bixi_dispatch_agents.domain.lease_row import LeaseRow
+from bixi_common.domain.lease_row import LeaseRow
 
 
 class LeaseStore(Protocol):

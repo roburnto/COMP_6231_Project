@@ -1,53 +1,46 @@
 @startuml deployment
-' UML deployment diagram of the system. Dashed elements are planned and not built yet.
+' UML deployment diagram. Every node runs the same stack, so scaling out means adding a node.
+' Profile-only roles carry the profile that enables them. Dashed elements are planned.
 !theme plain
 skinparam defaultFontName Helvetica
 skinparam defaultFontSize 12
 skinparam shadowing false
-skinparam linetype polyline
-skinparam nodesep 60
-skinparam ranksep 80
+skinparam nodesep 40
+skinparam ranksep 70
 
 actor "Dispatcher" as dispatcher
 node "BIXI GBFS feed" <<external system>> as gbfs
-node "Object storage\n(Backblaze B2)" <<external system>> as b2
+node "Object storage" <<external system>> as storage
 
-node "Service host" <<device>> as svc {
-  node "Docker Engine" <<executionEnvironment>> as svcDocker {
-    component "Pipeline and\ntraining drivers" as drivers
-    component "Ray head" as rayHead
-    component "GBFS collector\nand live writer" as collector
-    component "Dispatch board" as board
-  }
-}
-
-node "Cluster node\n{N nodes, N >= 4}" <<device>> as cn {
+node "Node\n{N identical nodes, N >= 3, one per machine}" <<device>> as cn {
   node "Linux VM" <<executionEnvironment>> as vm {
-    node "Docker Engine" <<executionEnvironment>> as cnDocker {
-      component "Ray worker" as rayWorker
+    node "Docker Engine" <<executionEnvironment>> as docker {
       component "Cassandra node" as cass
+      component "Ray worker" as rayWorker
+      component "Collector\n{one holder}" as collector
+      component "Dispatch board" as board
       component "Dispatch agent" as agent
+      component "Ray head\n{profile seed}" as rayHead
+      component "Archive uploader\n{profile archive}" as uploader
+      component "Local LLM\n{profile model}" as llm #line.dashed
     }
     artifact "Trip history CSVs" as csv
+    artifact "GBFS archive" as archive
   }
 }
 
-node "Model host" <<device>> as modelHost #line.dashed {
-  node "Docker Engine" <<executionEnvironment>> as llmDocker #line.dashed {
-    component "Local LLM\n(Ollama)" as llm #line.dashed
-  }
-}
-
-drivers -right-> rayHead : submit jobs
-collector -up-> b2 : S3 API, hourly
-collector -up-> gbfs : HTTPS, every 10 s
 dispatcher --> board : HTTP
-rayWorker -up-> rayHead : Ray protocol
-collector --> cass : CQL writes
-board --> cass : CQL reads
-rayWorker -right-> cass : CQL
-agent -left-> cass : CQL, LWT
+collector -up-> gbfs : HTTPS
+uploader -up-> storage : S3 API
+collector --> archive : writes
+uploader --> archive : reads
 rayWorker --> csv : reads
+collector --> cass : CQL
+board --> cass : CQL
+agent --> cass : CQL
+rayWorker --> cass : CQL
+rayWorker --> rayHead : Ray protocol
 agent ..> llm : HTTP
+cn "1" -- "N-1" cn : gossip, replication,\nRay, leases
 
 @enduml

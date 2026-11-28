@@ -15,13 +15,16 @@ logger = logging.getLogger(__name__)
 class GzipJsonlSink:
     """Appends one gzip member per snapshot to an hourly file for each feed."""
 
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, node_id: str | None = None) -> None:
         """Initialize the sink.
 
         Args:
             root: Directory that holds one subdirectory per feed.
+            node_id: ID of the node recording, added to each file name so that an hour
+                recorded partly on two nodes keeps both parts. None keeps the plain name.
         """
         self._root = root
+        self._node_id = node_id
         self._checked_paths: set[Path] = set()
 
     def write(self, snapshot: Snapshot) -> None:
@@ -58,7 +61,8 @@ class GzipJsonlSink:
             The path of its hourly file.
         """
         partition = snapshot.fetched_at.strftime("date=%Y-%m-%d")
-        filename = snapshot.fetched_at.strftime("hour=%H.jsonl.gz")
+        node = "" if self._node_id is None else f".node={self._node_id}"
+        filename = snapshot.fetched_at.strftime("hour=%H") + f"{node}.jsonl.gz"
         return self._root / snapshot.feed / partition / filename
 
     def _repair_once(self, path: Path) -> None:

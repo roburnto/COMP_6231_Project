@@ -33,11 +33,12 @@ class GzipJsonlHistory:
         Returns:
             The newest readable snapshot, or None if the feed has none.
         """
-        # Partition names sort chronologically, so the newest file comes first.
-        for path in reversed(self._paths(feed)):
-            snapshot = self._last_snapshot_in(path)
-            if snapshot is not None:
-                return snapshot
+        # Partition names sort chronologically, so the newest hour comes first. An hour may be
+        # split between nodes, so the newest snapshot across its files wins.
+        for paths in reversed(self._hours(feed)):
+            found = [s for s in map(self._last_snapshot_in, paths) if s is not None]
+            if found:
+                return max(found, key=lambda snapshot: snapshot.fetched_at)
         return None
 
     def snapshots(
@@ -56,31 +57,40 @@ class GzipJsonlHistory:
         Yields:
             Each readable snapshot in the selected range.
         """
-        for path in self._paths(feed):
-            hour_start = self._hour_start(path)
-            # Whole files outside the range are skipped without being read.
+        for paths in self._hours(feed):
+            hour_start = self._hour_start(paths[0])
+            # Whole hours outside the range are skipped without being read.
             if hour_start is not None:
                 if end is not None and hour_start >= end:
                     continue
                 if start is not None and hour_start + timedelta(hours=1) <= start:
                     continue
-            for snapshot in self._snapshots_in(path):
+            if len(paths) == 1:
+                hour: Iterator[Snapshot] = self._snapshots_in(paths[0])
+            else:
+                # An hour recorded partly on two nodes is merged back into fetch order.
+                merged = [s for path in paths for s in self._snapshots_in(path)]
+                hour = iter(sorted(merged, key=lambda snapshot: snapshot.fetched_at))
+            for snapshot in hour:
                 if start is not None and snapshot.fetched_at < start:
                     continue
                 if end is not None and snapshot.fetched_at >= end:
                     continue
                 yield snapshot
 
-    def _paths(self, feed: str) -> list[Path]:
-        """List a feed's hourly files, oldest first.
+    def _hours(self, feed: str) -> list[list[Path]]:
+        """List a feed's hourly files grouped by hour, oldest hour first.
 
         Args:
             feed: Name of the feed.
 
         Returns:
-            The file paths in chronological order.
+            For each hour, its files: one, or one per node that recorded part of it.
         """
-        return sorted((self._root / feed).glob("date=*/hour=*.jsonl.gz"))
+        hours: dict[tuple[str, str], list[Path]] = {}
+        for path in sorted((self._root / feed).glob("date=*/hour=*.jsonl.gz")):
+            hours.setdefault((path.parent.name, path.name[:7]), []).append(path)
+        return [hours[key] for key in sorted(hours)]
 
     @staticmethod
     def _hour_start(path: Path) -> datetime | None:
@@ -94,7 +104,8 @@ class GzipJsonlHistory:
         """
         try:
             day = path.parent.name.removeprefix("date=")
-            hour = path.name.removeprefix("hour=").removesuffix(".jsonl.gz")
+            # The name is hour=HH.jsonl.gz, or hour=HH.node=<id>.jsonl.gz on a cluster node.
+            hour = path.name.removeprefix("hour=")[:2]
             return datetime.strptime(f"{day} {hour}", "%Y-%m-%d %H").replace(tzinfo=UTC)
         except ValueError:
             return None

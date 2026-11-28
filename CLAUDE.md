@@ -10,17 +10,16 @@ Raw data collection, the cluster setup, the trip pipeline, the live Cassandra wr
 
 |Path|Purpose|Docker names|
 |-|-|-|
-|`collector/`, `docker-compose.yml`|Records the five English GBFS feeds|Project `comp6231-bixi-dispatch`, container `comp6231-bixi-gbfs-feed-collector`|
+|`collector/`, `docker-compose.yml`|Records the five English GBFS feeds. `docker-compose.yml` is the standalone recorder and archive tools, for use without a cluster|Project `comp6231-bixi-dispatch`, container `comp6231-bixi-gbfs-feed-collector`|
 |`proposal/`, `proposal/docker-compose.yml`|Builds the proposal PDF, separately from the collector|Project `comp6231-bixi-proposal`, container `comp6231-bixi-proposal-latex-builder`|
 |`progress/`|Progress report PDF. Its UML diagrams are PlantUML sources in `progress/diagrams/`, rendered to SVG and EPS beside them|Project `comp6231-bixi-progress`, containers `comp6231-bixi-progress-uml-renderer` and `comp6231-bixi-progress-latex-builder`|
 |`cassandra/schema.cql`|Keyspace and draft table definitions|None|
-|`common/`|Shared package for the collector, the board and the agents: Cassandra connection, request log and environment parsing|None|
-|`cluster/`|Cassandra and Ray nodes, on one device or on laptops|Project `comp6231-bixi-cluster`, containers `comp6231-bixi-cassandra-N` and `comp6231-bixi-ray-worker-N`|
-|`pipeline/`|Ray jobs that clean the trip CSVs and load Cassandra|Service `trip-data-pipeline` in the `cluster/` Compose files|
-|`docker-compose.live.yml`|Overlay that makes the collector also write to Cassandra, plus snapshot replay and the consistency benchmark|Services `gbfs-snapshot-replay` and `cassandra-consistency-benchmark`|
-|`forecasting/`|Distributed LightGBM training on Ray, writing `station_demand_forecast`|Project `comp6231-bixi-forecasting`, container `comp6231-bixi-demand-forecasting`|
-|`dispatch-board/`|Page ranking stations at risk, reading at `QUORUM` with a fallback to `ONE`|Project `comp6231-bixi-dispatch-board`, container `comp6231-bixi-dispatch-board`|
-|`dispatch-agents/`|Agent containers and the local model (Task 5). Zone agents and contract net built, the rest not yet|Project `comp6231-bixi-dispatch-agents`, containers `comp6231-bixi-dispatch-agent-N` and `comp6231-bixi-local-llm`|
+|`common/`|Shared package for the collector, the board and the agents: Cassandra connection, request log, environment parsing, leases, `RoleLease`, `RoleRunner` and the node registry|None|
+|`cluster/node.yml`, `cluster/one-device.yml`, `cluster/lan.yml`, `cluster/one-device.sh`|The one node definition, run once per node, with an overlay for one device or for one node per laptop VM, and a script that starts or stops the one-device cluster. Profiles `seed`, `model`, `archive`, `jobs` and `tools`|Project `comp6231-bixi-node-N`, containers `comp6231-bixi-<service>-N`, plus `comp6231-bixi-ray-head`, network `comp6231-bixi-cluster`|
+|`pipeline/`|Ray jobs that clean the trip CSVs and load Cassandra|Service `trip-data-pipeline` in `cluster/node.yml`, profile `jobs`|
+|`forecasting/`|Distributed LightGBM training on Ray, writing `station_demand_forecast`|Service `demand-forecasting` in `cluster/node.yml`, profile `jobs`|
+|`dispatch-board/`|Page ranking stations at risk, reading at `QUORUM` with a fallback to `ONE`. Runs on every node|Container `comp6231-bixi-dispatch-board-N`|
+|`dispatch-agents/`|Agent containers and the local model (Task 5). Zone agents and contract net built, the rest not yet. One agent per node|Containers `comp6231-bixi-dispatch-agent-N` and `comp6231-bixi-local-llm-N`|
 |`results/`|JSON run reports for the report. Per-request `*.jsonl` logs are not tracked|None|
 |`AGENTS.md`, `.claude/`|Rules for AI tools, plus shared Claude Code permissions, skills and a review agent|None|
 |`data/raw/gbfs/`|Collector output, not tracked by git|None|
@@ -37,10 +36,11 @@ Stack: Apache Cassandra (replication factor 3) and Ray in Docker, inside bridged
 - Everything must be able to run across multiple laptops. Paid services are allowed where they add value, and their keys live only in `.env`. The agents use none, and run a local open model instead of a hosted LLM.
 - Flink and Couchbase were considered and rejected. MongoDB is not accepted by the course.
 - The AI part has two layers. The first is one shared gradient-boosted demand model, trained across all the workers with Ray and LightGBM on CPUs, with the data split between them. Station is a model input. The second is the dispatch agents in containers, which consume its forecasts and the live state to plan truck moves, trade moves between zones by contract net, and use a local open model to investigate anomalies (Task 5).
-- The cluster runs either on one device or across laptops. Application code only reads `CASSANDRA_CONTACT_POINTS`, `RAY_ADDRESS` and `TRIP_DATA_DIR`, so it never knows which one it is on. `cluster/node-base.yml` is the single definition of a node.
+- The cluster runs either on one device or across laptops. Application code only reads `CASSANDRA_CONTACT_POINTS`, `RAY_ADDRESS` and `TRIP_DATA_DIR`, so it never knows which one it is on. `cluster/node.yml` is the single definition of a node, and every node runs the same stack: there is no separate service host or model host.
+- Services are pluggable roles. Each one announces itself in `node_registry` through `RoleRunner`, and a role that needs one holder, such as the collector, is claimed with a `role:<name>` lease in `agent_leases` and fails over to another node.
 - The proposal stays a high-level proposal. Do not update it with implementation detail.
 - Recorded GBFS snapshots are shared through a private Backblaze B2 bucket, uploaded hourly by a container. The trip zip is not uploaded, because anyone can download it from BIXI.
-- Only one machine runs the collector at a time. Collection must not be redundant: first start pulls only missing archive files, and restarts resume from the last stored snapshot.
+- Only one collector polls at a time: on the cluster, the holder of `role:collector`, and without a cluster, the standalone one in `docker-compose.yml`. Never run both. Collection must not be redundant: first start pulls only missing archive files, and polling resumes from the last stored snapshot whenever a collector starts or takes over the role.
 - Keep one document per purpose: `proposal/proposal.tex` for the proposal, `progress/progress.tex` for the team's progress report, this file for context and tasks, `AGENTS.md` for rules that AI tools follow, `README.md` for running things, `data/README.md` for the raw data format.
 - `proposal/proposal.tex` must never mention other teams.
 - Another team uses Citi Bike trips with PostgreSQL and LangGraph, so keep this project focused on live station data and distributed behaviour rather than plain trip analysis. The agents act on live state and run sharded across the cluster, rather than answering questions about the data.
@@ -171,7 +171,7 @@ Checked on 2026-11-09 against the live feeds and the full 2026 archive. The sche
 |-|-|
 |Schema|`cassandra/schema.cql` is the only definition of tables|
 |Time|`day`, weekday and hour use America/Montreal. Raw timestamps stay UTC|
-|Docker|Each component has its own folder and Compose file, with `comp6231-bixi-*` names and nothing installed on the host|
+|Docker|Each component has its own folder and Dockerfile. Cluster services are added to `cluster/node.yml` as roles, with `comp6231-bixi-*` names and nothing installed on the host|
 |Code|Follow the collector's pattern: one class per file, Protocols in `ports/`, wiring only in `__main__.py`|
 |Raw data|`data/raw/` is read-only input, in the format in `data/README.md`|
 |Local development|Use the one-device cluster, with real replication. Insert a small sample of rows until another task's real data arrives|
@@ -209,13 +209,13 @@ Done when:
 - A Cluster View page beside the board, built for the demo, shows live node status, the replicas for a chosen station-day, `QUORUM` success and failure counts, write rate, the fifth node joining, and pipeline progress.
 - The writer and board request logs exist, and a benchmark report gives throughput and p50/p95/p99 latency at `ONE`, `QUORUM` and `ALL` (Table T2).
 
-Status: the live writer, replay and benchmark are built, and checked on the one-device cluster on 2026-11-13. The collector writes to Cassandra only with `docker-compose.live.yml`, which has not been applied to the recording collector. Replaying one recorded hour wrote 1,113 latest and 12,373 history rows at about 1,600 writes per second with no failures, and a second replay left both counts unchanged. The benchmark's `QUORUM` write p50 was 17 ms and read p50 22 ms. `TRACING ON` showed a `QUORUM` read using the coordinator's own replica plus one digest, 2 of 3 replicas. The Cluster View is not built, and the live overlay does not yet work on the laptop deployment's host network.
+Status: the live writer, replay and benchmark are built, and checked on the one-device cluster on 2026-11-13. Replaying one recorded hour wrote 1,113 latest and 12,373 history rows at about 1,600 writes per second with no failures, and a second replay left both counts unchanged. The benchmark's `QUORUM` write p50 was 17 ms and read p50 22 ms. `TRACING ON` showed a `QUORUM` read using the coordinator's own replica plus one digest, 2 of 3 replicas. The Cluster View is not built.
 
 The dispatch board was built and checked on the one-device cluster on 2026-11-17, using the 2026-11-13 20:00 UTC forecast hour.
 
 - It ranks by the smaller of projected bikes and projected docks. It excluded 5 of 1,113 stations as out of service, and reads each station's latest state and forecast by key, about 2,200 reads per refresh.
 - With `cassandra-4` stopped it stayed at `QUORUM`. With `cassandra-3` also stopped, 1,117 of 2,227 `QUORUM` reads failed with `Unavailable`, and it switched to `ONE` with the stale marker. It returned to `QUORUM` once both nodes were healthy again.
-- It has no laptop Compose variant yet.
+- It now runs on every node, from `cluster/node.yml`.
 
 ### Task 3: Forecasting and Fault Tolerance
 
@@ -229,7 +229,7 @@ Done when:
 - After restart, updates written during the outage are present.
 - A training report gives August 2026 MAE and RMSE for both models, and training time for one and four workers, with and without a worker killed (Table T3).
 
-Status: built, and checked on the one-device cluster on 2026-11-13 with four workers. LightGBM beat the weekday-and-hour average for August 2026, with MAE 1.466 against 1.550 for departures and 1.439 against 1.534 for arrivals. The run took 128 s and wrote 26,088 forecast rows. Stopping `ray-worker-2` during departures training caused one retry, raised that training from 53 s to 111 s, and gave identical accuracy. The one-worker timing, the Cassandra outage steps and a laptop Compose variant are still to do.
+Status: built, and checked on the one-device cluster on 2026-11-13 with four workers. LightGBM beat the weekday-and-hour average for August 2026, with MAE 1.466 against 1.550 for departures and 1.439 against 1.534 for arrivals. The run took 128 s and wrote 26,088 forecast rows. Stopping `ray-worker-2` during departures training caused one retry, raised that training from 53 s to 111 s, and gave identical accuracy. The one-worker timing and the Cassandra outage steps are still to do.
 
 ### Task 4: Cluster and Scaling
 
@@ -241,6 +241,16 @@ Done when:
 - The fifth node's join is rehearsed and timed, with token ownership shown before and after.
 - There is a fallback for a join that outlasts the demo slot.
 - The capture command records the fault-tolerance run and the fifth node's join (Figures F2 and F3).
+
+Status: on 2026-11-27 the cluster was refactored so every node runs the same stack from `cluster/node.yml`, and it was checked on the one-device cluster.
+
+- The four existing Cassandra volumes were reused, and row counts were unchanged after the switch: 1,113 stations, 1,113 latest statuses, 182,616 demand rows and 26,088 forecasts.
+- All four nodes registered their roles in `node_registry`, and node-1 claimed `role:collector`.
+- After `docker kill` of node-1's collector, node-3 took the role 29 s later, 30.9 s after node-1's last renewal, and resumed right after node-1's last stored snapshot. Restarted, node-1 stayed on standby.
+- A fifth node started with the same command joined in about 108 s, including Cassandra's fixed 30 s wait, and streamed about 120 MiB in 19 s. Ownership per node fell from about 75% to 60%. Decommissioning it took 72 s.
+- Every node now runs a board, so four boards read about 2,200 rows each per refresh. During the switch a full-table count timed out at `QUORUM` until the load settled.
+
+The laptop run, the capture command and the fallback for a slow join are still to do.
 
 ### Task 5: Dispatch Agents
 
@@ -292,7 +302,7 @@ Contract net was built and checked on the one-device cluster on 2026-11-26, in a
 
 The zone agents do not read `station_pair_flows`, because the forecast already covers each station's arrivals and contract net needs only distances. The anomaly agent's `get_neighbours` tool reads it instead.
 
-The anomaly agent, the local model, the replay scorer and a laptop Compose variant are still to do.
+The anomaly agent, the local model and the replay scorer are still to do.
 
 ### Shared by All Tasks
 

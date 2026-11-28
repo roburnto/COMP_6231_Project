@@ -54,3 +54,37 @@ def test_retries_a_snapshot_whose_write_failed() -> None:
     _run_until_exhausted([_snapshot(1), _snapshot(1)], sink)
 
     assert sink.write.call_count == 2
+
+
+def test_polls_only_while_active_and_resumes_from_history() -> None:
+    """A node on standby does not poll, and on gaining the role skips what was already stored."""
+    stop = threading.Event()
+    active = threading.Event()
+    stored = _snapshot(1)
+    history = Mock()
+    history.latest.return_value = stored
+    sink = Mock()
+    fetched: list[Snapshot] = [_snapshot(1), _snapshot(2)]
+
+    def fetch(_: FeedDescriptor) -> Snapshot:
+        """Return the next snapshot and stop after the last one."""
+        snapshot = fetched.pop(0)
+        if not fetched:
+            stop.set()
+        return snapshot
+
+    fetcher = Mock()
+    fetcher.fetch.side_effect = fetch
+    poller = FeedPoller(
+        FEED, fetcher, sink, DataHashChangeDetector(), NO_WAIT, stop, history, active
+    )
+    thread = threading.Thread(target=poller.run)
+    thread.start()
+    thread.join(0.2)
+    assert fetcher.fetch.call_count == 0
+
+    active.set()
+    thread.join(5)
+
+    history.latest.assert_called_once_with("feed")
+    assert [call.args[0].payload for call in sink.write.call_args_list] == [{"data": {"value": 2}}]
