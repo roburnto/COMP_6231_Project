@@ -17,10 +17,16 @@ services:
     ports:
       - 127.0.0.1:8265:8265
 
-  # Each node's board gets its own host port: node 1 on 8081, node 2 on 8082, and so on.
+  # Each node's board gets its own host port. one-device.sh sets 8080 + NODE_NUMBER, and
+  # without BOARD_HOST_PORT Docker picks a free port, shown by docker port.
   dispatch-board:
     ports:
-      - 127.0.0.1:808${NODE_NUMBER}:8080
+      - 127.0.0.1:${BOARD_HOST_PORT:-}:8080
+
+  # Each agent checks for a model on its own node, and announces it only if it answers.
+  dispatch-agent:
+    environment:
+      LLM_URL: http://local-llm-${NODE_NUMBER}:11434
 
   local-llm:
     networks:

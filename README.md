@@ -138,7 +138,7 @@ Give `up` a count to start a different number of nodes, such as `cluster/one-dev
 NODE="docker compose -f cluster/node.yml -f cluster/one-device.yml --env-file cluster/local.env"
 ```
 
-Node N's board is at `http://127.0.0.1:808N`. The Ray Dashboard is at <http://127.0.0.1:8265>. On laptops, use any VM's address instead.
+Node N's board is at `http://127.0.0.1:<8080 + N>`, so node 1 is on 8081. A node started by hand without `BOARD_HOST_PORT` gets a free port, shown by `docker port comp6231-bixi-dispatch-board-N`. The Ray Dashboard is at <http://127.0.0.1:8265>. On laptops, use any VM's address instead.
 
 Add the fifth node with the same command. It streams its share of the data, which took about 2 minutes on one device:
 
@@ -261,10 +261,10 @@ Results go to `results/task-2/`. The live writer appends one summary line per mi
 
 With the cluster running, the board ranks in-service stations by how close they are to running out of bikes or docks within the hour. It uses each station's latest state and its forecast for that hour. It reads at `QUORUM`. If any `QUORUM` read fails, it reads again at `ONE` and shows a "possibly stale" banner, and the next refresh tries `QUORUM` again.
 
-Every node serves the board, so any node shows the same page. On one device, node N's page is at `http://127.0.0.1:808N` and its data at `http://127.0.0.1:808N/api/board`. Forecasts only exist for the hours the last forecasting run covered. To show one of them, set `BOARD_FORECAST_HOUR`; without a forecast, a station is ranked on its current counts alone.
+Every node serves the board, so any node shows the same page. On one device, node N's page is on host port 8080 + N, and its data at `/api/board`. Forecasts only exist for the hours the last forecasting run covered. To show one of them, set `BOARD_FORECAST_HOUR`; without a forecast, a station is ranked on its current counts alone.
 
 ```bash
-BOARD_FORECAST_HOUR=2026-11-13T20:00:00Z NODE_NUMBER=1 $NODE up -d dispatch-board
+BOARD_FORECAST_HOUR=2026-11-13T20:00:00Z NODE_NUMBER=1 BOARD_HOST_PORT=8081 $NODE up -d dispatch-board
 ```
 
 Each read is logged to `results/task-2/dispatch-board-node-N.jsonl`, which is not tracked by git. Each board reads about 2,200 rows per refresh, or about 2 MB per minute, so delete the file between experiments.
@@ -317,8 +317,35 @@ Each request is logged to `results/task-5/dispatch-agent-<id>.jsonl`, which is n
 - drift between expected and observed bikes
 - each takeover, with the time from the previous holder's last renewal
 - contract-net calls, bids, awards, and traded moves and bikes
+- the anomaly work described below, while it held the role
 
 If too few replicas of a zone's lease are up for a lightweight transaction, the agent keeps planning the zone until its lease would have expired, then stops. No other agent can claim the zone until the replicas return. Leases favour safety over availability.
+
+### Anomaly agent and local model
+
+Every agent competes for the `role:anomaly` lease, and only its holder investigates, once every `ANOMALY_CYCLE_SECONDS`. Each cycle it reads the latest state, BIXI's alerts and today's anomalies at `QUORUM`, or at `ONE` if that fails. Rules then pick up to `ANOMALY_MAX_SUSPECTS` stations that look broken rather than busy:
+
+- named in an active alert in `system_alerts`, which the collector fills from the `system_alerts` feed
+- stuck: no plausible report for `ANOMALY_STUCK_HOURS`, or a `last_reported` near 1970
+- silent while busy: no report for `ANOMALY_QUIET_HOURS` while the forecast hour expects at least `ANOMALY_BUSY_TRIPS` trips
+
+Stations that report themselves as not installed are already known to be out of service, so they are skipped.
+
+The holder investigates each suspect with the local model in a tool-use loop of at most `LLM_MAX_STEPS` requests. Its read-only tools are `get_status_history`, `get_forecast`, `get_alerts` and `get_neighbours`, which lists stations within 500 m and the stations most trips go to from `station_pair_flows`. Every call is checked against the tool's schema, and a bad call goes back to the model as a tool error. The model finishes with `report_anomaly(kind, reason)`:
+
+- An anomaly goes to `station_anomalies` with `llm` true.
+- A station the model judges `normal` is cleared for the rest of the day and not stored.
+- If no model is offered, or it fails or never reports, the rule's own finding is stored with `llm` false. Truck planning never waits on the model.
+
+Any node can run the model with the `model` profile. Its agent checks the model every `ROLE_INTERVAL_SECONDS` and, while the weights are pulled and it answers, announces its URL as `llm_url` in `node_registry`. The anomaly holder uses its own node's model if there is one, or else any node's. Pull the weights once, about 2 GB, into the node's volume:
+
+```bash
+NODE_NUMBER=4 BOARD_HOST_PORT=8084 $NODE --profile model up -d local-llm
+docker exec comp6231-bixi-local-llm-4 ollama pull qwen2.5:3b
+docker exec comp6231-bixi-cassandra-1 cqlsh -e "SELECT station_id, kind, llm, reason FROM bixi.station_anomalies LIMIT 10"
+```
+
+On a keyspace made before the model was added, run `ALTER TABLE bixi.station_anomalies ADD llm boolean` once. The run report adds the anomaly cycles, suspects, verdicts by the model and by the rules, cleared suspects, tool calls and errors, model latency and tokens.
 
 |Setting|Default|Purpose|
 |-|-|-|
@@ -331,6 +358,14 @@ If too few replicas of a zone's lease are up for a lightweight transaction, the 
 |`AGENT_CALLS_PER_ZONE`|`3`|Contract-net calls a zone posts per cycle|
 |`AGENT_TENDER_TTL_SECONDS`|`600`|Lifetime of calls, bids and awards, at least three cycles|
 |`AGENT_FORECAST_HOUR`|Current hour|Fixed forecast hour, for hours a forecasting run covered|
+|`ANOMALY_CYCLE_SECONDS`|`60`|Time between anomaly cycles on the role holder|
+|`ANOMALY_MAX_SUSPECTS`|`3`|Suspects investigated per cycle|
+|`ANOMALY_STUCK_HOURS`|`24`|Hours without a report that make a station stuck|
+|`ANOMALY_QUIET_HOURS`|`3`|Hours without a report that make a busy station suspect|
+|`ANOMALY_BUSY_TRIPS`|`4`|Forecast trips in the hour that make a station busy|
+|`LLM_MODEL`|`qwen2.5:3b`|Model the agents ask for|
+|`LLM_TIMEOUT_SECONDS`|`120`|Longest wait for one model reply|
+|`LLM_MAX_STEPS`|`6`|Model requests per suspect|
 
 ## Development
 

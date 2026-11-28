@@ -6,7 +6,7 @@ Course project for COMP 6231 (Fall 2026), Team 7: Abdullah Itani, Mohamed Sanoko
 
 ## Repository
 
-Raw data collection, the cluster setup, the trip pipeline, the live Cassandra writer, forecasting, the dispatch board, the zone agents and contract net exist so far. The Cluster View, the anomaly agent and the local model are not built yet. All tooling runs in Docker, with nothing installed on the host.
+Raw data collection, the cluster setup, the trip pipeline, the live Cassandra writer, forecasting, the dispatch board, the zone agents, contract net, the anomaly agent and the local model exist so far. The Cluster View and the replay scorer are not built yet. All tooling runs in Docker, with nothing installed on the host.
 
 |Path|Purpose|Docker names|
 |-|-|-|
@@ -19,7 +19,7 @@ Raw data collection, the cluster setup, the trip pipeline, the live Cassandra wr
 |`pipeline/`|Ray jobs that clean the trip CSVs and load Cassandra|Service `trip-data-pipeline` in `cluster/node.yml`, profile `jobs`|
 |`forecasting/`|Distributed LightGBM training on Ray, writing `station_demand_forecast`|Service `demand-forecasting` in `cluster/node.yml`, profile `jobs`|
 |`dispatch-board/`|Page ranking stations at risk, reading at `QUORUM` with a fallback to `ONE`. Runs on every node|Container `comp6231-bixi-dispatch-board-N`|
-|`dispatch-agents/`|Agent containers and the local model (Task 5). Zone agents and contract net built, the rest not yet. One agent per node|Containers `comp6231-bixi-dispatch-agent-N` and `comp6231-bixi-local-llm-N`|
+|`dispatch-agents/`|Agent containers and the local model (Task 5). Zone agents, contract net and the anomaly agent built, the replay scorer not yet. One agent per node, and a model on any node with the `model` profile|Containers `comp6231-bixi-dispatch-agent-N` and `comp6231-bixi-local-llm-N`|
 |`results/`|JSON run reports for the report. Per-request `*.jsonl` logs are not tracked|None|
 |`AGENTS.md`, `.claude/`|Rules for AI tools, plus shared Claude Code permissions, skills and a review agent|None|
 |`data/raw/gbfs/`|Collector output, not tracked by git|None|
@@ -268,8 +268,8 @@ Build `dispatch-agents/`: light `dispatch-agent` containers, one per laptop, plu
   - It finishes with `report_anomaly(kind, reason)`, which writes `station_anomalies`.
   - Tool calls are checked against a schema, and an invalid call goes back to the model as a tool error.
   - The model also writes a one-line reason for each awarded move between zones.
-- Local model: an Ollama image with a pinned version, on the strongest laptop with a 4 GB limit, reached through `LLM_URL`. It runs a small instruct model with tool calling, such as Qwen 2.5 3B at Q4 (about 2 GB). The weights are pulled once into a volume.
-- Fallback: if `LLM_URL` is unreachable or times out, suspects are reported by the rules alone with `llm` false. Planning is unaffected.
+- Local model: an Ollama image with a pinned version, on any node started with the `model` profile, with a 4 GB limit. That node's agent announces its URL as `llm_url` in `node_registry` while the model answers, and the anomaly holder uses any announced model, its own node's first. It runs a small instruct model with tool calling, such as Qwen 2.5 3B at Q4 (about 2 GB). The weights are pulled once into a volume.
+- Fallback: if no model is announced, or it fails, times out or runs out of steps, suspects are reported by the rules alone with `llm` false. Planning is unaffected.
 - Evaluation: a replay of a real 2026 rush hour scores the empty and full station-minutes prevented, compared with doing nothing and with a greedy rules baseline.
 
 Done when:
@@ -302,7 +302,16 @@ Contract net was built and checked on the one-device cluster on 2026-11-26, in a
 
 The zone agents do not read `station_pair_flows`, because the forecast already covers each station's arrivals and contract net needs only distances. The anomaly agent's `get_neighbours` tool reads it instead.
 
-The anomaly agent, the local model and the replay scorer are still to do.
+The anomaly agent and the local model were built and checked on the one-device cluster on 2026-11-28, with four nodes, the live feed and `qwen2.5:3b` on node 4.
+
+- Every agent competes for `role:anomaly`. The collector now also writes the `system_alerts` feed to a `system_alerts` table, and BIXI's 51 current alerts had all expired and named no station.
+- A first run flagged stations by an old `last_reported` alone. 692 stations still held state from the 10 November replay because BIXI had dropped them from the feed for the winter, so all 16 verdicts, 7 from the model and 9 from the rules, were removed stations rather than anomalies. The rows were deleted, and the agent now ignores stations missing from every poll in the last hour, using `last_seen_at`, and takes the newest poll as now.
+- With that fix the live feed gave no suspects near midnight. With the busy-silence rule lowered to 1 h and 2 trips, and the forecast hour fixed at 2026-11-13 20:00 UTC, the holder investigated 6 suspects in 2 cycles. The model made 16 requests and 15 tool calls with no tool errors, at a p50 of 10.9 s and p95 of 32 s per request, using about 2,800 prompt and 130 completion tokens per suspect. It confirmed all 6 and cleared none, and several reasons repeat the rule's text, so its precision needs the hand-checked sample. The stale forecast hour also makes stations look busier than they were.
+- Stopping `local-llm-4` dropped its `llm_url` from the registry within 10 s, and the next cycle reported its suspects by the rules alone.
+- After `docker kill` of the anomaly holder, node 2 took the role 21 s later, 30.5 s after the last renewal, and used node 4's model through the registry.
+- One run report was lost, because an agent waiting on the model was killed when its container was recreated.
+
+The award reason written by the model, the precision check and the replay scorer are still to do.
 
 ### Shared by All Tasks
 

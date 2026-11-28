@@ -299,7 +299,9 @@ def main() -> None:
     )
     threads = [
         threading.Thread(
-            target=FeedPoller(feed, fetcher, sink, detector, timing, stop, history, active).run,
+            target=FeedPoller(
+                feed, fetcher, sink, detector, timing, stop, history, active, background
+            ).run,
             name=feed.name,
         )
         for feed in feeds

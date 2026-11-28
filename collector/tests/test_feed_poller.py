@@ -88,3 +88,26 @@ def test_polls_only_while_active_and_resumes_from_history() -> None:
 
     history.latest.assert_called_once_with("feed")
     assert [call.args[0].payload for call in sink.write.call_args_list] == [{"data": {"value": 2}}]
+
+
+def test_resume_brings_the_database_up_to_the_last_recording() -> None:
+    """On gaining the role, the newest stored snapshot goes to the resume sink only."""
+    stop = threading.Event()
+    stored = _snapshot(1)
+    history = Mock()
+    history.latest.return_value = stored
+    sink, resume_sink = Mock(), Mock()
+
+    def fetch(_: FeedDescriptor) -> Snapshot:
+        """Return the unchanged snapshot once, then stop."""
+        stop.set()
+        return _snapshot(1)
+
+    fetcher = Mock()
+    fetcher.fetch.side_effect = fetch
+    FeedPoller(
+        FEED, fetcher, sink, DataHashChangeDetector(), NO_WAIT, stop, history, None, resume_sink
+    ).run()
+
+    resume_sink.write.assert_called_once_with(stored)
+    sink.write.assert_not_called()

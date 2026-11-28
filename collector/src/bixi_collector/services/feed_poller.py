@@ -30,6 +30,7 @@ class FeedPoller:
         stop: threading.Event,
         history: SnapshotHistory | None = None,
         active: threading.Event | None = None,
+        resume_sink: SnapshotSink | None = None,
     ) -> None:
         """Initialize the poller.
 
@@ -43,6 +44,9 @@ class FeedPoller:
             history: Previously stored snapshots, read each time polling starts so an
                 unchanged feed is not stored again.
             active: Set while this node holds the collector role, or None to always poll.
+            resume_sink: Receives the newest stored snapshot each time polling starts, so a
+                database is brought up to the last recording even if the feed has not
+                changed since. Its writes must be idempotent.
         """
         self._feed = feed
         self._fetcher = fetcher
@@ -52,6 +56,7 @@ class FeedPoller:
         self._stop = stop
         self._history = history
         self._active = active
+        self._resume_sink = resume_sink
 
     def run(self) -> None:
         """Poll until the stop event is set, retrying after any failure.
@@ -102,6 +107,8 @@ class FeedPoller:
         if snapshot is not None:
             self._detector.mark_stored(snapshot)
             logger.info("%s: resuming after %s", self._feed.name, snapshot.fetched_at.isoformat())
+            if self._resume_sink is not None:
+                self._resume_sink.write(snapshot)
 
     def _poll_once(self) -> int:
         """Fetch the feed once and store the snapshot if it changed.

@@ -52,6 +52,22 @@ CREATE TABLE IF NOT EXISTS station_status_latest (
   is_returning boolean
 );
 
+-- The alerts in the newest system_alerts snapshot, in one partition. Each changed snapshot
+-- deletes the partition one microsecond before writing its own alerts at the fetch time, so
+-- the table holds exactly one snapshot's list and replaying an older one changes nothing.
+CREATE TABLE IF NOT EXISTS system_alerts (
+  feed text,
+  alert_id text,
+  type text,
+  station_ids set<text>,
+  summary text,
+  description text,
+  starts_at timestamp,
+  ends_at timestamp,
+  last_updated timestamp,
+  PRIMARY KEY ((feed), alert_id)
+);
+
 -- Departures and arrivals per station and hour, from both trip years, used to train the shared model.
 CREATE TABLE IF NOT EXISTS station_hourly_counts (
   station_id text,

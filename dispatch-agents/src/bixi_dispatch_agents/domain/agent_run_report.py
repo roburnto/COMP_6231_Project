@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from bixi_dispatch_agents.domain.investigation import Investigation
 from bixi_dispatch_agents.domain.takeover import Takeover
 from bixi_dispatch_agents.domain.zone_plan import ZonePlan
 
@@ -35,6 +36,18 @@ class AgentRunReport:
         awards: Calls this agent awarded.
         traded_moves: Awarded moves stored in this agent's zones, as poster or winner.
         traded_bikes: Bikes in those moves.
+        anomaly_cycles: Cycles run while holding the anomaly role.
+        suspects: Stations the rules picked, over those cycles.
+        anomalies_by_model: Anomalies the model reported.
+        anomalies_by_rules: Anomalies the rules reported, without a model verdict.
+        cleared: Suspects the model judged normal.
+        model_unavailable: Suspects decided by rules because no model answered.
+        no_verdict: Suspects decided by rules because the model ran out of steps.
+        tool_calls: Tool calls the model made.
+        tool_errors: Tool calls rejected or failed, each returned to the model as an error.
+        model_ms: Latency of each model request.
+        prompt_tokens: Tokens the model read.
+        completion_tokens: Tokens the model wrote.
     """
 
     agent_id: str
@@ -55,6 +68,39 @@ class AgentRunReport:
     awards: int = 0
     traded_moves: int = 0
     traded_bikes: int = 0
+    anomaly_cycles: int = 0
+    suspects: int = 0
+    anomalies_by_model: int = 0
+    anomalies_by_rules: int = 0
+    cleared: int = 0
+    model_unavailable: int = 0
+    no_verdict: int = 0
+    tool_calls: int = 0
+    tool_errors: int = 0
+    model_ms: list[float] = field(default_factory=list)
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+
+    def add_investigation(self, investigation: Investigation) -> None:
+        """Count one suspect's verdict and what reaching it cost.
+
+        Args:
+            investigation: The outcome.
+        """
+        verdict = investigation.report
+        if not verdict.is_anomaly:
+            self.cleared += 1
+        elif verdict.llm:
+            self.anomalies_by_model += 1
+        else:
+            self.anomalies_by_rules += 1
+        self.model_unavailable += investigation.model_unavailable
+        self.no_verdict += investigation.no_verdict
+        self.tool_calls += investigation.tool_calls
+        self.tool_errors += investigation.tool_errors
+        self.model_ms.extend(investigation.model_ms)
+        self.prompt_tokens += investigation.prompt_tokens
+        self.completion_tokens += investigation.completion_tokens
 
     def add_trade(self, plan: ZonePlan) -> None:
         """Count an awarded move stored in one of this agent's zones.
@@ -108,6 +154,21 @@ class AgentRunReport:
                 "awards": self.awards,
                 "traded_moves": self.traded_moves,
                 "traded_bikes": self.traded_bikes,
+            },
+            "anomaly": {
+                "cycles": self.anomaly_cycles,
+                "suspects": self.suspects,
+                "anomalies_by_model": self.anomalies_by_model,
+                "anomalies_by_rules": self.anomalies_by_rules,
+                "cleared": self.cleared,
+                "model_unavailable": self.model_unavailable,
+                "no_verdict": self.no_verdict,
+                "tool_calls": self.tool_calls,
+                "tool_errors": self.tool_errors,
+                "model_requests": len(self.model_ms),
+                "model_ms": self._percentiles(self.model_ms),
+                "prompt_tokens": self.prompt_tokens,
+                "completion_tokens": self.completion_tokens,
             },
         }
 

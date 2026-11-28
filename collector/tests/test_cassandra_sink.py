@@ -49,7 +49,7 @@ def _latest(session: FakeSession) -> list[tuple]:
 
 
 def test_ignores_other_feeds() -> None:
-    """Only station_status is written."""
+    """Only station_status and system_alerts are written."""
     session = FakeSession()
 
     _sink(session).write(Snapshot("station_information", FETCHED_AT, {"data": {}}))
@@ -156,3 +156,43 @@ def test_missing_values_are_unset_not_null() -> None:
     assert history[3:8] == (UNSET_VALUE,) * 5
     assert latest[3:8] == (UNSET_VALUE,) * 5
     assert None not in history and None not in latest
+
+
+def _alerts(fetched_at: datetime, *alerts: dict) -> Snapshot:
+    """Build a system_alerts snapshot holding the given entries."""
+    return Snapshot("system_alerts", fetched_at, {"data": {"alerts": list(alerts)}})
+
+
+def test_alerts_replace_the_stored_list_at_the_fetch_time() -> None:
+    """The partition is cleared one microsecond before the snapshot's alerts are written."""
+    session = FakeSession()
+
+    _sink(session).write(
+        _alerts(FETCHED_AT, {"alert_id": "a1", "station_ids": ["s1"], "summary": "Closed"})
+    )
+
+    [(clear_cql, clear, level), (insert_cql, insert, _)] = session.executed
+    timestamp = write_timestamp(FETCHED_AT)
+    assert clear_cql.startswith("DELETE FROM system_alerts")
+    assert clear == (timestamp - 1, "system_alerts") and level == "QUORUM"
+    assert insert_cql.startswith("INSERT INTO system_alerts")
+    assert insert[:4] == ("system_alerts", "a1", UNSET_VALUE, {"s1"})
+    assert insert[4] == "Closed" and insert[-1] == timestamp
+
+
+def test_empty_alert_list_only_clears() -> None:
+    """When BIXI drops every alert, the stored list is cleared."""
+    session = FakeSession()
+
+    _sink(session).write(_alerts(FETCHED_AT))
+
+    [(cql, _, _)] = session.executed
+    assert cql.startswith("DELETE FROM system_alerts")
+
+
+def test_failed_alert_write_raises() -> None:
+    """A failed alert write is reported like a failed status write."""
+    session = FakeSession(fail=lambda cql, *_: "system_alerts" in cql)
+
+    with pytest.raises(CassandraWriteError):
+        _sink(session).write(_alerts(FETCHED_AT, {"alert_id": "a1"}))

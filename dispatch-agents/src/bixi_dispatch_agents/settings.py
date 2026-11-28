@@ -33,6 +33,15 @@ class AgentSettings:
         read_concurrency: Reads allowed in flight.
         request_timeout_seconds: Client-side timeout for each request.
         forecast_hour: A fixed forecast hour in UTC, or None for the current hour.
+        anomaly_cycle_seconds: Time between anomaly cycles while holding the role.
+        anomaly_max_suspects: Most suspects investigated per cycle.
+        anomaly_stuck_hours: Hours without a report after which a station is stuck.
+        anomaly_quiet_hours: Hours without a report after which a busy station is suspect.
+        anomaly_busy_trips: Forecast trips in the hour that make a station busy.
+        llm_url: Where this node's local model is reached from other nodes, or None.
+        llm_model: Name of the model to use.
+        llm_timeout_seconds: Longest wait for one model reply.
+        llm_max_steps: Most model requests per suspect.
     """
 
     agent_id: str
@@ -52,6 +61,15 @@ class AgentSettings:
     read_concurrency: int
     request_timeout_seconds: int
     forecast_hour: datetime | None
+    anomaly_cycle_seconds: int
+    anomaly_max_suspects: int
+    anomaly_stuck_hours: int
+    anomaly_quiet_hours: int
+    anomaly_busy_trips: int
+    llm_url: str | None
+    llm_model: str
+    llm_timeout_seconds: int
+    llm_max_steps: int
 
     @property
     def cassandra(self) -> CassandraConfig:
@@ -75,8 +93,9 @@ class AgentSettings:
 
         Raises:
             ValueError: If CASSANDRA_CONTACT_POINTS is missing, a value is invalid, the
-                lease would expire before the next cycle renews it, or a tender would
-                expire before its call can be awarded.
+                lease would expire before the next cycle renews it, a tender would
+                expire before its call can be awarded, or a busy station would count as
+                stuck before it counts as quiet.
         """
         points = contact_points(env)
         if not points:
@@ -94,6 +113,10 @@ class AgentSettings:
         forecast_hour = utc_time(env, "AGENT_FORECAST_HOUR")
         if forecast_hour is not None:
             forecast_hour = forecast_hour.replace(minute=0, second=0, microsecond=0)
+        stuck_hours = positive_int(env, "ANOMALY_STUCK_HOURS", 24)
+        quiet_hours = positive_int(env, "ANOMALY_QUIET_HOURS", 3)
+        if quiet_hours >= stuck_hours:
+            raise ValueError("ANOMALY_QUIET_HOURS must be less than ANOMALY_STUCK_HOURS")
         return cls(
             agent_id=env.get("AGENT_ID") or env.get("NODE_ID") or socket.gethostname(),
             contact_points=points,
@@ -112,4 +135,13 @@ class AgentSettings:
             read_concurrency=positive_int(env, "AGENT_READ_CONCURRENCY", 32),
             request_timeout_seconds=positive_int(env, "CASSANDRA_REQUEST_TIMEOUT_SECONDS", 5),
             forecast_hour=forecast_hour,
+            anomaly_cycle_seconds=positive_int(env, "ANOMALY_CYCLE_SECONDS", 60),
+            anomaly_max_suspects=positive_int(env, "ANOMALY_MAX_SUSPECTS", 3),
+            anomaly_stuck_hours=stuck_hours,
+            anomaly_quiet_hours=quiet_hours,
+            anomaly_busy_trips=positive_int(env, "ANOMALY_BUSY_TRIPS", 4),
+            llm_url=env.get("LLM_URL") or None,
+            llm_model=env.get("LLM_MODEL") or "qwen2.5:3b",
+            llm_timeout_seconds=positive_int(env, "LLM_TIMEOUT_SECONDS", 120),
+            llm_max_steps=positive_int(env, "LLM_MAX_STEPS", 6),
         )
