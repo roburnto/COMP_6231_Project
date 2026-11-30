@@ -51,10 +51,10 @@ You only need Docker with Compose.
 |`collector/`|GBFS feed collector, live Cassandra writer, replay and consistency benchmark|Built|
 |`cassandra/`|Keyspace and table definitions|Built|
 |`common/`|Shared Cassandra connection, request logging, settings parsing, leases, the role runner and the node registry|Built|
-|`cluster/`|The one node definition, with overlays for one device or one node per VM|One device built, several devices not tested|
+|`cluster/`|The one node definition, with overlays for one device or one node per VM, and a capture command for experiments|One device built, several devices not tested|
 |`pipeline/`|Ray jobs that clean the trip CSVs and load Cassandra|Built|
 |`forecasting/`|Distributed LightGBM training on Ray|Built|
-|`dispatch-board/`|Page that ranks stations about to run out of bikes or docks|Built|
+|`dispatch-board/`|Page that ranks stations about to run out of bikes or docks, and the Cluster View of the ring, replicas and node roles|Built|
 |`dispatch-agents/`|Agent containers that lease zones, plan truck moves, trade moves between zones and investigate anomalies with a local or hosted model|Built, except the model's award reasons and the replay scorer|
 |`results/`|JSON reports from every run|Built|
 |`data/`|Raw data, not tracked by git ([format](data/README.md))|Not tracked|
@@ -115,8 +115,8 @@ Every machine runs the same node, defined once in `cluster/node.yml`, so scaling
 |Ray worker|Always. Together the workers form one Ray cluster|
 |GBFS collector|Always, but only the node holding the `role:collector` lease polls. The others wait on standby and take over if it stops|
 |Dispatch board|Always, so any node's address serves the board|
-|Dispatch agent|Always. The agents share the zones through leases|
-|Ray head and schema|Only with the `seed` profile, on the first node, like Cassandra's seeds|
+|Dispatch agent|Always. The agents share the zones through leases, and only the agent holding the `role:anomaly` lease investigates anomalies|
+|Ray head and schema|Only with the `seed` profile, on the first node, like Cassandra's seeds. The Ray head has no failover|
 |Local model|Only with the `model` profile, on a node with about 4 GB to spare|
 |Archive uploader|Only with the `archive` profile. It uploads only the files this node recorded|
 
