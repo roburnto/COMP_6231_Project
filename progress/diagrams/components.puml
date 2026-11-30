@@ -48,7 +48,7 @@ component "Cassandra keyspace bixi {replication factor 3}" <<database>> as db {
 component "Dispatch board" as board
 component "Zone agents" as zoneAgents
 component "Anomaly agent" as anomalyAgent
-component "Replay scorer" as scorer #line.dashed
+component "Replay scorer" as scorer
 
 live -[hidden]right- hist
 hist -[hidden]right- fc
