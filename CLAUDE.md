@@ -6,7 +6,7 @@ Course project for COMP 6231 (Fall 2026), Team 7: Abdullah Itani, Mohamed Sanoko
 
 ## Repository
 
-Raw data collection, the cluster setup, the trip pipeline, the live Cassandra writer, forecasting, the dispatch board, the zone agents, contract net, and the anomaly agent with local or hosted models exist so far. The Cluster View and the replay scorer are not built yet. All tooling runs in Docker, with nothing installed on the host.
+Raw data collection, the cluster setup, the trip pipeline, the live Cassandra writer, forecasting, the dispatch board, the zone agents, contract net, the anomaly agent with local or hosted models, the Cluster View and the capture command exist so far. The replay scorer is not built yet. All tooling runs in Docker, with nothing installed on the host.
 
 |Path|Purpose|Docker names|
 |-|-|-|
@@ -15,10 +15,10 @@ Raw data collection, the cluster setup, the trip pipeline, the live Cassandra wr
 |`progress/`|Progress report PDF. Its UML diagrams are PlantUML sources in `progress/diagrams/`, rendered to SVG and EPS beside them|Project `comp6231-bixi-progress`, containers `comp6231-bixi-progress-uml-renderer` and `comp6231-bixi-progress-latex-builder`|
 |`cassandra/schema.cql`|Keyspace and draft table definitions|None|
 |`common/`|Shared package for the collector, the board and the agents: Cassandra connection, request log, environment parsing, leases, `RoleLease`, `RoleRunner` and the node registry|None|
-|`cluster/node.yml`, `cluster/one-device.yml`, `cluster/lan.yml`, `cluster/one-device.sh`|The one node definition, run once per node, with an overlay for one device or for one node per VM across devices, and a script that starts or stops the one-device cluster. Profiles `seed`, `model`, `archive`, `jobs` and `tools`|Project `comp6231-bixi-node-N`, containers `comp6231-bixi-<service>-N`, plus `comp6231-bixi-ray-head`, network `comp6231-bixi-cluster`|
+|`cluster/node.yml`, `cluster/one-device.yml`, `cluster/lan.yml`, `cluster/one-device.sh`, `cluster/capture.sh`|The one node definition, run once per node, with an overlay for one device or for one node per VM across devices, a script that starts or stops the one-device cluster, and a script that records node state during an experiment. Profiles `seed`, `model`, `archive`, `jobs` and `tools`|Project `comp6231-bixi-node-N`, containers `comp6231-bixi-<service>-N`, plus `comp6231-bixi-ray-head`, network `comp6231-bixi-cluster`|
 |`pipeline/`|Ray jobs that clean the trip CSVs and load Cassandra|Service `trip-data-pipeline` in `cluster/node.yml`, profile `jobs`|
 |`forecasting/`|Distributed LightGBM training on Ray, writing `station_demand_forecast`|Service `demand-forecasting` in `cluster/node.yml`, profile `jobs`|
-|`dispatch-board/`|Page ranking stations at risk, reading at `QUORUM` with a fallback to `ONE`. Runs on every node|Container `comp6231-bixi-dispatch-board-N`|
+|`dispatch-board/`|Page ranking stations at risk, reading at `QUORUM` with a fallback to `ONE`, and the Cluster View at `/cluster`. Runs on every node|Container `comp6231-bixi-dispatch-board-N`|
 |`dispatch-agents/`|Agent containers and the optional local model (Task 5). Zone agents, contract net and the anomaly agent built, the replay scorer not yet. One agent per node, and a model on any node with the `model` profile|Containers `comp6231-bixi-dispatch-agent-N` and `comp6231-bixi-local-llm-N`|
 |`results/`|JSON run reports for the report. Per-request `*.jsonl` logs are not tracked|None|
 |`AGENTS.md`, `.claude/`|Rules for AI tools, plus shared Claude Code permissions, skills and a review agent|None|
@@ -38,6 +38,11 @@ Stack: Apache Cassandra (replication factor 3) and Ray in Docker, inside bridged
 - The AI part has two layers. The first is one shared gradient-boosted demand model, trained across all the workers with Ray and LightGBM on CPUs, with the data split between them. Station is a model input. The second is the dispatch agents in containers, which consume its forecasts and the live state to plan truck moves, trade moves between zones by contract net, and use a language model, local or hosted, to investigate anomalies (Task 5).
 - The cluster runs either on one device or across several devices. Application code only reads `CASSANDRA_CONTACT_POINTS`, `RAY_ADDRESS` and `TRIP_DATA_DIR`, so it never knows which one it is on. `cluster/node.yml` is the single definition of a node, and every node runs the same stack: there is no separate service host or model host.
 - Services are pluggable roles. Each one announces itself in `node_registry` through `RoleRunner`, and a role that needs one holder, such as the collector, is claimed with a `role:<name>` lease in `agent_leases` and fails over to another node.
+- Role placement follows what each role needs:
+  - All active on every node: Cassandra, a peer-to-peer ring where every node coordinates and stores replicas; the Ray workers, for parallel work; and the boards with the Cluster View, which are read-only, so any node's address works and losing one changes nothing.
+  - Zones are elected one by one: each zone has its own lease, so zones spread over every agent and losing an agent moves only its zones. A single planning master would be a bottleneck and a single point of failure. Contract net has no coordinator, and its awards are lightweight transactions, so two agents cannot both win.
+  - One elected holder, with standbys on every node: the collector and live writer (`role:collector`), since two pollers would write every snapshot twice, double the requests to BIXI and split the recording; and the anomaly investigator (`role:anomaly`), so a slow, token-costing model call is made once per suspect and verdicts never conflict. Election is a Paxos lightweight transaction with a TTL, renewed every cycle, and without quorum no one can claim, which favours safety over availability.
+  - Pinned to one node without election: the one-off, idempotent schema init, and the Ray head. Its reasons are under Known Risks.
 - The proposal stays a high-level proposal. Do not update it with implementation detail.
 - Recorded GBFS snapshots are shared through a private Backblaze B2 bucket, uploaded hourly by a container. The trip zip is not uploaded, because anyone can download it from BIXI.
 - Only one collector polls at a time: on the cluster, the holder of `role:collector`, and without a cluster, the standalone one in `docker-compose.yml`. Never run both. Collection must not be redundant: first start pulls only missing archive files, and polling resumes from the last stored snapshot whenever a collector starts or takes over the role.
@@ -354,6 +359,12 @@ Numbers for the Demo Scenario text: time for a stopped node to return to `UN`, o
 
 ## Known Risks
 
+- The Ray head runs only on the `seed` node, with no election, so losing that node stops Ray jobs until it returns. It stays a known limit because:
+  - Ray keeps the cluster state in the head's control store. Recovering it needs GCS fault tolerance with an external Redis, which would become the next single point unless replicated, so a newly elected head would start empty.
+  - Workers join a fixed `RAY_ADDRESS`, so a head elected elsewhere would need every worker restarted against a new address.
+  - Running jobs belong to the old head and rerun from the start either way. Both jobs are safe to rerun: the pipeline writes the same keys, and training retries.
+  - Ray serves only the batch path, the pipeline and training started by hand. The live path (collector, writer, Cassandra, boards, agents, contract net) never touches Ray, and the demo kills a Ray worker, which is handled, not the head.
+  - Electing heads would take several hours and add no new distributed feature, since the collector and anomaly roles already show leader election.
 - Disk use: each trip is stored twice with 3 copies, so about 6 times the CSV size before Cassandra's compression, spread over the nodes. Loading only 2026 trips keeps this to about 11 GB, and 2025 goes in only as hourly counts.
 - The one-device cluster cannot test Wi-Fi latency, clock drift or a device losing power. An idle local node already uses about 1.7 GB of its 2 GB limit, so watch for out-of-memory restarts under heavy load.
 - Loading and streaming over Wi-Fi will be slow. Load data before the demo, and rehearse and time the fifth node joining, since it may not finish within the demo.
