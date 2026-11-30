@@ -107,7 +107,9 @@ def test_write_files_the_anomaly_under_its_montreal_day() -> None:
     """The day partition is the local date of detection, at the level the state was read."""
     reader = ScriptedReader([])
     detected = datetime(2026, 11, 28, 3, 30, tzinfo=UTC)
-    report = AnomalyReport("s", "stuck_report", "No report for 30 h.", True, detected)
+    report = AnomalyReport(
+        "s", "stuck_report", "No report for 30 h.", True, detected, "qwen2.5:3b on node-4"
+    )
 
     assert CassandraAnomalyStore(FakeSession(), reader).write(report, "ONE")
 
@@ -119,5 +121,6 @@ def test_write_files_the_anomaly_under_its_montreal_day() -> None:
         "stuck_report",
         "No report for 30 h.",
         True,
+        "qwen2.5:3b on node-4",
     )
     assert (operation, level) == ("write_anomaly", "ONE")

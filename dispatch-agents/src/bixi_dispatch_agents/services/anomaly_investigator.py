@@ -1,8 +1,8 @@
-"""The tool-use loop in which the local model investigates one suspect station."""
+"""The tool-use loop in which a model investigates one suspect station."""
 
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -33,7 +33,7 @@ NUDGE = "Call one of the tools, or finish with report_anomaly."
 
 
 class AnomalyInvestigator:
-    """Lets the model call read-only tools until it reports, or decides by rules alone."""
+    """Lets a model call read-only tools until it reports, trying the next model if one fails."""
 
     def __init__(
         self, max_steps: int, clock: Callable[[], datetime] = lambda: datetime.now(UTC)
@@ -49,22 +49,51 @@ class AnomalyInvestigator:
         self._validator = ToolValidator(DEFINITIONS)
 
     def investigate(
-        self, suspect: Suspect, tools: StationTools, model: ChatModel | None
+        self,
+        suspect: Suspect,
+        tools: StationTools,
+        models: Sequence[tuple[str, ChatModel]],
     ) -> Investigation:
-        """Reach a verdict on one suspect.
+        """Reach a verdict on one suspect, trying each model in order until one answers.
 
         Args:
             suspect: The station and the rule that flagged it.
             tools: The cycle's read-only tools.
-            model: The local model, or None if none is reachable.
+            models: Each model to try, as its label and its client, best first.
 
         Returns:
-            The model's verdict, or the rule's own verdict if there is no model, it fails,
-            or it runs out of steps.
+            The first answering model's verdict, or the rule's own verdict if no model
+            answers, or the one that answers runs out of steps.
         """
-        if model is None:
-            return Investigation(self._by_rules(suspect, ""), model_unavailable=True)
-        result = Investigation(self._by_rules(suspect, ""))
+        result = Investigation(self._by_rules(suspect, ""), model_unavailable=True)
+        for label, model in models:
+            if self._ask(suspect, tools, label, model, result):
+                result.model_unavailable = False
+                return result
+            result.failed_models.append(label)
+        return result
+
+    def _ask(
+        self,
+        suspect: Suspect,
+        tools: StationTools,
+        label: str,
+        model: ChatModel,
+        result: Investigation,
+    ) -> bool:
+        """Run the tool-use loop on one model, adding its cost and verdict to the result.
+
+        Args:
+            suspect: The station and the rule that flagged it.
+            tools: The cycle's read-only tools.
+            label: Name of the model and where it runs.
+            model: The model's client.
+            result: Updated in place.
+
+        Returns:
+            Whether the model answered, with a verdict or by running out of steps. False
+            means it could not be reached, so the next model should be tried.
+        """
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": json.dumps(self._briefing(suspect, tools))},
@@ -73,11 +102,11 @@ class AnomalyInvestigator:
             try:
                 reply = model.chat(messages, DEFINITIONS)
             except ModelUnavailableError as error:
-                logger.warning("Model unavailable for %s: %s", suspect.station.station_id, error)
-                result.report = self._by_rules(suspect, "")
-                result.model_unavailable = True
-                return result
-            result.model_ms.append(reply.latency_ms)
+                logger.warning(
+                    "Model %s unavailable for %s: %s", label, suspect.station.station_id, error
+                )
+                return False
+            result.model_requests.append((label, reply.latency_ms))
             result.prompt_tokens += reply.prompt_tokens
             result.completion_tokens += reply.completion_tokens
             messages.append(
@@ -85,7 +114,11 @@ class AnomalyInvestigator:
                     "role": "assistant",
                     "content": reply.content,
                     "tool_calls": [
-                        {"function": {"name": c.name, "arguments": c.arguments}}
+                        {
+                            "id": c.call_id,
+                            "type": "function",
+                            "function": {"name": c.name, "arguments": c.arguments},
+                        }
                         for c in reply.tool_calls
                     ],
                 }
@@ -104,17 +137,25 @@ class AnomalyInvestigator:
                             reason=arguments["reason"].strip()[:MAX_REASON_CHARS],
                             llm=True,
                             detected_at=self._clock(),
+                            model=label,
                         )
-                        return result
+                        return True
                     content = json.dumps(tools.run(call.name, arguments))[:MAX_RESULT_CHARS]
                 # A bad call or a failed read goes back to the model as a tool error.
                 except (ValueError, AnomalyReadError) as error:
                     result.tool_errors += 1
                     content = json.dumps({"error": str(error)})
-                messages.append({"role": "tool", "tool_name": call.name, "content": content})
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_name": call.name,
+                        "tool_call_id": call.call_id,
+                        "content": content,
+                    }
+                )
         result.report = self._by_rules(suspect, "The model gave no verdict, so the rule did. ")
         result.no_verdict = True
-        return result
+        return True
 
     def _by_rules(self, suspect: Suspect, prefix: str) -> AnomalyReport:
         """Report the suspect as the rule saw it.

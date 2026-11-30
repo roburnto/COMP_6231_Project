@@ -5,6 +5,7 @@ import os
 import signal
 import threading
 from datetime import UTC, datetime
+from urllib.parse import urlparse
 
 from bixi_common.adapters.cassandra_connection import CassandraConnection
 from bixi_common.adapters.cassandra_lease_store import CassandraLeaseStore
@@ -20,8 +21,11 @@ from bixi_dispatch_agents.adapters.cassandra_plan_sink import CassandraPlanSink
 from bixi_dispatch_agents.adapters.cassandra_tender_store import CassandraTenderStore
 from bixi_dispatch_agents.adapters.cassandra_zone_source import CassandraZoneSource
 from bixi_dispatch_agents.adapters.ollama_chat_model import OllamaChatModel
+from bixi_dispatch_agents.adapters.openai_chat_model import OpenAiChatModel
 from bixi_dispatch_agents.domain.agent_run_report import AgentRunReport
+from bixi_dispatch_agents.domain.model_offer import HOSTED, OPENAI_API, ModelOffer
 from bixi_dispatch_agents.domain.zone_map import ZoneMap
+from bixi_dispatch_agents.ports.chat_model import ChatModel
 from bixi_dispatch_agents.services.anomaly_agent import AnomalyAgent
 from bixi_dispatch_agents.services.anomaly_investigator import AnomalyInvestigator
 from bixi_dispatch_agents.services.contract_net import ContractNet
@@ -36,6 +40,37 @@ logger = logging.getLogger(__name__)
 
 ANOMALY_ROLE = "anomaly"
 STOP_WAIT_SECONDS = 3
+
+
+def _client(offer: ModelOffer, settings: AgentSettings) -> ChatModel:
+    """Build the client for a model offer.
+
+    Args:
+        offer: The model and the API it is reached with.
+        settings: The timeout, and the hosted key, which only the hosted offer uses.
+
+    Returns:
+        The client.
+    """
+    if offer.api == OPENAI_API:
+        key = settings.hosted_llm_api_key if offer.kind == HOSTED else None
+        return OpenAiChatModel(offer.url, offer.model, key, settings.llm_timeout_seconds)
+    return OllamaChatModel(offer.url, offer.model, settings.llm_timeout_seconds)
+
+
+def _hosted_offer(settings: AgentSettings) -> ModelOffer | None:
+    """Describe this node's hosted model, if one is set.
+
+    Args:
+        settings: The hosted model's URL and name.
+
+    Returns:
+        The offer, or None if no hosted model is set.
+    """
+    if settings.hosted_llm_model is None:
+        return None
+    host = urlparse(settings.hosted_llm_url).hostname or settings.hosted_llm_url
+    return ModelOffer(HOSTED, host, OPENAI_API, settings.hosted_llm_url, settings.hosted_llm_model)
 
 
 def main() -> None:
@@ -118,12 +153,14 @@ def main() -> None:
             settings.anomaly_max_suspects,
         ),
         AnomalyInvestigator(settings.llm_max_steps),
-        lambda url: OllamaChatModel(url, settings.llm_model, settings.llm_timeout_seconds),
+        lambda offer: _client(offer, settings),
         report,
         anomaly_role.active,
         node_id,
         settings.anomaly_cycle_seconds,
         settings.forecast_hour,
+        hosted=_hosted_offer(settings),
+        order=settings.llm_order,
     )
     anomaly_thread = threading.Thread(target=anomaly.run, args=(stop,), name="anomaly", daemon=True)
     anomaly_thread.start()
@@ -136,6 +173,7 @@ def main() -> None:
             registry,
             node_id,
             settings.llm_url,
+            settings.llm_model,
             local_model.available,
             roles.interval_seconds,
             roles.ttl_seconds,

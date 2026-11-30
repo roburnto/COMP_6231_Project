@@ -122,7 +122,8 @@ CREATE TABLE IF NOT EXISTS dispatch_plans (
 ) WITH CLUSTERING ORDER BY (planned_at DESC, move_id ASC);
 
 -- Stations the anomaly agent flags as broken rather than busy. llm is false when the rules
--- alone reported it. On a keyspace created earlier, add it with ALTER TABLE ... ADD llm boolean.
+-- alone reported it, and model names the model that decided and where it ran, local or hosted.
+-- On a keyspace created earlier, add them with ALTER TABLE ... ADD llm boolean and ADD model text.
 CREATE TABLE IF NOT EXISTS station_anomalies (
   day date,
   detected_at timestamp,
@@ -130,6 +131,7 @@ CREATE TABLE IF NOT EXISTS station_anomalies (
   kind text,
   reason text,
   llm boolean,
+  model text,
   PRIMARY KEY ((day), detected_at, station_id)
 ) WITH CLUSTERING ORDER BY (detected_at DESC, station_id ASC);
 

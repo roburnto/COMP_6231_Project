@@ -191,6 +191,11 @@ services:
       dockerfile: dispatch-agents/Dockerfile
     container_name: comp6231-bixi-dispatch-agent-${NODE_NUMBER}
     restart: on-failure
+    # An optional hosted model is set only in .env: HOSTED_LLM_MODEL, HOSTED_LLM_API_KEY, and
+    # optionally HOSTED_LLM_URL and LLM_ORDER. Listing them below would override .env.
+    env_file:
+      - path: ../.env
+        required: false
     environment:
       <<: *cluster-client
       RESULTS_DIR: /results/task-5

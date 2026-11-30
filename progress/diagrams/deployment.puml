@@ -1,7 +1,7 @@
 @startuml deployment
 ' UML deployment diagram. Any number of devices, each running its own node from cluster/node.yml.
 ' Every node runs the same roles. Braces give each role's rule rather than a fixed place.
-' Dashed elements are planned.
+' Dashed elements are optional.
 !theme plain
 skinparam defaultFontName Helvetica
 skinparam defaultFontSize 11
@@ -11,6 +11,7 @@ skinparam ranksep 45
 
 actor "Dispatcher" as dispatcher
 node "BIXI GBFS feed" <<external system>> as gbfs
+node "Hosted model API\n{optional, such as OpenRouter}" <<external system>> as hosted #line.dashed
 
 node "Device 1" <<device>> {
   node "node-1 : Linux VM\n+ Docker" <<executionEnvironment>> as vm1 {
@@ -64,6 +65,7 @@ aN -[hidden]down- llm
 
 col1 -up-> gbfs : HTTPS poll,\nby the one holder
 dispatcher -down-> b2 : HTTP, any\nnode's board
+aN ..> hosted : HTTPS, by the anomaly\nholder, if its node has a key
 
 vm1 -right- vm2 : network
 vm2 -right- dots

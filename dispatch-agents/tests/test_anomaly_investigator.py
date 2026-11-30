@@ -42,10 +42,10 @@ def test_model_uses_tools_then_reports() -> None:
         [ToolCall("report_anomaly", {"kind": "no_activity", "reason": "Silent while busy."})],
     )
 
-    result = _investigator().investigate(SUSPECT, _tools(store), model)
+    result = _investigator().investigate(SUSPECT, _tools(store), [("m", model)])
 
     assert result.report.kind == "no_activity" and result.report.llm
-    assert result.report.reason == "Silent while busy."
+    assert result.report.reason == "Silent while busy." and result.report.model == "m"
     assert result.tool_calls == 2 and result.tool_errors == 0
     assert result.prompt_tokens == 200 and result.model_ms == [50.0, 50.0]
     tool_message = model.seen[1][-1]
@@ -60,7 +60,7 @@ def test_invalid_call_returns_a_tool_error_and_the_loop_continues() -> None:
         [ToolCall("report_anomaly", {"kind": "normal", "reason": "Just quiet."})],
     )
 
-    result = _investigator().investigate(SUSPECT, _tools(FakeAnomalyStore()), model)
+    result = _investigator().investigate(SUSPECT, _tools(FakeAnomalyStore()), [("m", model)])
 
     assert result.tool_errors == 1
     assert "missing required" in model.seen[1][-1]["content"]
@@ -74,14 +74,14 @@ def test_unknown_station_is_a_tool_error() -> None:
         [ToolCall("report_anomaly", {"kind": "no_activity", "reason": "x"})],
     )
 
-    result = _investigator().investigate(SUSPECT, _tools(FakeAnomalyStore()), model)
+    result = _investigator().investigate(SUSPECT, _tools(FakeAnomalyStore()), [("m", model)])
 
     assert result.tool_errors == 1 and "unknown station" in model.seen[1][-1]["content"]
 
 
 def test_without_a_model_the_rule_decides() -> None:
     """With no model reachable, the rule's own verdict is reported."""
-    result = _investigator().investigate(SUSPECT, _tools(FakeAnomalyStore()), None)
+    result = _investigator().investigate(SUSPECT, _tools(FakeAnomalyStore()), [])
 
     assert result.model_unavailable and not result.report.llm
     assert result.report.kind == NO_ACTIVITY and result.report.reason == SUSPECT.detail
@@ -91,16 +91,47 @@ def test_model_failure_falls_back_to_the_rule() -> None:
     """A model that stops answering mid-investigation leaves the verdict to the rule."""
     model = ScriptedModel([ToolCall("get_alerts", {})], ModelUnavailableError("timed out"))
 
-    result = _investigator().investigate(SUSPECT, _tools(FakeAnomalyStore()), model)
+    result = _investigator().investigate(SUSPECT, _tools(FakeAnomalyStore()), [("m", model)])
 
     assert result.model_unavailable and not result.report.llm and result.tool_calls == 1
+    assert result.failed_models == ["m"]
+
+
+def test_a_failed_model_hands_the_suspect_to_the_next_one() -> None:
+    """When the first model fails, the next one investigates from the start and decides."""
+    local = ScriptedModel(ModelUnavailableError("refused"))
+    hosted = ScriptedModel(
+        [ToolCall("report_anomaly", {"kind": "no_activity", "reason": "Dead."}, "c1")]
+    )
+
+    result = _investigator().investigate(
+        SUSPECT, _tools(FakeAnomalyStore()), [("local", local), ("hosted", hosted)]
+    )
+
+    assert not result.model_unavailable and result.failed_models == ["local"]
+    assert result.report.model == "hosted" and result.report.llm
+    assert [m["role"] for m in hosted.seen[0]] == ["system", "user"]
+
+
+def test_tool_results_carry_the_call_id() -> None:
+    """Each tool result names the call it answers, as OpenAI-style APIs require."""
+    model = ScriptedModel(
+        [ToolCall("get_alerts", {}, "call-7")],
+        [ToolCall("report_anomaly", {"kind": "normal", "reason": "Fine."})],
+    )
+
+    _investigator().investigate(SUSPECT, _tools(FakeAnomalyStore()), [("m", model)])
+
+    assistant, tool = model.seen[1][-2:]
+    assert assistant["tool_calls"][0]["id"] == "call-7"
+    assert tool["tool_call_id"] == "call-7"
 
 
 def test_running_out_of_steps_falls_back_to_the_rule() -> None:
     """A model that never reports is cut off after the step limit."""
     model = ScriptedModel([], [], [], [])
 
-    result = _investigator().investigate(SUSPECT, _tools(FakeAnomalyStore()), model)
+    result = _investigator().investigate(SUSPECT, _tools(FakeAnomalyStore()), [("m", model)])
 
     assert result.no_verdict and not result.report.llm
     assert result.report.reason.startswith("The model gave no verdict")

@@ -1,4 +1,4 @@
-# Runs one node per VM on the machine's real address, so nodes on different laptops reach
+# Runs one node per VM on the machine's real address, so nodes on different devices reach
 # each other over the LAN. Set NODE_NUMBER and NODE_IP in lan.env on each VM.
 
 services:

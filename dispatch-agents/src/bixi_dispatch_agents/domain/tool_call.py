@@ -10,8 +10,10 @@ class ToolCall:
 
     Attributes:
         name: Name of the tool.
-        arguments: Arguments as the model sent them, normally an object.
+        arguments: Arguments as the model sent them, normally an object or a JSON string.
+        call_id: ID that ties the tool's result to this call, as OpenAI-style APIs need.
     """
 
     name: str
     arguments: Any
+    call_id: str = ""

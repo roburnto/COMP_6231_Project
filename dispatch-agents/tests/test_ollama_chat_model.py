@@ -1,7 +1,5 @@
 """Tests for OllamaChatModel with a stand-in for urlopen."""
 
-import io
-import json
 import urllib.error
 from typing import Any
 
@@ -9,31 +7,7 @@ import pytest
 
 from bixi_dispatch_agents.adapters.ollama_chat_model import OllamaChatModel
 from bixi_dispatch_agents.ports.model_unavailable_error import ModelUnavailableError
-
-
-class FakeOpener:
-    """Answers each request with a fixed body, or raises, and records the requests.
-
-    Attributes:
-        requests: Each (URL, decoded body or None, timeout).
-    """
-
-    def __init__(self, answer: Any) -> None:
-        """Initialize the opener.
-
-        Args:
-            answer: A JSON-compatible body to return, or an exception to raise.
-        """
-        self._answer = answer
-        self.requests: list[tuple[str, Any, float]] = []
-
-    def __call__(self, request: Any, timeout: float) -> io.BytesIO:
-        """Record the request and return the body."""
-        body = json.loads(request.data) if request.data else None
-        self.requests.append((request.full_url, body, timeout))
-        if isinstance(self._answer, Exception):
-            raise self._answer
-        return io.BytesIO(json.dumps(self._answer).encode())
+from fake_opener import FakeOpener
 
 
 def _model(opener: FakeOpener) -> OllamaChatModel:

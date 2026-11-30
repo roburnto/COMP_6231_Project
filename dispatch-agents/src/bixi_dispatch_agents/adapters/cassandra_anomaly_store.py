@@ -73,8 +73,9 @@ class CassandraAnomalyStore:
         )
         self._reported = session.prepare("SELECT station_id FROM station_anomalies WHERE day = ?")
         self._insert = session.prepare(
-            "INSERT INTO station_anomalies (day, detected_at, station_id, kind, reason, llm) "
-            "VALUES (?, ?, ?, ?, ?, ?)"
+            "INSERT INTO station_anomalies "
+            "(day, detected_at, station_id, kind, reason, llm, model) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)"
         )
 
     def latest(self, consistency: str) -> LiveState:
@@ -284,6 +285,7 @@ class CassandraAnomalyStore:
             report.kind,
             report.reason,
             report.llm,
+            report.model,
         )
         return self._reader.run(self._insert, values, "write_anomaly", consistency) is not None
 

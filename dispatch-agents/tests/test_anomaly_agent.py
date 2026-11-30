@@ -9,7 +9,9 @@ from bixi_common.domain.station import Station
 from bixi_common.domain.station_status import StationStatus
 
 from bixi_dispatch_agents.domain.agent_run_report import AgentRunReport
+from bixi_dispatch_agents.domain.model_offer import HOSTED, LOCAL, OPENAI_API, ModelOffer
 from bixi_dispatch_agents.domain.tool_call import ToolCall
+from bixi_dispatch_agents.ports.model_unavailable_error import ModelUnavailableError
 from bixi_dispatch_agents.services.anomaly_agent import AnomalyAgent
 from bixi_dispatch_agents.services.anomaly_investigator import AnomalyInvestigator
 from bixi_dispatch_agents.services.suspect_finder import SuspectFinder
@@ -67,8 +69,10 @@ def _agent(
     nodes: list[NodeRecord],
     models: dict[str, ScriptedModel],
     report: AgentRunReport,
+    hosted: ModelOffer | None = None,
+    order: tuple[str, ...] = (LOCAL, HOSTED),
 ) -> AnomalyAgent:
-    """Build an agent holding the role on node-1."""
+    """Build an agent holding the role on node-1, with clients looked up by URL."""
     active = threading.Event()
     active.set()
     return AnomalyAgent(
@@ -77,19 +81,21 @@ def _agent(
         FakeRegistry(nodes),
         SuspectFinder(24, 3, 4, 3),
         AnomalyInvestigator(4, clock=lambda: NOW),
-        lambda url: models[url],
+        lambda offer: models[offer.url],
         report,
         active,
         "node-1",
         60,
         NOW,
+        hosted=hosted,
+        order=order,
         clock=lambda: NOW,
     )
 
 
 def _node(node_id: str, url: str | None) -> NodeRecord:
     """Build a registry entry, offering a model at url if given."""
-    capabilities = {} if url is None else {"llm_url": url}
+    capabilities = {} if url is None else {"llm_url": url, "llm_model": "qwen2.5:3b"}
     return NodeRecord(node_id, frozenset({"dispatch-agent"}), capabilities, NOW)
 
 
@@ -163,3 +169,56 @@ def test_does_nothing_without_the_role() -> None:
     agent.run(stop)
 
     assert report.anomaly_cycles == 0
+
+
+HOSTED_OFFER = ModelOffer(HOSTED, "openrouter.ai", OPENAI_API, "https://hosted", "some/model")
+
+
+def test_candidates_put_own_local_model_first_then_others_then_hosted() -> None:
+    """Local models come first, this node's own ahead of the rest, then the hosted one."""
+    report = AgentRunReport("node-1", "one-device", NOW)
+    nodes = [_node("node-3", "http://c"), _node("node-1", "http://a"), _node("node-2", None)]
+
+    agent = _agent(_store(), nodes, {}, report, hosted=HOSTED_OFFER)
+
+    assert [o.label for o in agent.candidates()] == [
+        "qwen2.5:3b on node-1",
+        "qwen2.5:3b on node-3",
+        "some/model via openrouter.ai",
+    ]
+
+
+def test_order_can_put_the_hosted_model_first_or_use_it_alone() -> None:
+    """The order setting decides which kind is tried first, and may leave one kind out."""
+    report = AgentRunReport("node-1", "one-device", NOW)
+    nodes = [_node("node-1", "http://a")]
+
+    first = _agent(_store(), nodes, {}, report, HOSTED_OFFER, (HOSTED, LOCAL)).candidates()
+    alone = _agent(_store(), nodes, {}, report, HOSTED_OFFER, (HOSTED,)).candidates()
+
+    assert [o.kind for o in first] == [HOSTED, LOCAL]
+    assert alone == [HOSTED_OFFER]
+
+
+def test_a_failed_model_is_skipped_for_the_rest_of_the_cycle() -> None:
+    """After the local model fails, every suspect goes to the hosted one, which is recorded."""
+    report = AgentRunReport("node-1", "one-device", NOW)
+    silent = StationStatus(3, 7, True, True, True, NOW - timedelta(hours=30))
+    fresh = StationStatus(3, 7, True, True, True, NOW)
+    store = _store(statuses={"stuck": silent, "fine": silent, "elsewhere": fresh})
+    local = ScriptedModel(ModelUnavailableError("refused"))
+    verdict = [ToolCall("report_anomaly", {"kind": "stuck_report", "reason": "Silent."})]
+    hosted = ScriptedModel(verdict, verdict)
+    agent = _agent(
+        store,
+        [_node("node-1", "http://a")],
+        {"http://a": local, "https://hosted": hosted},
+        report,
+        hosted=HOSTED_OFFER,
+    )
+
+    assert agent.run_once() == 2
+
+    assert len(local.seen) == 1 and len(hosted.seen) == 2
+    assert {v.model for v, _ in store.written} == {"some/model via openrouter.ai"}
+    assert report.verdicts_by_model == {"some/model via openrouter.ai": 2}

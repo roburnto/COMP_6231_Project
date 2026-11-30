@@ -2,7 +2,7 @@
 
 import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -10,13 +10,18 @@ from bixi_common.domain.station import Station
 from bixi_common.ports.node_registry import NodeRegistry
 
 from bixi_dispatch_agents.domain.agent_run_report import AgentRunReport
+from bixi_dispatch_agents.domain.model_offer import HOSTED, LOCAL, OLLAMA_API, ModelOffer
 from bixi_dispatch_agents.ports.anomaly_read_error import AnomalyReadError
 from bixi_dispatch_agents.ports.anomaly_store import AnomalyStore
 from bixi_dispatch_agents.ports.chat_model import ChatModel
 from bixi_dispatch_agents.ports.zone_read_error import ZoneReadError
 from bixi_dispatch_agents.ports.zone_source import ZoneSource
 from bixi_dispatch_agents.services.anomaly_investigator import AnomalyInvestigator
-from bixi_dispatch_agents.services.model_announcer import MODEL_CAPABILITY
+from bixi_dispatch_agents.services.model_announcer import (
+    API_CAPABILITY,
+    MODEL_CAPABILITY,
+    NAME_CAPABILITY,
+)
 from bixi_dispatch_agents.services.station_tools import StationTools
 from bixi_dispatch_agents.services.suspect_finder import SuspectFinder
 
@@ -36,12 +41,14 @@ class AnomalyAgent:
         registry: NodeRegistry,
         finder: SuspectFinder,
         investigator: AnomalyInvestigator,
-        model_at: Callable[[str], ChatModel],
+        model_for: Callable[[ModelOffer], ChatModel],
         report: AgentRunReport,
         active: threading.Event,
         node_id: str,
         cycle_seconds: int,
         forecast_hour: datetime | None,
+        hosted: ModelOffer | None = None,
+        order: Sequence[str] = (LOCAL, HOSTED),
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         """Initialize the role without reading anything yet.
@@ -52,12 +59,14 @@ class AnomalyAgent:
             registry: Lists the nodes and the models they offer.
             finder: The rules that pick suspects.
             investigator: Reaches a verdict on each suspect.
-            model_at: Builds a model client for a URL found in the registry.
+            model_for: Builds a client for a model offer.
             report: Collects the run's totals.
             active: Set while this agent holds the anomaly role.
             node_id: This node, whose own model is preferred.
             cycle_seconds: Time between the starts of two cycles.
             forecast_hour: A fixed forecast hour in UTC, or None for the current hour.
+            hosted: This node's hosted model, or None. Its key never leaves this node.
+            order: Which kind of model to try first, "local" or "hosted".
             clock: Current UTC time.
         """
         self._store = store
@@ -65,12 +74,14 @@ class AnomalyAgent:
         self._registry = registry
         self._finder = finder
         self._investigator = investigator
-        self._model_at = model_at
+        self._model_for = model_for
         self._report = report
         self._active = active
         self._node_id = node_id
         self._cycle_seconds = cycle_seconds
         self._forecast_hour = forecast_hour
+        self._hosted = hosted
+        self._order = tuple(order)
         self._clock = clock
         self._stations: dict[str, Station] = {}
         self._cleared: dict[date, set[str]] = {}
@@ -120,14 +131,13 @@ class AnomalyAgent:
         self._report.suspects += len(suspects)
         if not suspects:
             return 0
-        model = self._model()
+        models = [(offer.label, self._model_for(offer)) for offer in self.candidates()]
         tools = StationTools(self._store, stations, latest, alerts, reference, hour, level)
         stored = 0
         for suspect in suspects:
-            investigation = self._investigator.investigate(suspect, tools, model)
-            # Once the model fails, the rest of the cycle is decided by the rules alone.
-            if investigation.model_unavailable:
-                model = None
+            investigation = self._investigator.investigate(suspect, tools, models)
+            # A model that failed is not asked again this cycle, so later suspects go straight on.
+            models = [m for m in models if m[0] not in investigation.failed_models]
             verdict = investigation.report
             if verdict.is_anomaly:
                 stored += self._store.write(verdict, level)
@@ -138,7 +148,7 @@ class AnomalyAgent:
                 "Station %s: %s (%s) %s",
                 verdict.station_id,
                 verdict.kind,
-                "model" if verdict.llm else "rules",
+                verdict.model or "rules",
                 verdict.reason,
             )
         return stored
@@ -176,16 +186,29 @@ class AnomalyAgent:
             return {}
         return {station_id: hours[0][1] for station_id, hours in windows.items()}
 
-    def _model(self) -> ChatModel | None:
-        """Find a model announced in the registry, preferring this node's own.
+    def candidates(self) -> list[ModelOffer]:
+        """List the models to try, best first.
+
+        Local models are those announced in the registry, this node's own first. The hosted
+        model is this node's own setting. The order of the two kinds follows the setting.
 
         Returns:
-            A client for it, or None if no node offers one.
+            The offers, empty if there is no model at all.
         """
-        nodes = self._registry.nodes() or []
-        offers = sorted(
-            (record.node_id != self._node_id, record.capabilities[MODEL_CAPABILITY])
-            for record in nodes
-            if MODEL_CAPABILITY in record.capabilities
+        local = sorted(
+            (
+                ModelOffer(
+                    LOCAL,
+                    record.node_id,
+                    record.capabilities.get(API_CAPABILITY, OLLAMA_API),
+                    record.capabilities[MODEL_CAPABILITY],
+                    record.capabilities[NAME_CAPABILITY],
+                )
+                for record in self._registry.nodes() or []
+                if record.capabilities.get(MODEL_CAPABILITY)
+                and record.capabilities.get(NAME_CAPABILITY)
+            ),
+            key=lambda offer: (offer.source != self._node_id, offer.source),
         )
-        return self._model_at(offers[0][1]) if offers else None
+        by_kind = {LOCAL: local, HOSTED: [self._hosted] if self._hosted else []}
+        return [offer for kind in self._order for offer in by_kind[kind]]

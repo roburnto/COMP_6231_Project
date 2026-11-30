@@ -89,10 +89,12 @@ class OllamaChatModel:
         if not isinstance(message, Mapping):
             raise ModelUnavailableError("the reply has no message")
         calls = []
-        for call in message.get("tool_calls") or []:
+        for index, call in enumerate(message.get("tool_calls") or []):
             function = call.get("function") if isinstance(call, Mapping) else None
             if isinstance(function, Mapping) and isinstance(function.get("name"), str):
-                calls.append(ToolCall(function["name"], function.get("arguments")))
+                # Ollama may leave out call IDs, so each call is numbered by its position.
+                call_id = str(call.get("id") or f"call_{index}")
+                calls.append(ToolCall(function["name"], function.get("arguments"), call_id))
         return ChatReply(
             content=str(message.get("content") or ""),
             tool_calls=tuple(calls),

@@ -1,8 +1,8 @@
 @startuml agents
 ' UML class diagram of the agent layer. Every node runs one dispatch agent. Each agent plans
 ' the zones it leases, and whichever agent holds the anomaly role investigates suspect stations
-' with any node's local model, found through the node registry. Storage and the model sit
-' behind interfaces.
+' with an ordered list of models: local ones found through the node registry, and an optional
+' hosted one. Storage and the models sit behind interfaces.
 !theme plain
 skinparam defaultFontName Helvetica
 skinparam defaultFontSize 11
@@ -25,12 +25,13 @@ package "Dispatch agent, one per node" {
   }
   class AnomalyAgent {
     +run_once() : anomalies stored
+    +candidates() : ModelOffer[*]
   }
   class SuspectFinder {
     +find(state) : Suspect[0..max]
   }
   class AnomalyInvestigator {
-    +investigate(suspect, tools, model) : Investigation
+    +investigate(suspect, tools, models) : Investigation
   }
   class StationTools {
     get_status_history
@@ -57,6 +58,12 @@ interface ChatModel {
 }
 interface AnomalyStore
 class OllamaChatModel
+class OpenAiChatModel
+class ModelOffer {
+  kind : local | hosted
+  api : ollama | openai
+  url, model
+}
 class CassandraAnomalyStore
 
 ZoneAgent --> "1" LeaseManager : zones by LWT lease
@@ -64,23 +71,26 @@ ZoneAgent --> "1" MovePlanner : min-cost flow
 ZoneAgent --> "1" ContractNet : trade with other zones
 AnomalyAgent --> "1" SuspectFinder : rules
 AnomalyAgent --> "1" AnomalyInvestigator
-AnomalyAgent ..> NodeRegistry : finds a model
+AnomalyAgent ..> NodeRegistry : finds local models
+AnomalyAgent ..> ModelOffer : orders by LLM_ORDER
 AnomalyAgent --> "1" RoleRunner : runs only while\nholding role:anomaly
 RoleRunner --> "1" RoleLease
-AnomalyInvestigator --> "0..1" ChatModel : tool-use loop
+AnomalyInvestigator --> "0..*" ChatModel : tool-use loop,\nnext one if it fails
 AnomalyInvestigator --> "1" ToolValidator : checks every call
 AnomalyInvestigator --> "1" StationTools : read-only
 StationTools --> AnomalyStore
 AnomalyAgent --> AnomalyStore : writes verdicts
-ModelAnnouncer ..> NodeRegistry : announces llm_url\nwhile the model answers
+ModelAnnouncer ..> NodeRegistry : announces llm_url and\nllm_model while it answers
 ChatModel <|.. OllamaChatModel
+ChatModel <|.. OpenAiChatModel
 AnomalyStore <|.. CassandraAnomalyStore
 
 note bottom of AnomalyInvestigator
-  Without a reachable model, or if it fails or
+  A model that fails hands the suspect to the
+  next. If none answers, or the one answering
   runs out of steps, the rule's own verdict is
   stored with llm = false. Planning never
-  waits on the model.
+  waits on a model.
 end note
 
 @enduml

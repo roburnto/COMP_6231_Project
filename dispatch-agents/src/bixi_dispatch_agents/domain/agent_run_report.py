@@ -46,6 +46,8 @@ class AgentRunReport:
         tool_calls: Tool calls the model made.
         tool_errors: Tool calls rejected or failed, each returned to the model as an error.
         model_ms: Latency of each model request.
+        verdicts_by_model: Verdicts each model gave, by its label.
+        model_ms_by_model: Latency of each request, by the label of the model asked.
         prompt_tokens: Tokens the model read.
         completion_tokens: Tokens the model wrote.
     """
@@ -78,6 +80,8 @@ class AgentRunReport:
     tool_calls: int = 0
     tool_errors: int = 0
     model_ms: list[float] = field(default_factory=list)
+    verdicts_by_model: dict[str, int] = field(default_factory=dict)
+    model_ms_by_model: dict[str, list[float]] = field(default_factory=dict)
     prompt_tokens: int = 0
     completion_tokens: int = 0
 
@@ -99,6 +103,10 @@ class AgentRunReport:
         self.tool_calls += investigation.tool_calls
         self.tool_errors += investigation.tool_errors
         self.model_ms.extend(investigation.model_ms)
+        for label, latency in investigation.model_requests:
+            self.model_ms_by_model.setdefault(label, []).append(latency)
+        if verdict.model is not None:
+            self.verdicts_by_model[verdict.model] = self.verdicts_by_model.get(verdict.model, 0) + 1
         self.prompt_tokens += investigation.prompt_tokens
         self.completion_tokens += investigation.completion_tokens
 
@@ -167,6 +175,14 @@ class AgentRunReport:
                 "tool_errors": self.tool_errors,
                 "model_requests": len(self.model_ms),
                 "model_ms": self._percentiles(self.model_ms),
+                "by_model": {
+                    label: {
+                        "verdicts": self.verdicts_by_model.get(label, 0),
+                        "requests": len(latencies),
+                        "model_ms": self._percentiles(latencies),
+                    }
+                    for label, latencies in sorted(self.model_ms_by_model.items())
+                },
                 "prompt_tokens": self.prompt_tokens,
                 "completion_tokens": self.completion_tokens,
             },

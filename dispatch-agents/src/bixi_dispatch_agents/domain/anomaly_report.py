@@ -14,8 +14,9 @@ class AnomalyReport:
         station_id: The station.
         kind: One of the suspect kinds, or "normal" if the station looks healthy.
         reason: One sentence of evidence.
-        llm: Whether the local model gave the verdict, rather than the rules alone.
+        llm: Whether a model gave the verdict, rather than the rules alone.
         detected_at: UTC time of the verdict.
+        model: Which model gave it and where it ran, or None for the rules.
     """
 
     station_id: str
@@ -23,6 +24,7 @@ class AnomalyReport:
     reason: str
     llm: bool
     detected_at: datetime
+    model: str | None = None
 
     @property
     def is_anomaly(self) -> bool:
