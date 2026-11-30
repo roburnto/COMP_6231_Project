@@ -191,6 +191,11 @@ services:
       dockerfile: dispatch-agents/Dockerfile
     container_name: comp6231-bixi-dispatch-agent-${NODE_NUMBER}
     restart: on-failure
+    # An optional hosted model is set only in .env: HOSTED_LLM_MODEL, HOSTED_LLM_API_KEY, and
+    # optionally HOSTED_LLM_URL and LLM_ORDER. Listing them below would override .env.
+    env_file:
+      - path: ../.env
+        required: false
     environment:
       <<: *cluster-client
       RESULTS_DIR: /results/task-5
@@ -203,6 +208,14 @@ services:
       AGENT_MAX_MOVE_M: ${AGENT_MAX_MOVE_M:-5000}
       AGENT_CALLS_PER_ZONE: ${AGENT_CALLS_PER_ZONE:-3}
       AGENT_TENDER_TTL_SECONDS: ${AGENT_TENDER_TTL_SECONDS:-600}
+      ANOMALY_CYCLE_SECONDS: ${ANOMALY_CYCLE_SECONDS:-60}
+      ANOMALY_MAX_SUSPECTS: ${ANOMALY_MAX_SUSPECTS:-3}
+      ANOMALY_STUCK_HOURS: ${ANOMALY_STUCK_HOURS:-24}
+      ANOMALY_QUIET_HOURS: ${ANOMALY_QUIET_HOURS:-3}
+      ANOMALY_BUSY_TRIPS: ${ANOMALY_BUSY_TRIPS:-4}
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5:3b}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-120}
+      LLM_MAX_STEPS: ${LLM_MAX_STEPS:-6}
       CASSANDRA_REQUEST_TIMEOUT_SECONDS: ${CASSANDRA_REQUEST_TIMEOUT_SECONDS:-5}
     volumes:
       - ../results/task-5:/results/task-5

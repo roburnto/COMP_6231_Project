@@ -1,4 +1,4 @@
-# Runs one node per VM on the machine's real address, so nodes on different laptops reach
+# Runs one node per VM on the machine's real address, so nodes on different devices reach
 # each other over the LAN. Set NODE_NUMBER and NODE_IP in lan.env on each VM.
 
 services:
@@ -23,8 +23,11 @@ services:
   dispatch-board:
     network_mode: host
 
+  # Each agent checks for a model on its own VM, and announces it only if it answers.
   dispatch-agent:
     network_mode: host
+    environment:
+      LLM_URL: http://${NODE_IP}:11434
 
   local-llm:
     network_mode: host

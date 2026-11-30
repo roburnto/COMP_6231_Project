@@ -6,7 +6,7 @@ Course project for COMP 6231 (Fall 2026), Team 7: Abdullah Itani, Mohamed Sanoko
 
 ## Repository
 
-Raw data collection, the cluster setup, the trip pipeline, the live Cassandra writer, forecasting, the dispatch board, the zone agents and contract net exist so far. The Cluster View, the anomaly agent and the local model are not built yet. All tooling runs in Docker, with nothing installed on the host.
+Raw data collection, the cluster setup, the trip pipeline, the live Cassandra writer, forecasting, the dispatch board, the zone agents, contract net, and the anomaly agent with local or hosted models exist so far. The Cluster View and the replay scorer are not built yet. All tooling runs in Docker, with nothing installed on the host.
 
 |Path|Purpose|Docker names|
 |-|-|-|
@@ -15,11 +15,11 @@ Raw data collection, the cluster setup, the trip pipeline, the live Cassandra wr
 |`progress/`|Progress report PDF. Its UML diagrams are PlantUML sources in `progress/diagrams/`, rendered to SVG and EPS beside them|Project `comp6231-bixi-progress`, containers `comp6231-bixi-progress-uml-renderer` and `comp6231-bixi-progress-latex-builder`|
 |`cassandra/schema.cql`|Keyspace and draft table definitions|None|
 |`common/`|Shared package for the collector, the board and the agents: Cassandra connection, request log, environment parsing, leases, `RoleLease`, `RoleRunner` and the node registry|None|
-|`cluster/node.yml`, `cluster/one-device.yml`, `cluster/lan.yml`, `cluster/one-device.sh`|The one node definition, run once per node, with an overlay for one device or for one node per laptop VM, and a script that starts or stops the one-device cluster. Profiles `seed`, `model`, `archive`, `jobs` and `tools`|Project `comp6231-bixi-node-N`, containers `comp6231-bixi-<service>-N`, plus `comp6231-bixi-ray-head`, network `comp6231-bixi-cluster`|
+|`cluster/node.yml`, `cluster/one-device.yml`, `cluster/lan.yml`, `cluster/one-device.sh`|The one node definition, run once per node, with an overlay for one device or for one node per VM across devices, and a script that starts or stops the one-device cluster. Profiles `seed`, `model`, `archive`, `jobs` and `tools`|Project `comp6231-bixi-node-N`, containers `comp6231-bixi-<service>-N`, plus `comp6231-bixi-ray-head`, network `comp6231-bixi-cluster`|
 |`pipeline/`|Ray jobs that clean the trip CSVs and load Cassandra|Service `trip-data-pipeline` in `cluster/node.yml`, profile `jobs`|
 |`forecasting/`|Distributed LightGBM training on Ray, writing `station_demand_forecast`|Service `demand-forecasting` in `cluster/node.yml`, profile `jobs`|
 |`dispatch-board/`|Page ranking stations at risk, reading at `QUORUM` with a fallback to `ONE`. Runs on every node|Container `comp6231-bixi-dispatch-board-N`|
-|`dispatch-agents/`|Agent containers and the local model (Task 5). Zone agents and contract net built, the rest not yet. One agent per node|Containers `comp6231-bixi-dispatch-agent-N` and `comp6231-bixi-local-llm-N`|
+|`dispatch-agents/`|Agent containers and the optional local model (Task 5). Zone agents, contract net and the anomaly agent built, the replay scorer not yet. One agent per node, and a model on any node with the `model` profile|Containers `comp6231-bixi-dispatch-agent-N` and `comp6231-bixi-local-llm-N`|
 |`results/`|JSON run reports for the report. Per-request `*.jsonl` logs are not tracked|None|
 |`AGENTS.md`, `.claude/`|Rules for AI tools, plus shared Claude Code permissions, skills and a review agent|None|
 |`data/raw/gbfs/`|Collector output, not tracked by git|None|
@@ -27,16 +27,16 @@ Raw data collection, the cluster setup, the trip pipeline, the live Cassandra wr
 
 ## Project Summary
 
-A live dispatch board that warns BIXI Montréal crews which stations are about to run out of bikes or docks. Live station status is the centre of the project, and trip history supports it. Agents running in light containers across the laptops read the live state, forecasts and trip flows, plan truck moves and flag broken stations, with a local open model investigating anomalies.
+A live dispatch board that warns BIXI Montréal crews which stations are about to run out of bikes or docks. Live station status is the centre of the project, and trip history supports it. Agents running in light containers across the devices read the live state, forecasts and trip flows, plan truck moves and flag broken stations, with a language model, local or hosted, investigating anomalies.
 
-Stack: Apache Cassandra (replication factor 3) and Ray in Docker, inside bridged VirtualBox Ubuntu VMs, with a local open model served by Ollama for the agents. Four nodes on four laptops, plus a fifth node added during the demo. The fifth node can be a second VM on the strongest laptop.
+Stack: Apache Cassandra (replication factor 3) and Ray in Docker, inside bridged Ubuntu VMs, with a local open model served by Ollama, a hosted model through OpenRouter, or both, for the agents. The system is generic over N nodes. The experiment runs on three devices with one node each: a personal PC (Ryzen 7 5700X, 48 GB, NVMe SSD) and a personal laptop in VirtualBox VMs, and a Proxmox server (Ryzen 5 2400G, 5.7 GiB, hard disks) in a Proxmox VM. A fourth node, a second VM on the PC, joins during the demo.
 
 ## Decisions and Constraints
 
-- Everything must be able to run across multiple laptops. Paid services are allowed where they add value, and their keys live only in `.env`. The agents use none, and run a local open model instead of a hosted LLM.
+- Everything must be able to run across multiple devices. Paid services are allowed where they add value, and their keys live only in `.env`. The anomaly agent uses a local model, a hosted one through OpenRouter, or both, in the order `LLM_ORDER` sets, and always falls back to rules. Planning never depends on a model.
 - Flink and Couchbase were considered and rejected. MongoDB is not accepted by the course.
-- The AI part has two layers. The first is one shared gradient-boosted demand model, trained across all the workers with Ray and LightGBM on CPUs, with the data split between them. Station is a model input. The second is the dispatch agents in containers, which consume its forecasts and the live state to plan truck moves, trade moves between zones by contract net, and use a local open model to investigate anomalies (Task 5).
-- The cluster runs either on one device or across laptops. Application code only reads `CASSANDRA_CONTACT_POINTS`, `RAY_ADDRESS` and `TRIP_DATA_DIR`, so it never knows which one it is on. `cluster/node.yml` is the single definition of a node, and every node runs the same stack: there is no separate service host or model host.
+- The AI part has two layers. The first is one shared gradient-boosted demand model, trained across all the workers with Ray and LightGBM on CPUs, with the data split between them. Station is a model input. The second is the dispatch agents in containers, which consume its forecasts and the live state to plan truck moves, trade moves between zones by contract net, and use a language model, local or hosted, to investigate anomalies (Task 5).
+- The cluster runs either on one device or across several devices. Application code only reads `CASSANDRA_CONTACT_POINTS`, `RAY_ADDRESS` and `TRIP_DATA_DIR`, so it never knows which one it is on. `cluster/node.yml` is the single definition of a node, and every node runs the same stack: there is no separate service host or model host.
 - Services are pluggable roles. Each one announces itself in `node_registry` through `RoleRunner`, and a role that needs one holder, such as the collector, is claimed with a `role:<name>` lease in `agent_leases` and fails over to another node.
 - The proposal stays a high-level proposal. Do not update it with implementation detail.
 - Recorded GBFS snapshots are shared through a private Backblaze B2 bucket, uploaded hourly by a container. The trip zip is not uploaded, because anyone can download it from BIXI.
@@ -79,12 +79,12 @@ Nothing is assigned to a specific member yet.
 
 Not built yet. The presentation and demo are 5 minutes each, and the demo follows one rush-hour story.
 
-1. Cluster overview: `nodetool status` shows four healthy nodes, station updates stream in, the dispatch board ranks the stations at risk, and the agents post truck plans and contract-net awards beside it.
+1. Cluster overview: `nodetool status` shows three healthy nodes, station updates stream in, the dispatch board ranks the stations at risk, and the agents post truck plans and contract-net awards beside it.
 2. Sharding: `nodetool getendpoints` shows which nodes hold a station-day, and that a different key maps to a different set of nodes.
 3. Quorum: the same query runs at `QUORUM`, with an explanation of why the read sees the latest write.
 4. Fault tolerance: stop one node, and the board keeps updating at `QUORUM`. Stop a second node and some `QUORUM` queries fail, so the board switches to `ONE` and marks its data as possibly stale, and the agents label their plans the same way. Stop a Ray worker during training, and the job still finishes. Kill an agent container, and its leases expire and another container claims its zones, so planning continues. Stop `local-llm`, and the anomaly agent falls back to rules.
 5. Recovery: restart the nodes, show them return to the cluster, and confirm the station updates written during the outage are present.
-6. Scaling: add the fifth node and follow its status and data streaming in `nodetool`.
+6. Scaling: add the fourth node and follow its status and data streaming in `nodetool`.
 
 ## Registration Sheet Entries
 
@@ -95,7 +95,7 @@ Keep these short, like the other rows on the sheet.
 |Session|Blank|
 |Group Size|4|
 |DS features|Data Sharding, Replication, Fault Tolerance, Horizontal Scaling|
-|System(s)|Cassandra, Ray, Docker, VirtualBox, Ollama|
+|System(s)|Cassandra, Ray, Docker, VirtualBox, Proxmox, Ollama, OpenRouter|
 |Datasets topic|BIXI Station Availability|
 |Datasets Size|4.7 GB|
 |Data Source|BIXI Open Data / GBFS|
@@ -161,8 +161,8 @@ Checked on 2026-11-09 against the live feeds and the full 2026 archive. The sche
 1. Update the registration sheet (add Ray, dataset size 4.7 GB), and mention Cassandra to the TAs, since it is not on their list.
 2. GBFS recording is paused, with about 57 hours recorded between 9 and 13 November. Resume it if a full week is needed.
 3. Choose who takes each task below. None are assigned yet.
-4. Build the foundational layer first: Task 1's arrondissement and station-pair flows, Task 2's live writer, and Task 3's forecasting. The board, the agents and the laptop work build on it.
-5. Integrate on the real four-laptop cluster over your own router, and confirm the data fits on the laptops.
+4. Build the foundational layer first: Task 1's arrondissement and station-pair flows, Task 2's live writer, and Task 3's forecasting. The board, the agents and the multi-device work build on it.
+5. Integrate on the real three-device cluster (PC, laptop and Proxmox server) over your own router, and confirm the data fits on each device.
 6. Run full timed rehearsals, and finish the report and slides.
 
 ### Rules for Every Task
@@ -177,7 +177,7 @@ Checked on 2026-11-09 against the live feeds and the full 2026 archive. The sche
 |Local development|Use the one-device cluster, with real replication. Insert a small sample of rows until another task's real data arrives|
 |Cluster access|Read only `CASSANDRA_CONTACT_POINTS`, `RAY_ADDRESS` and `TRIP_DATA_DIR`, and never hard-code node addresses|
 |Git|One branch per task, and a different member reviews each pull request|
-|Results|Every run or experiment command writes one JSON report, like `LoadReport.to_dict` in `pipeline/`, to `results/<task>/<experiment>-<timestamp>.json`, stating whether it ran on one device or on laptops. Long-running services (writer, board, agents) append one JSON line per request to `results/<task>/<service>.jsonl` with time, operation, consistency level, success and latency. No Prometheus or Grafana. `results/` is tracked in git|
+|Results|Every run or experiment command writes one JSON report, like `LoadReport.to_dict` in `pipeline/`, to `results/<task>/<experiment>-<timestamp>.json`, stating whether it ran on one device or across devices (`BIXI_DEPLOYMENT=laptops`). Long-running services (writer, board, agents) append one JSON line per request to `results/<task>/<service>.jsonl` with time, operation, consistency level, success and latency. No Prometheus or Grafana. `results/` is tracked in git|
 
 ### Task 1: Data and Sharding
 
@@ -233,14 +233,14 @@ Status: built, and checked on the one-device cluster on 2026-11-13 with four wor
 
 ### Task 4: Cluster and Scaling
 
-`cluster/` works on one device. Take it to the laptops: the VirtualBox Ubuntu VM recipe, static addresses, the router network, firewall rules, and a copy of the CSVs on every VM. Check every laptop first: RAM, and whether VirtualBox runs acceptably beside Hyper-V and Docker Desktop. Add a capture command that saves `nodetool status`, `proxyhistograms`, `netstats` and `docker stats` every few seconds during an experiment, with event markers such as "node 2 stopped". Covers horizontal scaling and demo steps 1 and 6.
+`cluster/` works on one device. Take it to the three devices: the Ubuntu VM recipe for VirtualBox and Proxmox, static addresses, the router network, firewall rules, and a copy of the CSVs on every VM. Check the PC and the laptop first: RAM, and whether VirtualBox runs acceptably beside Hyper-V and Docker Desktop. The Proxmox server fits one small node and no model: give its VM about 3.5 GB with the one-device memory sizes, and lower the BIOS UMA frame buffer to recover memory from the integrated graphics. Add a capture command that saves `nodetool status`, `proxyhistograms`, `netstats` and `docker stats` every few seconds during an experiment, with event markers such as "node 2 stopped". Covers horizontal scaling and demo steps 1 and 6.
 
 Done when:
 
-- `nodetool status` shows four nodes `UN` across four laptops, with Ray workers on the same VMs.
-- The fifth node's join is rehearsed and timed, with token ownership shown before and after.
+- `nodetool status` shows three nodes `UN` across three devices, with Ray workers on the same VMs.
+- The fourth node's join is rehearsed and timed, with token ownership shown before and after.
 - There is a fallback for a join that outlasts the demo slot.
-- The capture command records the fault-tolerance run and the fifth node's join (Figures F2 and F3).
+- The capture command records the fault-tolerance run and the fourth node's join (Figures F2 and F3).
 
 Status: on 2026-11-27 the cluster was refactored so every node runs the same stack from `cluster/node.yml`, and it was checked on the one-device cluster.
 
@@ -250,11 +250,11 @@ Status: on 2026-11-27 the cluster was refactored so every node runs the same sta
 - A fifth node started with the same command joined in about 108 s, including Cassandra's fixed 30 s wait, and streamed about 120 MiB in 19 s. Ownership per node fell from about 75% to 60%. Decommissioning it took 72 s.
 - Every node now runs a board, so four boards read about 2,200 rows each per refresh. During the switch a full-table count timed out at `QUORUM` until the load settled.
 
-The laptop run, the capture command and the fallback for a slow join are still to do.
+The run across devices, the capture command and the fallback for a slow join are still to do.
 
 ### Task 5: Dispatch Agents
 
-Build `dispatch-agents/`: light `dispatch-agent` containers, one per laptop, plus one `local-llm` container. No paid service or API key is used. Covers fault tolerance of the agents and demo steps 1 and 4.
+Build `dispatch-agents/`: light `dispatch-agent` containers, one per node, plus optional `local-llm` containers and an optional hosted model. Covers fault tolerance of the agents and demo steps 1 and 4.
 
 - Zone agents: zones are groups of arrondissements. Each cycle, the agent holding a zone:
   - reads `station_status_latest` and `station_demand_forecast` at `QUORUM`, with the board's fallback to `ONE`
@@ -263,13 +263,15 @@ Build `dispatch-agents/`: light `dispatch-agent` containers, one per laptop, plu
   - never depends on the model to plan
 - Moves between zones: settled by the contract-net protocol in `dispatch_tenders`. A zone short of bikes or docks posts a call, surplus zones bid, and the best bid is awarded. There is no coordinator container.
 - Leases: zones and the anomaly role are claimed in `agent_leases` with lightweight transactions (`INSERT ... IF NOT EXISTS USING TTL`, which uses Paxos) and renewed each cycle. A dead container's leases expire and other containers claim them. Starting another container spreads the zones over one more machine.
-- Anomaly agent: rules pick a few suspect stations per cycle, from a stuck or 1970 `last_reported`, no change while forecast demand is high, or an entry in `system_alerts`. The holder of the anomaly role investigates each one in a tool-use loop on the local model:
+- Anomaly agent: rules pick a few suspect stations per cycle, from a stuck or 1970 `last_reported`, no change while forecast demand is high, or an entry in `system_alerts`. The holder of the anomaly role investigates each one in a tool-use loop on a model:
   - Its read-only tools are `get_status_history`, `get_forecast`, `get_alerts` and `get_neighbours`. `get_neighbours` returns nearby stations and the stations linked by trips in `station_pair_flows`.
   - It finishes with `report_anomaly(kind, reason)`, which writes `station_anomalies`.
   - Tool calls are checked against a schema, and an invalid call goes back to the model as a tool error.
   - The model also writes a one-line reason for each awarded move between zones.
-- Local model: an Ollama image with a pinned version, on the strongest laptop with a 4 GB limit, reached through `LLM_URL`. It runs a small instruct model with tool calling, such as Qwen 2.5 3B at Q4 (about 2 GB). The weights are pulled once into a volume.
-- Fallback: if `LLM_URL` is unreachable or times out, suspects are reported by the rules alone with `llm` false. Planning is unaffected.
+- Local model: an Ollama image with a pinned version, on any node started with the `model` profile, with a 4 GB limit. That node's agent announces its URL as `llm_url` in `node_registry` while the model answers, and the anomaly holder uses any announced model, its own node's first. It runs a small instruct model with tool calling, such as Qwen 2.5 3B at Q4 (about 2 GB). The weights are pulled once into a volume.
+- Hosted model: any OpenAI-compatible API, OpenRouter by default, set in `.env` with `HOSTED_LLM_MODEL` and `HOSTED_LLM_API_KEY`. The key stays on its node and never enters the registry.
+- Model order: the holder tries the local models, its own node's first, then the hosted one, or the reverse with `LLM_ORDER=hosted,local`. A model that fails hands the suspect to the next and is skipped for the rest of the cycle. Each verdict stores the model that decided in `model`.
+- Fallback: if no model is offered, or every one fails, or the one answering runs out of steps, suspects are reported by the rules alone with `llm` false. Planning is unaffected.
 - Evaluation: a replay of a real 2026 rush hour scores the empty and full station-minutes prevented, compared with doing nothing and with a greedy rules baseline.
 
 Done when:
@@ -302,7 +304,18 @@ Contract net was built and checked on the one-device cluster on 2026-11-26, in a
 
 The zone agents do not read `station_pair_flows`, because the forecast already covers each station's arrivals and contract net needs only distances. The anomaly agent's `get_neighbours` tool reads it instead.
 
-The anomaly agent, the local model and the replay scorer are still to do.
+The anomaly agent and the local model were built and checked on the one-device cluster on 2026-11-28, with four nodes, the live feed and `qwen2.5:3b` on node 4.
+
+- Every agent competes for `role:anomaly`. The collector now also writes the `system_alerts` feed to a `system_alerts` table, and BIXI's 51 current alerts had all expired and named no station.
+- A first run flagged stations by an old `last_reported` alone. 692 stations still held state from the 10 November replay because BIXI had dropped them from the feed for the winter, so all 16 verdicts, 7 from the model and 9 from the rules, were removed stations rather than anomalies. The rows were deleted, and the agent now ignores stations missing from every poll in the last hour, using `last_seen_at`, and takes the newest poll as now.
+- With that fix the live feed gave no suspects near midnight. With the busy-silence rule lowered to 1 h and 2 trips, and the forecast hour fixed at 2026-11-13 20:00 UTC, the holder investigated 6 suspects in 2 cycles. The model made 16 requests and 15 tool calls with no tool errors, at a p50 of 10.9 s and p95 of 32 s per request, using about 2,800 prompt and 130 completion tokens per suspect. It confirmed all 6 and cleared none, and several reasons repeat the rule's text, so its precision needs the hand-checked sample. The stale forecast hour also makes stations look busier than they were.
+- Stopping `local-llm-4` dropped its `llm_url` from the registry within 10 s, and the next cycle reported its suspects by the rules alone.
+- After `docker kill` of the anomaly holder, node 2 took the role 21 s later, 30.5 s after the last renewal, and used node 4's model through the registry.
+- One run report was lost, because an agent waiting on the model was killed when its container was recreated.
+
+Hosted models were added on 2026-11-28 for the three-device setup, since only the PC has memory to spare for a local model. The holder now tries an ordered list of models and fails over between them, and each verdict records its model. This is checked only in unit tests, and no run has used a hosted model yet.
+
+The award reason written by the model, the precision check and the replay scorer are still to do.
 
 ### Shared by All Tasks
 
@@ -328,11 +341,11 @@ Numbers for the Demo Scenario text: time for a stopped node to return to `UN`, o
 ## Known Risks
 
 - Disk use: each trip is stored twice with 3 copies, so about 6 times the CSV size before Cassandra's compression, spread over the nodes. Loading only 2026 trips keeps this to about 11 GB, and 2025 goes in only as hourly counts.
-- The one-device cluster cannot test Wi-Fi latency, clock drift or a laptop losing power. An idle local node already uses about 1.7 GB of its 2 GB limit, so watch for out-of-memory restarts under heavy load.
+- The one-device cluster cannot test Wi-Fi latency, clock drift or a device losing power. An idle local node already uses about 1.7 GB of its 2 GB limit, so watch for out-of-memory restarts under heavy load.
 - Loading and streaming over Wi-Fi will be slow. Load data before the demo, and rehearse and time the fifth node joining, since it may not finish within the demo.
-- Campus Wi-Fi may block laptop-to-laptop traffic. Use your own router or a phone hotspot for the demo.
+- Campus Wi-Fi may block traffic between devices. Use your own router or a phone hotspot for the demo.
 - Cassandra has no built-in dashboard, so the demo relies on the Cluster View page from Task 2. Ray has its own dashboard on port 8265.
-- The local model needs about 2 GB of RAM beyond its host's nodes, and is slow on CPUs, so cap the suspect stations investigated per cycle and keep the rules fallback. Pull the model weights before the demo, since there may be no internet.
+- The local model needs about 2 GB of RAM beyond its host's nodes, and is slow on CPUs, so cap the suspect stations investigated per cycle and keep the rules fallback. Pull the model weights before the demo, since there may be no internet, and with no internet the hosted model falls back too. The Proxmox server cannot run the model, so run it on the PC.
 
 ## Working Preferences
 

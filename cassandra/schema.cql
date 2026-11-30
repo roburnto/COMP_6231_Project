@@ -52,6 +52,22 @@ CREATE TABLE IF NOT EXISTS station_status_latest (
   is_returning boolean
 );
 
+-- The alerts in the newest system_alerts snapshot, in one partition. Each changed snapshot
+-- deletes the partition one microsecond before writing its own alerts at the fetch time, so
+-- the table holds exactly one snapshot's list and replaying an older one changes nothing.
+CREATE TABLE IF NOT EXISTS system_alerts (
+  feed text,
+  alert_id text,
+  type text,
+  station_ids set<text>,
+  summary text,
+  description text,
+  starts_at timestamp,
+  ends_at timestamp,
+  last_updated timestamp,
+  PRIMARY KEY ((feed), alert_id)
+);
+
 -- Departures and arrivals per station and hour, from both trip years, used to train the shared model.
 CREATE TABLE IF NOT EXISTS station_hourly_counts (
   station_id text,
@@ -106,7 +122,8 @@ CREATE TABLE IF NOT EXISTS dispatch_plans (
 ) WITH CLUSTERING ORDER BY (planned_at DESC, move_id ASC);
 
 -- Stations the anomaly agent flags as broken rather than busy. llm is false when the rules
--- alone reported it. On a keyspace created earlier, add it with ALTER TABLE ... ADD llm boolean.
+-- alone reported it, and model names the model that decided and where it ran, local or hosted.
+-- On a keyspace created earlier, add them with ALTER TABLE ... ADD llm boolean and ADD model text.
 CREATE TABLE IF NOT EXISTS station_anomalies (
   day date,
   detected_at timestamp,
@@ -114,6 +131,7 @@ CREATE TABLE IF NOT EXISTS station_anomalies (
   kind text,
   reason text,
   llm boolean,
+  model text,
   PRIMARY KEY ((day), detected_at, station_id)
 ) WITH CLUSTERING ORDER BY (detected_at DESC, station_id ASC);
 

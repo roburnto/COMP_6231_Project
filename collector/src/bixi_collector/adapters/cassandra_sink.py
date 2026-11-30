@@ -1,4 +1,4 @@
-"""Storage of station status snapshots in Cassandra."""
+"""Storage of station status and system alert snapshots in Cassandra."""
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -9,10 +9,21 @@ from bixi_collector.adapters.cassandra_write_error import CassandraWriteError
 from bixi_collector.domain.cassandra_request import CassandraRequest
 from bixi_collector.domain.snapshot import Snapshot
 from bixi_collector.domain.station_status_row import StationStatusRow
+from bixi_collector.domain.system_alert_row import SystemAlertRow
 from bixi_collector.ports.request_runner import RequestRunner
 from bixi_collector.services.station_status_rows import station_status_rows
+from bixi_collector.services.system_alert_rows import system_alert_rows
 
 STATION_STATUS_FEED = "station_status"
+SYSTEM_ALERTS_FEED = "system_alerts"
+
+# A snapshot clears the alerts partition just before writing its own alerts, so the table
+# holds exactly the newest snapshot's list and an older replayed snapshot changes nothing.
+ALERTS_CLEAR = "DELETE FROM system_alerts USING TIMESTAMP ? WHERE feed = ?"
+ALERT_INSERT = (
+    "INSERT INTO system_alerts (feed, alert_id, type, station_ids, summary, description,"
+    " starts_at, ends_at, last_updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) USING TIMESTAMP ?"
+)
 
 # The write time is the fetch time, so replaying an older snapshot never overwrites newer state.
 HISTORY_INSERT = (
@@ -54,10 +65,11 @@ def _value(value: Any) -> Any:
 
 
 class CassandraSink:
-    """Writes each station of a station_status snapshot to the history and latest tables.
+    """Writes station_status snapshots to the status tables and system_alerts to its table.
 
     Other feeds are ignored. A station's history row is keyed by its own
-    last_reported time, so writing the same snapshot twice changes nothing.
+    last_reported time, and every write is stamped with the fetch time, so writing the same
+    snapshot twice changes nothing.
     """
 
     def __init__(
@@ -79,11 +91,15 @@ class CassandraSink:
         self._history.is_idempotent = True
         self._latest = session.prepare(LATEST_INSERT)
         self._latest.is_idempotent = True
+        self._alerts_clear = session.prepare(ALERTS_CLEAR)
+        self._alerts_clear.is_idempotent = True
+        self._alert = session.prepare(ALERT_INSERT)
+        self._alert.is_idempotent = True
         # Each station's last history key written, so an unchanged station is not rewritten.
         self._written: dict[str, datetime] = {}
 
     def write(self, snapshot: Snapshot) -> None:
-        """Write one station_status snapshot.
+        """Write one station_status or system_alerts snapshot.
 
         Args:
             snapshot: The snapshot to store. Other feeds are ignored.
@@ -91,6 +107,9 @@ class CassandraSink:
         Raises:
             CassandraWriteError: If any of the snapshot's writes failed.
         """
+        if snapshot.feed == SYSTEM_ALERTS_FEED:
+            self._write_alerts(snapshot)
+            return
         if snapshot.feed != STATION_STATUS_FEED:
             return
         rows = station_status_rows(snapshot)
@@ -114,6 +133,57 @@ class CassandraSink:
                 f"{failed} of {len(records)} writes failed for the snapshot fetched at "
                 f"{snapshot.fetched_at.isoformat()}"
             )
+
+    def _write_alerts(self, snapshot: Snapshot) -> None:
+        """Replace the stored alerts with the snapshot's list.
+
+        Args:
+            snapshot: A system_alerts snapshot.
+
+        Raises:
+            CassandraWriteError: If any of the snapshot's writes failed.
+        """
+        timestamp = write_timestamp(snapshot.fetched_at)
+        requests = [
+            CassandraRequest(
+                "clear_system_alerts",
+                self._alerts_clear,
+                (timestamp - 1, SYSTEM_ALERTS_FEED),
+                self._consistency,
+            )
+        ]
+        requests += [self._alert_request(row, timestamp) for row in system_alert_rows(snapshot)]
+        records = self._runner.run(requests)
+        failed = sum(1 for record in records if not record.success)
+        if failed:
+            raise CassandraWriteError(
+                f"{failed} of {len(records)} alert writes failed for the snapshot fetched at "
+                f"{snapshot.fetched_at.isoformat()}"
+            )
+
+    def _alert_request(self, row: SystemAlertRow, timestamp: int) -> CassandraRequest:
+        """Build the insert for one alert.
+
+        Args:
+            row: The alert.
+            timestamp: Write timestamp in microseconds.
+
+        Returns:
+            The request.
+        """
+        parameters = (
+            SYSTEM_ALERTS_FEED,
+            row.alert_id,
+            _value(row.type),
+            set(row.station_ids),
+            _value(row.summary),
+            _value(row.description),
+            _value(row.starts_at),
+            _value(row.ends_at),
+            _value(row.last_updated),
+            timestamp,
+        )
+        return CassandraRequest("insert_system_alert", self._alert, parameters, self._consistency)
 
     def _history_request(self, row: StationStatusRow, timestamp: int) -> CassandraRequest:
         """Build the history insert for one station.

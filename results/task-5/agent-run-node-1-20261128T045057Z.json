@@ -1,0 +1,67 @@
+{
+  "agent_id": "node-1",
+  "deployment": "one-device",
+  "started_at": "2026-11-28T04:33:09.567640+00:00",
+  "ended_at": "2026-11-28T04:50:57.554341+00:00",
+  "cycles": 107,
+  "cycle_ms": {
+    "p50": 1960.88,
+    "p95": 2589.762,
+    "p99": 2831.372,
+    "max": 2854.859
+  },
+  "plan_ms": {
+    "p50": 536.612,
+    "p95": 1150.054,
+    "p99": 1317.748,
+    "max": 1537.294
+  },
+  "plans": 318,
+  "stale_plans": 0,
+  "failed_zones": 0,
+  "moves": 2968,
+  "bikes_moved": 10600,
+  "mean_drift_bikes": 0.002,
+  "takeovers": [
+    {
+      "zone": "southwest",
+      "previous_holder": "node-4",
+      "claimed_at": "2026-11-28T04:33:19.626831+00:00",
+      "seconds": 14.429
+    },
+    {
+      "zone": "downtown",
+      "previous_holder": "node-4",
+      "claimed_at": "2026-11-28T04:33:19.626831+00:00",
+      "seconds": 14.388
+    },
+    {
+      "zone": "west",
+      "previous_holder": "node-4",
+      "claimed_at": "2026-11-28T04:33:19.626831+00:00",
+      "seconds": 14.402
+    }
+  ],
+  "contract_net": {
+    "calls": 0,
+    "bids": 0,
+    "awards": 0,
+    "traded_moves": 0,
+    "traded_bikes": 0
+  },
+  "anomaly": {
+    "cycles": 0,
+    "suspects": 0,
+    "anomalies_by_model": 0,
+    "anomalies_by_rules": 0,
+    "cleared": 0,
+    "model_unavailable": 0,
+    "no_verdict": 0,
+    "tool_calls": 0,
+    "tool_errors": 0,
+    "model_requests": 0,
+    "model_ms": null,
+    "prompt_tokens": 0,
+    "completion_tokens": 0
+  }
+}

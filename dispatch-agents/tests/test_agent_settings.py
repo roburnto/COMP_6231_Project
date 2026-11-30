@@ -43,3 +43,28 @@ def test_tender_must_outlast_its_bid_window() -> None:
                 "AGENT_TENDER_TTL_SECONDS": "25",
             }
         )
+
+
+def test_hosted_model_is_off_unless_named_and_its_key_is_never_shown() -> None:
+    """No hosted model without a name, and the key is left out of the settings' text form."""
+    plain = AgentSettings.from_env({"CASSANDRA_CONTACT_POINTS": "a"})
+    hosted = AgentSettings.from_env(
+        {
+            "CASSANDRA_CONTACT_POINTS": "a",
+            "HOSTED_LLM_MODEL": "some/model",
+            "HOSTED_LLM_API_KEY": "secret-value",
+            "LLM_ORDER": "hosted, local",
+        }
+    )
+
+    assert plain.hosted_llm_model is None and plain.llm_order == ("local", "hosted")
+    assert hosted.hosted_llm_url == "https://openrouter.ai/api/v1"
+    assert hosted.llm_order == ("hosted", "local")
+    assert "secret-value" not in repr(hosted)
+
+
+@pytest.mark.parametrize("order", ["local,local", "cloud", ""])
+def test_model_order_must_name_known_kinds_once(order: str) -> None:
+    """An unknown or repeated kind of model is refused."""
+    with pytest.raises(ValueError, match="LLM_ORDER"):
+        AgentSettings.from_env({"CASSANDRA_CONTACT_POINTS": "a", "LLM_ORDER": order})

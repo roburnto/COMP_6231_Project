@@ -1,6 +1,6 @@
 # Keeping BIXI Moving
 
-A fault-tolerant distributed system that warns BIXI Montréal's rebalancing crews which stations are about to run out of bikes or docks. Live station status streams into a replicated Cassandra cluster. Ray trains a shared demand model across the nodes, and a dispatch board ranks the stations at risk, staying up while nodes fail. Everything runs in Docker, on one machine or across four laptop VMs. Built for COMP 6231 (Distributed Systems), Fall 2026, Team 7.
+A fault-tolerant distributed system that warns BIXI Montréal's rebalancing crews which stations are about to run out of bikes or docks. Live station status streams into a replicated Cassandra cluster. Ray trains a shared demand model across the nodes, and a dispatch board ranks the stations at risk, staying up while nodes fail. Everything runs in Docker, on one machine or across VMs on several devices. Built for COMP 6231 (Distributed Systems), Fall 2026, Team 7.
 
 ```mermaid
 flowchart LR
@@ -27,7 +27,7 @@ flowchart LR
 
 ## Measured Results
 
-All of these were measured on the one-device cluster (four Cassandra and four Ray nodes in Docker on one machine), not yet on laptops.
+All of these were measured on the one-device cluster (four Cassandra and four Ray nodes in Docker on one machine), not yet across devices.
 
 |Experiment|Result|
 |-|-|
@@ -51,11 +51,11 @@ You only need Docker with Compose.
 |`collector/`|GBFS feed collector, live Cassandra writer, replay and consistency benchmark|Built|
 |`cassandra/`|Keyspace and table definitions|Built|
 |`common/`|Shared Cassandra connection, request logging, settings parsing, leases, the role runner and the node registry|Built|
-|`cluster/`|The one node definition, with overlays for one device or one node per laptop VM|One device built, laptops not tested|
+|`cluster/`|The one node definition, with overlays for one device or one node per VM|One device built, several devices not tested|
 |`pipeline/`|Ray jobs that clean the trip CSVs and load Cassandra|Built|
 |`forecasting/`|Distributed LightGBM training on Ray|Built|
 |`dispatch-board/`|Page that ranks stations about to run out of bikes or docks|Built|
-|`dispatch-agents/`|Agent containers that lease zones, plan truck moves and trade moves between zones|Zone agents and contract net built. The local model not built|
+|`dispatch-agents/`|Agent containers that lease zones, plan truck moves, trade moves between zones and investigate anomalies with a local or hosted model|Built, except the model's award reasons and the replay scorer|
 |`results/`|JSON reports from every run|Built|
 |`data/`|Raw data, not tracked by git ([format](data/README.md))|Not tracked|
 |`proposal/`|Project proposal (LaTeX)|Built|
@@ -120,7 +120,7 @@ Every machine runs the same node, defined once in `cluster/node.yml`, so scaling
 |Local model|Only with the `model` profile, on a node with about 4 GB to spare|
 |Archive uploader|Only with the `archive` profile. It uploads only the files this node recorded|
 
-Each role announces itself in `node_registry` with a TTL, so a query shows which nodes are live and what runs on them. Single-holder roles are claimed in `agent_leases` with lightweight transactions, the same way zones are. Application code only reads `CASSANDRA_CONTACT_POINTS`, `RAY_ADDRESS` and `TRIP_DATA_DIR`, so the same code runs on one device or on laptops.
+Each role announces itself in `node_registry` with a TTL, so a query shows which nodes are live and what runs on them. Single-holder roles are claimed in `agent_leases` with lightweight transactions, the same way zones are. Application code only reads `CASSANDRA_CONTACT_POINTS`, `RAY_ADDRESS` and `TRIP_DATA_DIR`, so the same code runs on one device or across devices.
 
 ### One device
 
@@ -138,7 +138,7 @@ Give `up` a count to start a different number of nodes, such as `cluster/one-dev
 NODE="docker compose -f cluster/node.yml -f cluster/one-device.yml --env-file cluster/local.env"
 ```
 
-Node N's board is at `http://127.0.0.1:808N`. The Ray Dashboard is at <http://127.0.0.1:8265>. On laptops, use any VM's address instead.
+Node N's board is at `http://127.0.0.1:<8080 + N>`, so node 1 is on 8081. A node started by hand without `BOARD_HOST_PORT` gets a free port, shown by `docker port comp6231-bixi-dispatch-board-N`. The Ray Dashboard is at <http://127.0.0.1:8265>. Across devices, use any VM's address instead.
 
 Add the fifth node with the same command. It streams its share of the data, which took about 2 minutes on one device:
 
@@ -162,24 +162,24 @@ docker start comp6231-bixi-cassandra-4
 
 Stopping a node's project keeps its data. Add `-v` only to delete it.
 
-### Laptops
+### Several devices
 
-Not tested on real laptops yet. Only the configuration has been validated.
+Not tested across real devices yet. Only the configuration has been validated.
 
-On each VM:
+Each device runs one Ubuntu VM with Docker, bridged to the same router: VirtualBox on a Windows PC or laptop, or a Proxmox VM. Give each VM a fixed address, since Cassandra identifies nodes by IP. On each VM:
 
 1. Copy `cluster/lan.env.example` to `cluster/lan.env` and set `NODE_NUMBER` and `NODE_IP`.
 2. Copy the trip CSVs to `data/raw/trip_history/`.
 3. Allow all traffic between VMs on the router's subnet. Cassandra and Ray both use several ports.
 
-Start the first VM with the seed profile, then the others one at a time:
+A node needs about 3.5 GB with the small sizes in `cluster/lan.env.example`, and about 7 GB with its defaults. A model needs about 4 GB more. Start the first VM with the seed profile, then the others one at a time, each once the previous one shows `UN` in `nodetool status`:
 
 ```bash
 docker compose -f cluster/node.yml -f cluster/lan.yml --env-file cluster/lan.env --profile seed up -d --build
 docker compose -f cluster/node.yml -f cluster/lan.yml --env-file cluster/lan.env up -d --build
 ```
 
-The commands in the rest of this README use `$NODE` for one device. On a laptop, use `docker compose -f cluster/node.yml -f cluster/lan.yml --env-file cluster/lan.env` instead.
+The commands in the rest of this README use `$NODE` for one device. On a VM, use `docker compose -f cluster/node.yml -f cluster/lan.yml --env-file cluster/lan.env` instead.
 
 ## Loading the trip data
 
@@ -232,7 +232,7 @@ Each run writes a report to `results/task-3/training-<time>.json`. Pass settings
 
 ## Writing station status to Cassandra
 
-On a cluster node, the collector that holds the collector role also writes every `station_status` snapshot to `station_status_history` and `station_status_latest` at `QUORUM`, so BIXI is polled once for the whole cluster. Cassandra writes run on their own thread and never delay or block the raw files. If the role holder stops, another node takes over within one lease TTL and resumes after the last snapshot it can see in its archive. On laptops each node only sees its own archive, so one unchanged snapshot per feed may be stored twice at a handover.
+On a cluster node, the collector that holds the collector role also writes every `station_status` snapshot to `station_status_history` and `station_status_latest` at `QUORUM`, so BIXI is polled once for the whole cluster. Cassandra writes run on their own thread and never delay or block the raw files. If the role holder stops, another node takes over within one lease TTL and resumes after the last snapshot it can see in its archive. Across devices each node only sees its own archive, so one unchanged snapshot per feed may be stored twice at a handover.
 
 Each node names its files `hour=HH.node=node-N.jsonl.gz`, so an hour recorded partly on two nodes keeps both parts, and the readers merge them in fetch order. A collector started without `NODE_ID`, like the standalone one in `docker-compose.yml`, keeps the plain `hour=HH.jsonl.gz` name and always polls. Run the standalone collector only when no cluster is running, so there is still one collector.
 
@@ -261,10 +261,10 @@ Results go to `results/task-2/`. The live writer appends one summary line per mi
 
 With the cluster running, the board ranks in-service stations by how close they are to running out of bikes or docks within the hour. It uses each station's latest state and its forecast for that hour. It reads at `QUORUM`. If any `QUORUM` read fails, it reads again at `ONE` and shows a "possibly stale" banner, and the next refresh tries `QUORUM` again.
 
-Every node serves the board, so any node shows the same page. On one device, node N's page is at `http://127.0.0.1:808N` and its data at `http://127.0.0.1:808N/api/board`. Forecasts only exist for the hours the last forecasting run covered. To show one of them, set `BOARD_FORECAST_HOUR`; without a forecast, a station is ranked on its current counts alone.
+Every node serves the board, so any node shows the same page. On one device, node N's page is on host port 8080 + N, and its data at `/api/board`. Forecasts only exist for the hours the last forecasting run covered. To show one of them, set `BOARD_FORECAST_HOUR`; without a forecast, a station is ranked on its current counts alone.
 
 ```bash
-BOARD_FORECAST_HOUR=2026-11-13T20:00:00Z NODE_NUMBER=1 $NODE up -d dispatch-board
+BOARD_FORECAST_HOUR=2026-11-13T20:00:00Z NODE_NUMBER=1 BOARD_HOST_PORT=8081 $NODE up -d dispatch-board
 ```
 
 Each read is logged to `results/task-2/dispatch-board-node-N.jsonl`, which is not tracked by git. Each board reads about 2,200 rows per refresh, or about 2 MB per minute, so delete the file between experiments.
@@ -317,8 +317,48 @@ Each request is logged to `results/task-5/dispatch-agent-<id>.jsonl`, which is n
 - drift between expected and observed bikes
 - each takeover, with the time from the previous holder's last renewal
 - contract-net calls, bids, awards, and traded moves and bikes
+- the anomaly work described below, while it held the role
 
 If too few replicas of a zone's lease are up for a lightweight transaction, the agent keeps planning the zone until its lease would have expired, then stops. No other agent can claim the zone until the replicas return. Leases favour safety over availability.
+
+### Anomaly agent and models
+
+Every agent competes for the `role:anomaly` lease, and only its holder investigates, once every `ANOMALY_CYCLE_SECONDS`. Each cycle it reads the latest state, BIXI's alerts and today's anomalies at `QUORUM`, or at `ONE` if that fails. Rules then pick up to `ANOMALY_MAX_SUSPECTS` stations that look broken rather than busy:
+
+- named in an active alert in `system_alerts`, which the collector fills from the `system_alerts` feed
+- stuck: no plausible report for `ANOMALY_STUCK_HOURS`, or a `last_reported` near 1970
+- silent while busy: no report for `ANOMALY_QUIET_HOURS` while the forecast hour expects at least `ANOMALY_BUSY_TRIPS` trips
+
+Stations that report themselves as not installed are already known to be out of service, so they are skipped.
+
+The holder investigates each suspect with a model in a tool-use loop of at most `LLM_MAX_STEPS` requests. Its read-only tools are `get_status_history`, `get_forecast`, `get_alerts` and `get_neighbours`, which lists stations within 500 m and the stations most trips go to from `station_pair_flows`. Every call is checked against the tool's schema, and a bad call goes back to the model as a tool error. The model finishes with `report_anomaly(kind, reason)`:
+
+- An anomaly goes to `station_anomalies` with `llm` true and `model` naming the model and where it ran.
+- A station the model judges `normal` is cleared for the rest of the day and not stored.
+- If a model fails, the same suspect goes to the next model, and the failed one is skipped for the rest of the cycle.
+- If no model is offered, every one fails, or the one answering never reports, the rule's own finding is stored with `llm` false. Truck planning never waits on a model.
+
+Models come from two places, tried in the order `LLM_ORDER` sets, local first by default.
+
+Any node can run a local model with the `model` profile. Its agent checks the model every `ROLE_INTERVAL_SECONDS` and, while the weights are pulled and it answers, announces its URL and name as `llm_url` and `llm_model` in `node_registry`. The anomaly holder uses its own node's model if there is one, or else any node's. Pull the weights once, about 2 GB, into the node's volume:
+
+```bash
+NODE_NUMBER=4 BOARD_HOST_PORT=8084 $NODE --profile model up -d local-llm
+docker exec comp6231-bixi-local-llm-4 ollama pull qwen2.5:3b
+docker exec comp6231-bixi-cassandra-1 cqlsh -e "SELECT station_id, kind, llm, reason FROM bixi.station_anomalies LIMIT 10"
+```
+
+A hosted model is any OpenAI-compatible API, OpenRouter by default. Set it in `.env`, which only the agent reads, on each node that should use it. The key never enters the registry, so a node without it never uses the hosted model:
+
+```text
+HOSTED_LLM_MODEL=<a model with tool calling>
+HOSTED_LLM_API_KEY=<your key>
+LLM_ORDER=local,hosted
+```
+
+With no internet, the hosted model fails like any other and the next model or the rules decide.
+
+On a keyspace made before these columns were added, run `ALTER TABLE bixi.station_anomalies ADD llm boolean` and `ALTER TABLE bixi.station_anomalies ADD model text` once. The run report adds the anomaly cycles, suspects, verdicts by the model and by the rules, cleared suspects, tool calls and errors, model latency and tokens, and verdicts, requests and latency for each model.
 
 |Setting|Default|Purpose|
 |-|-|-|
@@ -331,6 +371,18 @@ If too few replicas of a zone's lease are up for a lightweight transaction, the 
 |`AGENT_CALLS_PER_ZONE`|`3`|Contract-net calls a zone posts per cycle|
 |`AGENT_TENDER_TTL_SECONDS`|`600`|Lifetime of calls, bids and awards, at least three cycles|
 |`AGENT_FORECAST_HOUR`|Current hour|Fixed forecast hour, for hours a forecasting run covered|
+|`ANOMALY_CYCLE_SECONDS`|`60`|Time between anomaly cycles on the role holder|
+|`ANOMALY_MAX_SUSPECTS`|`3`|Suspects investigated per cycle|
+|`ANOMALY_STUCK_HOURS`|`24`|Hours without a report that make a station stuck|
+|`ANOMALY_QUIET_HOURS`|`3`|Hours without a report that make a busy station suspect|
+|`ANOMALY_BUSY_TRIPS`|`4`|Forecast trips in the hour that make a station busy|
+|`LLM_MODEL`|`qwen2.5:3b`|Local model a node with the `model` profile serves|
+|`LLM_TIMEOUT_SECONDS`|`120`|Longest wait for one model reply|
+|`LLM_MAX_STEPS`|`6`|Model requests per suspect|
+|`LLM_ORDER`|`local,hosted`|Kinds of model to try, in order. Either may be left out. Set in `.env`|
+|`HOSTED_LLM_MODEL`|None|Hosted model name. No hosted model unless set. Set in `.env`|
+|`HOSTED_LLM_URL`|`https://openrouter.ai/api/v1`|Base URL of an OpenAI-compatible API. Set in `.env`|
+|`HOSTED_LLM_API_KEY`|None|Key for the hosted API, only in `.env`|
 
 ## Development
 

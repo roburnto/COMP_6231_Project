@@ -1,0 +1,38 @@
+@startuml agent-cycle
+' UML activity diagram of one dispatch agent's cycle, the loop every node's agent runs.
+!theme plain
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 11
+skinparam shadowing false
+
+start
+:Renew held zone leases and claim free ones,
+each a lightweight transaction;
+repeat :Take the next zone this agent holds;
+  :Read each station's latest state and forecast;
+  if (QUORUM read succeeds?) then (yes)
+    :Fresh state;
+  else (no)
+    :Read at ONE and mark the plan stale;
+  endif
+  :Compare with what the last cycle expected (drift);
+  :Plan truck moves by min-cost flow
+  from surplus to at-risk stations;
+  :Write dispatch_plans;
+repeat while (more zones held?) is (yes)
+->no;
+if (any zone read at QUORUM?) then (yes)
+  partition "Contract net between zones" {
+    :Award own calls whose bid window has passed
+    to the lowest bid, by lightweight transaction;
+    :Store awarded moves in this agent's zones;
+    :Bid on other zones' open calls
+    from the nearest spare station;
+    :Post calls for stations still short;
+  }
+else (no)
+endif
+:Wait for the next cycle;
+stop
+
+@enduml
