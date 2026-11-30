@@ -1,36 +1,93 @@
-"""Answers requests for the board page and its data."""
+"""Answers requests for the board and Cluster View pages and their data."""
 
 import json
+import logging
+from datetime import date
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+logger = logging.getLogger(__name__)
 
 
 class BoardRequestHandler(BaseHTTPRequestHandler):
-    """Serves "/" as the page and "/api/board" as the latest snapshot in JSON."""
+    """Serves the board at "/" and "/api/board", and the Cluster View at "/cluster".
+
+    "/api/cluster" gives the latest cluster snapshot, and "/api/cluster/replicas" the replicas
+    of the station-day named by its "station_id" and "day" query parameters.
+    """
 
     def do_GET(self) -> None:  # noqa: N802
         """Answer a GET request."""
-        path = self.path.split("?", 1)[0]
-        if path == "/":
+        url = urlsplit(self.path)
+        if url.path == "/":
             self._send(HTTPStatus.OK, "text/html; charset=utf-8", self.server.page)
-        elif path == "/api/board":
-            snapshot = self.server.refresher.snapshot()
-            if snapshot is None:
-                body = json.dumps({"error": "The first refresh has not finished yet."})
-                self._send(HTTPStatus.SERVICE_UNAVAILABLE, "application/json", body.encode())
-            else:
-                body = json.dumps(snapshot.to_dict())
-                self._send(HTTPStatus.OK, "application/json", body.encode())
+        elif url.path == "/cluster":
+            self._send(HTTPStatus.OK, "text/html; charset=utf-8", self.server.cluster_page)
+        elif url.path == "/api/board":
+            self._send_snapshot(self.server.refresher.snapshot())
+        elif url.path == "/api/cluster":
+            self._send_snapshot(self.server.cluster_refresher.snapshot())
+        elif url.path == "/api/cluster/replicas":
+            self._send_replicas(parse_qs(url.query))
         else:
             self._send(HTTPStatus.NOT_FOUND, "text/plain; charset=utf-8", b"Not found\n")
 
     def log_message(self, format: str, *args: object) -> None:
-        """Silence the default per-request access log, since the page polls every few seconds.
+        """Silence the default per-request access log, since the pages poll every few seconds.
 
         Args:
             format: The message format.
             *args: Values for the format.
         """
+
+    def _send_snapshot(self, snapshot: Any) -> None:
+        """Send a refresher's latest snapshot, or 503 before its first refresh.
+
+        Args:
+            snapshot: The snapshot, with a to_dict method, or None.
+        """
+        if snapshot is None:
+            self._send_json(
+                HTTPStatus.SERVICE_UNAVAILABLE, {"error": "The first refresh has not finished yet."}
+            )
+        else:
+            self._send_json(HTTPStatus.OK, snapshot.to_dict())
+
+    def _send_replicas(self, query: dict[str, list[str]]) -> None:
+        """Send the replicas of one station-day.
+
+        Args:
+            query: The parsed query string.
+        """
+        station_id = query.get("station_id", [""])[0].strip()
+        try:
+            day = date.fromisoformat(query.get("day", [""])[0])
+        except ValueError:
+            day = None
+        if not station_id or day is None:
+            self._send_json(
+                HTTPStatus.BAD_REQUEST, {"error": "Give station_id and day as YYYY-MM-DD."}
+            )
+            return
+        try:
+            replicas = self.server.cluster_source.replicas(station_id, day)
+        # The ring may not be known yet, and the page must show why rather than drop.
+        except Exception as error:
+            logger.warning("Replica lookup failed: %s", error)
+            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(error)})
+            return
+        self._send_json(HTTPStatus.OK, replicas.to_dict())
+
+    def _send_json(self, status: HTTPStatus, value: Any) -> None:
+        """Send a JSON response.
+
+        Args:
+            status: The HTTP status.
+            value: JSON-compatible content.
+        """
+        self._send(status, "application/json", json.dumps(value).encode())
 
     def _send(self, status: HTTPStatus, content_type: str, body: bytes) -> None:
         """Write a complete response.

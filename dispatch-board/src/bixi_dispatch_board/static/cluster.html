@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BIXI Cluster View</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --fg: #1d1d1b; --muted: #6b6b66; --line: #dcdcd6; --panel: #ffffff;
+    --down: #b3261e; --ok: #2e7d32; --mark: #fff3c4; --bar: #1f5fbf;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161615; --fg: #ececea; --muted: #a0a09a; --line: #34342f; --panel: #1e1e1c;
+      --down: #ff8a80; --ok: #81c784; --mark: #4a3f14; --bar: #82b1ff; }
+  }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg);
+    font: 14px/1.4 system-ui, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 8px; }
+  a { color: var(--bar); }
+  .meta, .note { color: var(--muted); }
+  .meta { margin-bottom: 12px; }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px; }
+  .wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .up { color: var(--ok); font-weight: 600; }
+  .down { color: var(--down); font-weight: 600; }
+  tr.replica td { background: var(--mark); }
+  .big { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .bar { height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; margin: 6px 0; }
+  .bar div { height: 100%; background: var(--bar); width: 0; }
+  form { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  input, button { font: inherit; padding: 4px 6px; }
+</style>
+</head>
+<body>
+<h1>BIXI Cluster View</h1>
+<div class="meta"><span id="meta">Waiting for the first refresh…</span> · <a href="/">Dispatch board</a></div>
+<div class="grid">
+  <section>
+    <h2>Cassandra ring <span class="note" id="ring-summary"></span></h2>
+    <div class="wrap"><table>
+      <thead><tr><th>Address</th><th>State</th><th>Rack</th>
+        <th class="num">Tokens</th><th class="num">Owns (effective)</th></tr></thead>
+      <tbody id="hosts"></tbody>
+    </table></div>
+    <p class="note">As the driver sees it. A joining node appears once it finishes streaming,
+      and every node's share drops.</p>
+  </section>
+  <section>
+    <h2>Replicas of a station-day</h2>
+    <form id="replica-form">
+      <input id="station" list="stations" placeholder="Station ID" required size="12">
+      <datalist id="stations"></datalist>
+      <input id="day" type="date" required>
+      <button>Find replicas</button>
+    </form>
+    <div id="replicas" class="note">The nodes holding a partition of station_status_history,
+      like nodetool getendpoints. They are highlighted in the ring.</div>
+  </section>
+  <section>
+    <h2>This board's reads <span class="note" id="window"></span></h2>
+    <div class="wrap"><table>
+      <thead><tr><th>Level</th><th class="num">Succeeded</th><th class="num">Failed</th><th>Errors</th></tr></thead>
+      <tbody id="requests"></tbody>
+    </table></div>
+  </section>
+  <section>
+    <h2>Live writer</h2>
+    <div id="writer" class="note">No live writer is reporting.</div>
+    <h2 style="margin-top:12px">Trip pipeline</h2>
+    <div id="pipeline" class="note">No load is running.</div>
+  </section>
+  <section style="grid-column: 1 / -1">
+    <h2>Nodes and roles <span class="note">(node_registry)</span></h2>
+    <div class="wrap"><table>
+      <thead><tr><th>Node</th><th>Roles</th><th>Offers</th><th class="num">Last seen</th></tr></thead>
+      <tbody id="nodes"></tbody>
+    </table></div>
+  </section>
+</div>
+<script>
+  let replicaSet = new Set();
+  function cell(text, className) {
+    const td = document.createElement("td");
+    td.textContent = text;
+    if (className) td.className = className;
+    return td;
+  }
+  function row(...cells) {
+    const tr = document.createElement("tr");
+    tr.append(...cells);
+    return tr;
+  }
+  function percent(value) {
+    return value === null ? "–" : (value * 100).toFixed(1) + "%";
+  }
+  function showHosts(hosts) {
+    const up = hosts.filter(h => h.up).length;
+    document.getElementById("ring-summary").textContent = `${up} of ${hosts.length} up`;
+    document.getElementById("hosts").replaceChildren(...hosts.map(h => {
+      const state = h.up === null ? "unknown" : h.up ? "UP" : "DOWN";
+      const tr = row(cell(h.address), cell(state, h.up ? "up" : "down"), cell(h.rack || "–"),
+        cell(h.tokens, "num"), cell(percent(h.ownership), "num"));
+      if (replicaSet.has(h.address)) tr.className = "replica";
+      return tr;
+    }));
+  }
+  function showRequests(requests, window) {
+    document.getElementById("window").textContent = `(last ${window} s)`;
+    const levels = Object.keys(requests).sort();
+    const body = document.getElementById("requests");
+    if (!levels.length) { body.replaceChildren(row(cell("No reads yet", "note"))); return; }
+    body.replaceChildren(...levels.map(level => {
+      const counts = requests[level];
+      const errors = Object.entries(counts.errors).map(([name, n]) => `${name} ×${n}`).join(", ");
+      return row(cell(level), cell(counts.successes, "num"),
+        cell(counts.failures, counts.failures ? "num down" : "num"), cell(errors || "–"));
+    }));
+  }
+  function showNodes(nodes, now) {
+    const body = document.getElementById("nodes");
+    if (nodes === null) {
+      body.replaceChildren(row(cell("node_registry could not be read at QUORUM", "down")));
+      return;
+    }
+    const real = nodes.filter(n => n.node_id !== "pipeline");
+    body.replaceChildren(...real.map(n => {
+      const offers = Object.entries(n.capabilities).map(([k, v]) => `${k}=${v}`).join(", ");
+      const age = n.seen_at ? Math.max(0, Math.round((now - new Date(n.seen_at)) / 1000)) + " s ago" : "–";
+      return row(cell(n.node_id), cell(n.roles.join(", ")), cell(offers || "–"), cell(age, "num"));
+    }));
+    const writers = real.filter(n => "writes_per_second" in n.capabilities);
+    const writer = document.getElementById("writer");
+    if (writers.length) {
+      writer.className = "";
+      writer.replaceChildren(...writers.map(n => {
+        const div = document.createElement("div");
+        const big = document.createElement("span");
+        big.className = "big";
+        big.textContent = n.capabilities.writes_per_second;
+        div.append(big, ` writes/s at QUORUM from ${n.node_id}, ` +
+          `${n.capabilities.write_failures} failed (last 60 s window)`);
+        return div;
+      }));
+    } else {
+      writer.className = "note";
+      writer.textContent = "No live writer is reporting.";
+    }
+    const run = nodes.find(n => n.node_id === "pipeline");
+    const pipeline = document.getElementById("pipeline");
+    if (run && run.capabilities.chunks_total) {
+      const done = Number(run.capabilities.chunks_done);
+      const total = Number(run.capabilities.chunks_total);
+      pipeline.className = "";
+      pipeline.innerHTML = '<div class="bar"><div></div></div>';
+      pipeline.querySelector(".bar div").style.width = `${(100 * done / total).toFixed(1)}%`;
+      pipeline.append(done === total ? `${done} of ${total} chunks mapped, merging counts`
+        : `${done} of ${total} chunks done`);
+    } else {
+      pipeline.className = "note";
+      pipeline.textContent = "No load is running.";
+    }
+  }
+  async function refresh() {
+    const meta = document.getElementById("meta");
+    try {
+      const response = await fetch("/api/cluster", { cache: "no-store" });
+      const view = await response.json();
+      if (!response.ok) { meta.textContent = view.error; return; }
+      const now = new Date(view.generated_at);
+      meta.textContent = `Refreshed at ${now.toLocaleTimeString()}`;
+      showHosts(view.hosts);
+      showRequests(view.requests, view.window_seconds);
+      showNodes(view.nodes, now);
+    } catch (error) {
+      meta.textContent = "Cluster View unreachable: " + error;
+    }
+  }
+  async function loadStations() {
+    try {
+      const response = await fetch("/api/board", { cache: "no-store" });
+      if (!response.ok) return;
+      const board = await response.json();
+      document.getElementById("stations").replaceChildren(...board.rows.map(r => {
+        const option = document.createElement("option");
+        option.value = r.station_id;
+        option.label = r.name;
+        return option;
+      }));
+    } catch (error) { /* The list is only a convenience. */ }
+  }
+  async function lookup(event) {
+    if (event) event.preventDefault();
+    const station = document.getElementById("station").value.trim();
+    const day = document.getElementById("day").value;
+    const out = document.getElementById("replicas");
+    const query = new URLSearchParams({ station_id: station, day });
+    const response = await fetch("/api/cluster/replicas?" + query, { cache: "no-store" });
+    const result = await response.json();
+    if (!response.ok) { out.className = "down"; out.textContent = result.error; return; }
+    replicaSet = new Set(result.replicas);
+    out.className = "";
+    out.textContent = `Station ${result.station_id} on ${result.day}: token ${result.token}, ` +
+      `stored on ${result.replicas.join(", ")}`;
+    refresh();
+  }
+  // Today in Montreal, since station-days use the local day.
+  document.getElementById("day").value =
+    new Intl.DateTimeFormat("en-CA", { timeZone: "America/Montreal" }).format(new Date());
+  document.getElementById("replica-form").addEventListener("submit", lookup);
+  refresh();
+  loadStations();
+  setInterval(refresh, 2000);
+</script>
+</body>
+</html>

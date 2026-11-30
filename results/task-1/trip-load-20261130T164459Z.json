@@ -1,0 +1,37 @@
+{
+  "deployment": "one-device",
+  "total_rows": 1360911,
+  "years": {
+    "2025": {
+      "rows": 675701,
+      "malformed": 0,
+      "both_matched": 189964,
+      "start_only": 121693,
+      "end_only": 190482,
+      "neither_matched": 173562,
+      "excluded_from_counts": 8532,
+      "endpoints": 1345394,
+      "endpoints_matched": 692103,
+      "trip_rows": 0,
+      "endpoint_match_rate": 0.5144
+    },
+    "2026": {
+      "rows": 685210,
+      "malformed": 0,
+      "both_matched": 166421,
+      "start_only": 157287,
+      "end_only": 163096,
+      "neither_matched": 198406,
+      "excluded_from_counts": 7803,
+      "endpoints": 1367239,
+      "endpoints_matched": 653225,
+      "trip_rows": 0,
+      "endpoint_match_rate": 0.4778
+    }
+  },
+  "hourly_rows": 0,
+  "demand_rows": 0,
+  "flow_rows": 0,
+  "arrondissement_stations": 0,
+  "elapsed_seconds": 11.9
+}

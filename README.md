@@ -275,6 +275,20 @@ Each read is logged to `results/task-2/dispatch-board-node-N.jsonl`, which is no
 |`BOARD_TOP`|`25`|Stations shown|
 |`BOARD_READ_CONCURRENCY`|`64`|Reads in flight|
 |`CASSANDRA_REQUEST_TIMEOUT_SECONDS`|`5`|Client timeout per read|
+|`CLUSTER_REFRESH_SECONDS`|`2`|Time between Cluster View refreshes|
+
+### Cluster View
+
+Cassandra has no dashboard, so every board also serves a Cluster View at `/cluster`, with its data at `/api/cluster`. It needs no `nodetool` or Docker access:
+
+|Panel|What it shows|Source|
+|-|-|-|
+|Cassandra ring|Each node's address, `UP` or `DOWN`, tokens and effective ownership, as `nodetool status` gives them. A joining node appears once it has finished streaming, and every node's share drops|The driver's cluster metadata|
+|Replicas of a station-day|The token and the nodes holding one `station_status_history` partition, as `nodetool getendpoints` gives them, highlighted in the ring. Also at `/api/cluster/replicas?station_id=…&day=YYYY-MM-DD`|The driver's token map|
+|This board's reads|Successes and failures in the last 60 s per consistency level, with error types such as `Unavailable`|The board's own requests|
+|Live writer|Writes per second and failures from the collector role's last 60 s window|`writes_per_second` and `write_failures` in `node_registry`|
+|Trip pipeline|Chunks done out of the total while a load runs|The `pipeline` entry in `node_registry`, which expires 5 minutes after the last update|
+|Nodes and roles|Each node's roles, what it offers, such as `board_port` or `llm_url`, and when it last announced itself|`node_registry`|
 
 ## Dispatch agents
 

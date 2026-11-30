@@ -17,6 +17,7 @@ def test_defaults() -> None:
     assert settings.results_dir == Path("/results/task-2")
     assert settings.deployment == "one-device"
     assert settings.forecast_hour is None
+    assert settings.cluster_refresh_seconds == 2
 
 
 def test_a_fixed_forecast_hour_is_rounded_down_in_utc() -> None:

@@ -6,7 +6,7 @@ import os
 import signal
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -148,6 +148,7 @@ def _collector_role(
     node_id: str,
     active: threading.Event,
     stop: threading.Event,
+    write_rate: Callable[[], Mapping[str, str]],
 ) -> threading.Thread:
     """Start the thread that keeps this node's claim on the collector role.
 
@@ -160,6 +161,7 @@ def _collector_role(
         node_id: ID of this node.
         active: Set while this node holds the collector role.
         stop: Set to end the thread, which then releases the role.
+        write_rate: The live writer's latest rate, announced with the role for the Cluster View.
 
     Returns:
         The started thread.
@@ -197,6 +199,7 @@ def _collector_role(
                 roles.interval_seconds,
                 roles.ttl_seconds,
                 lease=lease,
+                capabilities=write_rate,
                 active=active,
             )
             runner.start(stop)
@@ -260,16 +263,6 @@ def main() -> None:
     logger.info("Discovered %d feeds: %s", len(feeds), ", ".join(f.name for f in feeds))
 
     roles = RoleSettings.from_env(os.environ)
-    # On a cluster node the collector runs on every node, and only the holder of the
-    # collector role polls. Elsewhere it always polls, exactly as before.
-    active: threading.Event | None = None
-    role_thread: threading.Thread | None = None
-    if roles.node_id is not None and writer is not None:
-        active = threading.Event()
-        role_thread = _collector_role(writer, roles, roles.node_id, active, stop)
-    elif roles.node_id is not None:
-        logger.warning("NODE_ID is set without Cassandra, so this collector always polls")
-
     files = GzipJsonlSink(settings.output_dir, roles.node_id)
     sink: SnapshotSink = files
     background: BackgroundSink | None = None
@@ -290,6 +283,18 @@ def main() -> None:
             name="cassandra-writer",
         )
         sink = FanOutSink(files, [background])
+
+    # On a cluster node the collector runs on every node, and only the holder of the
+    # collector role polls. Elsewhere it always polls, exactly as before.
+    active: threading.Event | None = None
+    role_thread: threading.Thread | None = None
+    if roles.node_id is not None and writer is not None and summary is not None:
+        active = threading.Event()
+        role_thread = _collector_role(
+            writer, roles, roles.node_id, active, stop, summary.latest_rate
+        )
+    elif roles.node_id is not None:
+        logger.warning("NODE_ID is set without Cassandra, so this collector always polls")
     detector = DataHashChangeDetector()
     history = GzipJsonlHistory(settings.output_dir)
     timing = PollTiming(

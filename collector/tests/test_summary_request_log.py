@@ -111,3 +111,18 @@ def test_unwritable_file_never_raises(tmp_path: Path) -> None:
     clock.now = 60.0
     log.record(_record("upsert_status_latest", 1.0))
     log.close()
+
+
+def test_latest_rate_follows_the_last_window(tmp_path: Path) -> None:
+    """The announced rate comes from the last summary and drops out once writes stop."""
+    clock = _Clock()
+    log = SummaryRequestLog(tmp_path / "live-writer.jsonl", 60, clock)
+    assert log.latest_rate() == {}
+
+    log.record(_record("upsert_status_latest", 1.0))
+    clock.now = 60.0
+    log.record(_record("upsert_status_latest", 1.0, success=False))
+
+    assert log.latest_rate() == {"writes_per_second": "0.0", "write_failures": "1"}
+    clock.now = 181.0
+    assert log.latest_rate() == {}

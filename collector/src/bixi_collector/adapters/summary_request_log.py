@@ -48,6 +48,23 @@ class SummaryRequestLog:
         self._window_start: float | None = None
         self._latencies: defaultdict[tuple[str, str], list[float]] = defaultdict(list)
         self._failures: defaultdict[tuple[str, str], int] = defaultdict(int)
+        self._last: tuple[float, dict[str, Any]] | None = None
+
+    def latest_rate(self) -> dict[str, str]:
+        """Give the last finished window's write rate, for announcing in the node registry.
+
+        Returns:
+            "writes_per_second" and "write_failures" from the last summary, or nothing if
+            no summary was written in the last two windows, so a stopped writer drops out.
+        """
+        with self._lock:
+            if self._last is None or self._clock() - self._last[0] > 2 * self._interval:
+                return {}
+            summary = self._last[1]
+        return {
+            "writes_per_second": str(summary["requests_per_second"]),
+            "write_failures": str(summary["failures"]),
+        }
 
     def record(self, entry: RequestRecord) -> None:
         """Count one request, and write a summary if its window has ended.
@@ -64,7 +81,9 @@ class SummaryRequestLog:
             else:
                 self._failures[key] += 1
             if self._clock() - self._window_start >= self._interval:
-                self._append(self._take_summary())
+                summary = self._take_summary()
+                self._last = (self._clock(), summary)
+                self._append(summary)
 
     def close(self) -> None:
         """Write a summary of any requests counted since the last one."""
