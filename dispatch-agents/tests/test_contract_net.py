@@ -1,16 +1,14 @@
 """Tests for ContractNet, with two agents trading through an in-memory tender table."""
 
-import dataclasses
 import uuid
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from bixi_common.domain.station import Station
 
+from bixi_dispatch_agents.adapters.memory_tender_store import MemoryTenderStore
 from bixi_dispatch_agents.domain.agent_run_report import AgentRunReport
 from bixi_dispatch_agents.domain.plan_result import PlanResult
 from bixi_dispatch_agents.domain.station_balance import BIKES, DOCKS, StationBalance
-from bixi_dispatch_agents.domain.tender import Tender
-from bixi_dispatch_agents.domain.tender_bid import TenderBid
 from bixi_dispatch_agents.services.contract_net import ContractNet
 
 NOW = datetime(2026, 11, 13, 20, 41, 0, tzinfo=UTC)
@@ -30,88 +28,6 @@ SPARE = PlanResult(
         StationBalance("away", BIKES, 20),
     ),
 )
-
-
-class MemoryTenderStore:
-    """Keeps calls and bids in memory, awarding each call at most once.
-
-    Attributes:
-        calls: Calls by ID.
-        bids: Bids by call ID and bidder.
-        failing: Whether every request fails.
-    """
-
-    def __init__(self) -> None:
-        """Initialize an empty table."""
-        self.calls: dict[uuid.UUID, Tender] = {}
-        self.bids: dict[uuid.UUID, dict[str, TenderBid]] = {}
-        self.failing = False
-
-    def tenders(self, day: date) -> list[Tender] | None:
-        """Return the day's calls with their bids.
-
-        Args:
-            day: Montreal day.
-
-        Returns:
-            The calls, or None if failing.
-        """
-        if self.failing:
-            return None
-        return [
-            dataclasses.replace(t, bids=tuple(self.bids.get(t.tender_id, {}).values()))
-            for t in self.calls.values()
-            if t.day == day
-        ]
-
-    def post(self, tender: Tender, ttl_seconds: int) -> bool:
-        """Store a call.
-
-        Args:
-            tender: The call.
-            ttl_seconds: Ignored.
-
-        Returns:
-            True.
-        """
-        self.calls[tender.tender_id] = tender
-        return True
-
-    def bid(self, tender: Tender, bid: TenderBid, ttl_seconds: int) -> bool:
-        """Store a bid.
-
-        Args:
-            tender: The call.
-            bid: The bid.
-            ttl_seconds: Ignored.
-
-        Returns:
-            True.
-        """
-        self.bids.setdefault(tender.tender_id, {})[bid.bidder] = bid
-        return True
-
-    def award(
-        self, tender: Tender, bidder: str, awarded_at: datetime, ttl_seconds: int
-    ) -> bool | None:
-        """Award a call if it is still open.
-
-        Args:
-            tender: The call.
-            bidder: The winner.
-            awarded_at: Time of the award.
-            ttl_seconds: Ignored.
-
-        Returns:
-            Whether this award applied.
-        """
-        call = self.calls[tender.tender_id]
-        if call.awarded_to is not None:
-            return False
-        self.calls[tender.tender_id] = dataclasses.replace(
-            call, awarded_to=bidder, awarded_at=awarded_at
-        )
-        return True
 
 
 def make_net(store: MemoryTenderStore, report: AgentRunReport) -> ContractNet:

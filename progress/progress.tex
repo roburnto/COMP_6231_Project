@@ -10,7 +10,7 @@
 \begin{document}
 
 \title{Keeping BIXI Moving: Progress Report}
-\subtitle{COMP 6231, status as of 27 November 2026}
+\subtitle{COMP 6231, status as of 30 November 2026}
 
 \author{Abdullah Itani}
 \author{Mohamed Sanoko}
@@ -22,7 +22,7 @@
 }
 
 \begin{abstract}
-Tasks 1 to 3 of the project are built: the trip data pipeline, the live Cassandra writer with the dispatch board, and distributed demand forecasting. Task 5 is mostly built, with zone agents that lease zones, plan truck moves and trade moves between zones by contract net, and an anomaly agent that investigates suspect stations with a language model, local or hosted. Task 4 has started: every node now runs from one definition, and the move onto three devices remains. Every result in this report was measured on a one-device cluster of four Cassandra and four Ray nodes in Docker on one machine, so none has yet run over a real network. The report describes the architecture, the status of each task, the measured results, how the agents coordinate, how the system behaves under failures, and the work that remains.
+Tasks 1 to 3 of the project are built: the trip data pipeline, the live Cassandra writer with the dispatch board and its Cluster View, and distributed demand forecasting. Task 5 is mostly built, with zone agents that lease zones, plan truck moves and trade moves between zones by contract net, and an anomaly agent that investigates suspect stations with a language model, local or hosted. Task 4 has started: every node now runs from one definition, a capture command records node state during experiments, and the move onto three devices remains. Every result in this report was measured on a one-device cluster of four Cassandra and four Ray nodes in Docker on one machine, so none has yet run over a real network. The report describes the architecture, the status of each task, the measured results, how the agents coordinate, how the system behaves under failures, and the work that remains.
 \end{abstract}
 
 \maketitle
@@ -30,7 +30,7 @@ Tasks 1 to 3 of the project are built: the trip data pipeline, the live Cassandr
 
 \section{Summary}
 
-The system has every layer needed for the demo except the deployment across devices, the replay scorer, and the Cluster View page. The four distributed features of the proposal have each been shown at least once on one device:
+The system has every layer needed for the demo except the deployment across devices. The four distributed features of the proposal have each been shown at least once on one device:
 
 \begin{itemize}
   \item \textbf{Sharding:} Cassandra places each station-day partition on 3 of 4 nodes, and Ray splits the trip pipeline and model training across its workers.
@@ -60,6 +60,8 @@ Every service is a pluggable role, as Figure~\ref{fig:roles} shows. A service ru
   \Description{Class diagram: the collector, board and agent each use a RoleRunner, which announces through the NodeRegistry interface and, for a single-holder role, keeps a RoleLease over the LeaseStore interface. Cassandra classes implement both interfaces.}
   \label{fig:roles}
 \end{figure*}
+
+Roles are placed by what they need. Cassandra, the Ray workers and the boards run and work on every node, since none of them has a master. Zones are elected one at a time, so they spread over every agent, and contract net has no coordinator. Only two roles have a single elected holder: the collector, since two pollers would write every snapshot twice, and the anomaly investigator, so each suspect costs one model call. The Ray head alone is pinned to the first node without election. Ray keeps its cluster state in the head, so a newly elected head would start empty and the running jobs would rerun anyway. It serves only the batch pipeline and training, which are safe to rerun, never the live path.
 
 Figure~\ref{fig:dataflow} shows the components and the data they share. Components never call each other. Each one writes and reads Cassandra tables, so any of them can stop without breaking the others.
 
@@ -105,11 +107,11 @@ Table~\ref{tab:status} gives the status of each task. ``Built'' means it works o
     \toprule
     Task & Status & Built and checked & Left to do \\
     \midrule
-    1. Data and sharding & Built & Ray pipeline cleans both CSVs, matches stations and loads hourly counts, demand averages and station-pair flows. All 23,753,414 rows reconcile, and a rerun changes nothing & Truncate the aggregate tables, run the full 2026 trip-row load (about 20 minutes), and time 1 against 3 workers across devices \\
-    2. Live pipeline and quorum & Mostly built & Live Cassandra writer, snapshot replay, consistency benchmark, and the dispatch board with its \texttt{QUORUM}-to-\texttt{ONE} fallback & Cluster View page, and the run across devices \\
+    1. Data and sharding & Built & Ray pipeline cleans both CSVs, matches stations and loads hourly counts, demand averages and station-pair flows. All 23,753,414 rows reconcile, a rerun changes nothing, and all 18.1 million 2026 trip rows are loaded & Time 1 against 3 workers across devices \\
+    2. Live pipeline and quorum & Built & Live Cassandra writer, snapshot replay, consistency benchmark, the dispatch board with its \texttt{QUORUM}-to-\texttt{ONE} fallback, and the Cluster View of the ring, replicas, read outcomes, write rate and pipeline progress & The run across devices \\
     3. Forecasting and fault tolerance & Built & Distributed LightGBM beats the weekday-and-hour average for August 2026 and survives a killed Ray worker & One-worker timing, and the Cassandra outage and recovery run \\
-    4. Cluster and scaling & Started & One node definition runs every node, with single-holder roles that fail over and a registry of live nodes. A fifth node joined with the same command & VM recipe, static addresses, firewall rules, the run across devices, a capture command, and a fallback for a slow join \\
-    5. Dispatch agents & Mostly built & Zone agents with leases, min-cost-flow truck plans, stale marking, contract net between zones, and the anomaly agent with local or hosted models and a rules fallback & Anomaly precision, model-written award reasons, and a replay scorer \\
+    4. Cluster and scaling & Started & One node definition runs every node, with single-holder roles that fail over and a registry of live nodes. A fifth node joined with the same command. A capture command records node state with event markers & VM recipe, static addresses, firewall rules, the run across devices, and a fallback for a slow join \\
+    5. Dispatch agents & Mostly built & Zone agents with leases, min-cost-flow truck plans, stale marking, contract net between zones, the anomaly agent with local or hosted models and a rules fallback, and a replay scorer comparing the agents with doing nothing and greedy rules & Anomaly precision, model-written award reasons, and closing the agents' gap on empty stations \\
     \bottomrule
   \end{tabularx}
 \end{table*}
@@ -126,6 +128,10 @@ Table~\ref{tab:results} lists every measurement so far, newest first. Each comes
     \toprule
     Date & Experiment & Result \\
     \midrule
+    30 Nov & Replayed rush hour, 06:00--10:00 on 27 August 2026 & 29,401 trip events from a recorded start state. Against doing nothing, greedy rules cut empty station-minutes by 18.4\%, full by 15.9\% and failed trips by 5.1\%. The agents cut them by 7.7\%, 16.3\% and 6.8\%, so they lose to greedy on empty stations \\
+    30 Nov & Trip pipeline, full load & 966\,s for all aggregates and 18,149,738 trip rows for 2026, with 95.7\% of 2026 and 90.9\% of 2025 trip endpoints matched \\
+    30 Nov & Capture of a fault-tolerance run and a join & The capture's down-node count followed the markers, 0, 1, 2 and back to 0 about 18\,s after restart. During a fifth node's join it recorded the joining state, the files streamed and ownership falling from about 75\% to 60\% \\
+    30 Nov & Cluster View, 2 nodes down and a fifth node & Ownership and the replicas of four station-days matched \texttt{nodetool}. With 2 nodes down it showed them down and 4,491 \texttt{Unavailable} \texttt{QUORUM} reads in 60\,s, and the fifth node appeared after 94\,s \\
     28 Nov & Anomaly agent with the local model & With the silence rule lowered to 1\,h and 2 trips, the holder investigated 6 suspects in 2 cycles. The 3B model made 16 requests and 15 tool calls with no tool errors, with a median of 10.9\,s and p95 of 32\,s per request, and about 2,800 prompt tokens per suspect. It confirmed all 6, so its precision is not yet known \\
     28 Nov & Model stopped, then anomaly holder killed & The model left the registry within 10\,s and suspects were reported by rules alone. Node 2 took the anomaly role 30.5\,s after the killed holder's last renewal, and used node 4's model through the registry \\
     27 Nov & Collector killed on the role holder & Node 3 took over the collector role 29\,s after the kill, 30.9\,s after the last renewal, and resumed right after the last stored snapshot \\
@@ -159,13 +165,13 @@ Every node runs one dispatch agent, and the agents have no coordinator. Figure~\
 
 Figure~\ref{fig:cycle} shows the cycle every agent runs every 10\,s. It senses the live state, plans each zone it holds, and checks the next cycle's state against what it expected. Zones it cannot fix by itself are traded by contract net, and only zones read at \texttt{QUORUM} trade, since stale state could promise the same bikes twice.
 
-\begin{figure}
+\begin{figure*}
   \centering
-  \includegraphics[width=\columnwidth]{build/diagrams/agent-cycle.pdf}
+  \includegraphics[width=0.45\textwidth,height=0.8\textheight,keepaspectratio]{build/diagrams/agent-cycle.pdf}
   \caption{UML activity diagram of one agent's cycle.}
   \Description{Activity diagram: renew leases, then for each zone read at QUORUM or ONE, compare, plan and write; then award, store, bid and post contract-net calls if any zone was fresh.}
   \label{fig:cycle}
-\end{figure}
+\end{figure*}
 
 The agents agree through lightweight transactions in Cassandra, which use Paxos, as Figure~\ref{fig:agents} shows. Each agent claims zones with a lease that expires after 30\,s unless renewed, so the zones of a dead agent pass to the others. A zone still short after its own moves posts a call, agents holding other zones bid from their nearest spare station, and the poster awards the lowest bid. Because the award is a transaction, two agents can never both win a call, and a new holder of a zone rewrites the same move rather than duplicating it.
 
@@ -211,15 +217,13 @@ Other failures are handled outside Cassandra. When a Ray worker is killed during
 
 \section{Remaining Work}
 
-The work below is in the recommended order. Steps 1 to 5 can be split between members once tasks are assigned.
+The work below is in the recommended order. Steps 1 to 3 can be split between members once tasks are assigned.
 
 \begin{enumerate}
-  \item Review and merge the zone agents, contract net and the anomaly agent.
   \item Hand-check a sample of anomalies to measure precision with and without the model, and have the model write a one-line reason for each awarded trade.
-  \item Build the replay scorer, which scores empty and full station-minutes in a replayed 2026 rush hour for doing nothing, a greedy baseline and the agents.
-  \item Close the Task 2 gap: the Cluster View page.
-  \item Close the Task 1 and 3 gaps: the full 2026 trip-row load, one-worker training time, and the Cassandra outage and recovery run.
-  \item Move to three devices, one node each: a desktop PC and a laptop in VirtualBox VMs, and a small Proxmox server whose memory fits one node and no model. Write the VM recipe, set up our own router, copy the trip data, build the capture command and rehearse a fourth node, a second VM on the PC, joining.
+  \item Find why the agents trail greedy rules on empty stations in the replay, and fix it if the cause is in the planner.
+  \item Close the Task 3 gaps: one-worker training time, and the Cassandra outage and recovery run.
+  \item Move to three devices, one node each: a desktop PC and a laptop in VirtualBox VMs, and a small Proxmox server whose memory fits one node and no model. Write the VM recipe, set up our own router, copy the trip data, and rehearse a fourth node, a second VM on the PC, joining, with the capture command running.
   \item Wrap up: update the registration sheet, integrate on the three devices, run timed rehearsals, and write the final report and slides.
 \end{enumerate}
 
@@ -229,6 +233,7 @@ The work below is in the recommended order. Steps 1 to 5 can be split between me
   \item \textbf{Network:} campus Wi-Fi may block traffic between devices, so the demo needs our own router or a phone hotspot.
   \item \textbf{Memory:} an idle Cassandra node already uses about 1.7\,GB of its 2\,GB limit, and a local model needs about 2\,GB more, so it runs on the PC, and the other nodes use the hosted model or the rules.
   \item \textbf{Joining node:} its join and data streaming over Wi-Fi may outlast the demo slot, so it must be rehearsed with a fallback.
+  \item \textbf{Ray head:} it runs on the first node without failover, so losing that node stops the pipeline and training until it returns. The live path does not use Ray.
   \item \textbf{Replay drift:} trips record neither starting bike counts nor truck moves, so replayed station counts drift from reality over time.
   \item \textbf{Open decision:} whether to resume GBFS recording beyond the 57 hours recorded between 9 and 13 November.
 \end{itemize}

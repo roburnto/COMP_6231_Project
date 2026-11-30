@@ -51,10 +51,10 @@ You only need Docker with Compose.
 |`collector/`|GBFS feed collector, live Cassandra writer, replay and consistency benchmark|Built|
 |`cassandra/`|Keyspace and table definitions|Built|
 |`common/`|Shared Cassandra connection, request logging, settings parsing, leases, the role runner and the node registry|Built|
-|`cluster/`|The one node definition, with overlays for one device or one node per VM|One device built, several devices not tested|
+|`cluster/`|The one node definition, with overlays for one device or one node per VM, and a capture command for experiments|One device built, several devices not tested|
 |`pipeline/`|Ray jobs that clean the trip CSVs and load Cassandra|Built|
 |`forecasting/`|Distributed LightGBM training on Ray|Built|
-|`dispatch-board/`|Page that ranks stations about to run out of bikes or docks|Built|
+|`dispatch-board/`|Page that ranks stations about to run out of bikes or docks, and the Cluster View of the ring, replicas and node roles|Built|
 |`dispatch-agents/`|Agent containers that lease zones, plan truck moves, trade moves between zones and investigate anomalies with a local or hosted model|Built, except the model's award reasons and the replay scorer|
 |`results/`|JSON reports from every run|Built|
 |`data/`|Raw data, not tracked by git ([format](data/README.md))|Not tracked|
@@ -115,8 +115,8 @@ Every machine runs the same node, defined once in `cluster/node.yml`, so scaling
 |Ray worker|Always. Together the workers form one Ray cluster|
 |GBFS collector|Always, but only the node holding the `role:collector` lease polls. The others wait on standby and take over if it stops|
 |Dispatch board|Always, so any node's address serves the board|
-|Dispatch agent|Always. The agents share the zones through leases|
-|Ray head and schema|Only with the `seed` profile, on the first node, like Cassandra's seeds|
+|Dispatch agent|Always. The agents share the zones through leases, and only the agent holding the `role:anomaly` lease investigates anomalies|
+|Ray head and schema|Only with the `seed` profile, on the first node, like Cassandra's seeds. The Ray head has no failover|
 |Local model|Only with the `model` profile, on a node with about 4 GB to spare|
 |Archive uploader|Only with the `archive` profile. It uploads only the files this node recorded|
 
@@ -426,6 +426,39 @@ On a keyspace made before these columns were added, run `ALTER TABLE bixi.statio
 |`HOSTED_LLM_MODEL`|None|Hosted model name. No hosted model unless set. Set in `.env`|
 |`HOSTED_LLM_URL`|`https://openrouter.ai/api/v1`|Base URL of an OpenAI-compatible API. Set in `.env`|
 |`HOSTED_LLM_API_KEY`|None|Key for the hosted API, only in `.env`|
+
+### Replay scoring
+
+The replay scorer replays a window of real 2026 trips minute by minute and counts the empty and full station-minutes and failed trips under three policies: doing nothing, greedy rules that serve the station most at risk now from its nearest neighbour, and the agents' own planner with contract net. Every policy gets the same trucks:
+
+- Each zone has a fixed number of trucks.
+- A move needs a free truck from the zone of the station the bikes leave.
+- A move lands after a handling time plus its distance at truck speed.
+- A landing move carries only what the stations hold at that moment.
+
+It reads everything from Cassandra, so it needs four things first:
+
+1. The full 2026 trip-row load, so `station_trips_by_day` holds every trip in the window.
+2. Forecasts for the window's hours, from a forecasting run with `FORECAST_WINDOW_START` set. Missing hours fall back to the weekday-and-hour averages.
+3. A recorded snapshot in `station_status_history` for the starting counts, written by the snapshot replay. A station without one starts at half of its latest bikes plus docks.
+4. Then the scorer itself:
+
+```bash
+NODE_NUMBER=1 $NODE --profile jobs run --rm -e FORECAST_WINDOW_START=2026-08-27T06:00 -e FORECAST_WINDOW_HOURS=4 demand-forecasting
+NODE_NUMBER=1 $NODE --profile tools run --rm -e REPLAY_START=2026-11-11T11:00:00Z -e REPLAY_END=2026-11-11T11:15:00Z gbfs-snapshot-replay
+NODE_NUMBER=1 $NODE --profile tools run --rm -e REPLAY_START=2026-08-27T06:00 -e REPLAY_END=2026-08-27T10:00 -e REPLAY_STATE_AT=2026-11-11T06:15 dispatch-replay-scorer
+```
+
+The report is written to `results/task-5/replay-score-<UTC time>.json`. It holds the settings, the input counts, each policy's totals with the share prevented compared with doing nothing, and the per-minute counts of empty and full stations for Figure F4. Trips do not record starting counts or truck moves, so the replayed counts drift from what riders saw, as the report states.
+
+|Setting|Default|Purpose|
+|-|-|-|
+|`REPLAY_START`, `REPLAY_END`|Required|Window to replay. Without an offset, Montreal local time|
+|`REPLAY_STATE_AT`|Required|Time of the snapshot the stations start from|
+|`REPLAY_CYCLE_MINUTES`|`10`|Minutes between planning cycles|
+|`REPLAY_HANDLING_MINUTES`|`10`|Minutes to load and unload a move, on top of driving|
+|`REPLAY_TRUCK_SPEED_KMH`|`20`|Average driving speed|
+|`AGENT_TRUCK_CAPACITY`, `AGENT_TRUCKS_PER_ZONE`, `AGENT_RISK_THRESHOLD`, `AGENT_MAX_MOVE_M`, `AGENT_CALLS_PER_ZONE`|As for the agents|The same dispatch settings as the live agents|
 
 ## Development
 

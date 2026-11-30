@@ -18,6 +18,7 @@ component "Cassandra keyspace bixi {replication factor 3}" <<database>> as db {
     ----
     station_status_latest
     station_status_history
+    system_alerts
   ]
   artifact hist <<tables>> [
     **Trip history**
@@ -34,18 +35,20 @@ component "Cassandra keyspace bixi {replication factor 3}" <<database>> as db {
     station_demand_forecast
   ]
   artifact coord <<tables>> [
-    **Agent coordination**
+    **Coordination**
     ----
+    node_registry
     agent_leases
     dispatch_plans
     dispatch_tenders
-    station_anomalies (planned)
+    station_anomalies
   ]
 }
 
 component "Dispatch board" as board
 component "Zone agents" as zoneAgents
-component "Anomaly agent" as anomalyAgent #line.dashed
+component "Anomaly agent" as anomalyAgent
+component "Replay scorer" as scorer
 
 live -[hidden]right- hist
 hist -[hidden]right- fc
@@ -58,10 +61,15 @@ training ..> fc : <<write>>
 
 live <.. board : <<read>>
 fc <.. board : <<read>>
+coord <.. board : <<read>>\nCluster View
 live <.. zoneAgents : <<read>>
 fc <.. zoneAgents : <<read>>
 coord <.. zoneAgents : <<read, write>>
+live <.. anomalyAgent : <<read>>
 hist <.. anomalyAgent : <<read>>
 coord <.. anomalyAgent : <<write>>
+live <.. scorer : <<read>>
+hist <.. scorer : <<read>>
+fc <.. scorer : <<read>>
 
 @enduml

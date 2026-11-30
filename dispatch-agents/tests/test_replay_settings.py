@@ -1,0 +1,95 @@
+"""Tests for ReplaySettings and ReplayReport."""
+
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from bixi_dispatch_agents.domain.policy_result import PolicyResult
+from bixi_dispatch_agents.domain.replay_report import ReplayReport
+from bixi_dispatch_agents.replay_settings import ReplaySettings
+
+ENV = {
+    "CASSANDRA_CONTACT_POINTS": "cassandra-1",
+    "REPLAY_START": "2026-08-12T06:00",
+    "REPLAY_END": "2026-08-12T10:00",
+    "REPLAY_STATE_AT": "2026-11-12T12:00:00Z",
+}
+
+
+def test_local_times_and_defaults() -> None:
+    """Times without an offset are Montreal time, and trucks default to the agents' own."""
+    settings = ReplaySettings.from_env(ENV)
+
+    assert settings.start_at == datetime(2026, 8, 12, 10, tzinfo=UTC)
+    assert settings.end_at == datetime(2026, 8, 12, 14, tzinfo=UTC)
+    assert settings.state_at == datetime(2026, 11, 12, 12, tzinfo=UTC)
+    assert (settings.cycle_minutes, settings.truck_capacity, settings.trucks_per_zone) == (
+        10,
+        20,
+        2,
+    )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"REPLAY_START": ""},
+        {"REPLAY_END": "2026-08-12T05:00"},
+        {"REPLAY_STATE_AT": "yesterday"},
+        {"REPLAY_CYCLE_MINUTES": "0"},
+    ],
+)
+def test_rejects_invalid_settings(change: dict[str, str]) -> None:
+    """A missing or impossible window stops the job before it reads anything.
+
+    Args:
+        change: Values replacing the valid ones.
+    """
+    with pytest.raises(ValueError):
+        ReplaySettings.from_env(ENV | change)
+
+
+def _result(policy: str, empty: int, full: int, failed: int) -> PolicyResult:
+    """Build a policy result.
+
+    Args:
+        policy: Its name.
+        empty: Empty station-minutes.
+        full: Full station-minutes.
+        failed: Failed rentals.
+
+    Returns:
+        The result.
+    """
+    return PolicyResult(policy, empty, full, failed, 0, 0, 0, 0, (empty,), (full,))
+
+
+def test_report_gives_the_share_each_policy_prevented(tmp_path: Path) -> None:
+    """Each policy is compared with doing nothing, and the limitation is stated."""
+    report = ReplayReport(
+        deployment="one-device",
+        generated_at=datetime(2026, 11, 30, 18, tzinfo=UTC),
+        window_start=datetime(2026, 8, 12, 10, tzinfo=UTC),
+        window_end=datetime(2026, 8, 12, 14, tzinfo=UTC),
+        state_at=datetime(2026, 11, 12, 12, tzinfo=UTC),
+        settings={"cycle_minutes": 10},
+        stations=2,
+        from_snapshot=1,
+        events=10,
+        skipped_events=0,
+        forecast_sources={"model": 8},
+        results=[_result("nothing", 100, 0, 10), _result("agents", 60, 0, 12)],
+    )
+
+    path = report.write(tmp_path)
+    content = json.loads(path.read_text(encoding="utf-8"))
+
+    assert path.name == "replay-score-20261130T180000Z.json"
+    assert content["policies"][1]["prevented"] == {
+        "empty_minutes": 0.4,
+        "full_minutes": None,
+        "failed_trips": -0.2,
+    }
+    assert "drift" in content["limitations"]

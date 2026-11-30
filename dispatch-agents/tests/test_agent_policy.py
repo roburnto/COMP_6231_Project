@@ -1,0 +1,92 @@
+"""Tests for AgentPolicy on a replay clock."""
+
+from datetime import UTC, datetime, timedelta
+
+from bixi_common.domain.demand_forecast import DemandForecast
+from bixi_common.domain.station import Station
+from bixi_common.domain.station_status import StationStatus
+
+from bixi_dispatch_agents.adapters.memory_tender_store import MemoryTenderStore
+from bixi_dispatch_agents.domain.agent_run_report import AgentRunReport
+from bixi_dispatch_agents.domain.replay_clock import ReplayClock
+from bixi_dispatch_agents.services.agent_policy import AgentPolicy
+from bixi_dispatch_agents.services.contract_net import ContractNet
+
+START = datetime(2026, 8, 12, 10, tzinfo=UTC)
+CYCLE = timedelta(minutes=10)
+
+
+def status(bikes: int, docks: int) -> StationStatus:
+    """Build an in-service status.
+
+    Args:
+        bikes: Bikes available.
+        docks: Docks available.
+
+    Returns:
+        The status.
+    """
+    return StationStatus(bikes, docks, True, True, True, None)
+
+
+def make_policy(zones: dict[str, tuple[Station, ...]], forecasts: dict) -> AgentPolicy:
+    """Build the policy on a fresh replay clock and tender table.
+
+    Args:
+        zones: Stations by zone.
+        forecasts: Forecasts by hour.
+
+    Returns:
+        The policy.
+    """
+    clock = ReplayClock(START)
+    net = ContractNet(
+        MemoryTenderStore(clock),
+        AgentRunReport("replay", "one-device", START),
+        truck_capacity=20,
+        max_move_m=5000,
+        calls_per_zone=3,
+        bid_window_seconds=600,
+        tender_ttl_seconds=1800,
+    )
+    return AgentPolicy(zones, forecasts, net, clock, 20, risk_threshold=3, max_move_m=5000)
+
+
+def test_a_zone_plans_with_the_forecast_of_the_current_hour() -> None:
+    """A station forecast to empty within the hour is filled before it is empty."""
+    zones = {
+        "z": (
+            Station("busy", "Busy", "Ville-Marie", 45.500, -73.57),
+            Station("calm", "Calm", "Ville-Marie", 45.502, -73.57),
+        )
+    }
+    forecasts = {START: {"busy": DemandForecast(departures=8.0, arrivals=0.0)}}
+    statuses = {"busy": status(6, 4), "calm": status(9, 1)}
+    policy = make_policy(zones, forecasts)
+
+    moves = policy.plan(START + timedelta(minutes=20), statuses, {"z": 2})
+
+    assert [(m.from_station_id, m.to_station_id) for m in moves] == [("calm", "busy")]
+    assert policy.plan(START + timedelta(hours=1), statuses, {"z": 2}) == []
+
+
+def test_a_zone_short_of_bikes_is_served_by_another_zone_over_cycles() -> None:
+    """Call, bid and award take three cycles of the replay's clock, and the move is kept once."""
+    zones = {
+        "downtown": (Station("empty", "Empty", "Ville-Marie", 45.500, -73.57),),
+        "plateau": (
+            Station("rich", "Rich", "Le Plateau-Mont-Royal", 45.505, -73.57),
+            Station("half", "Half", "Le Plateau-Mont-Royal", 45.510, -73.57),
+        ),
+    }
+    statuses = {"empty": status(0, 20), "rich": status(15, 5), "half": status(10, 10)}
+    policy = make_policy(zones, {})
+    free = {"downtown": 2, "plateau": 2}
+
+    plans = [policy.plan(START + cycle * CYCLE, statuses, free) for cycle in range(3)]
+
+    # Posted at the first cycle, bid on at the second, awarded at the third.
+    assert plans[:2] == [[], []]
+    assert [(m.from_station_id, m.to_station_id, m.bikes) for m in plans[2]] == [
+        ("rich", "empty", 5)
+    ]

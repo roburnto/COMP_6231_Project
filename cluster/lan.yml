@@ -49,3 +49,6 @@ services:
 
   cassandra-consistency-benchmark:
     network_mode: host
+
+  dispatch-replay-scorer:
+    network_mode: host

@@ -26,7 +26,8 @@ class MovePlanner:
     of bikes or docks are projected. Each station's target is half of its bikes plus docks,
     since disabled docks make capacity unreliable. Only moves that help a station at risk are
     allowed. The total is capped by the zone's trucks, and among plans moving the most bikes
-    the one with the shortest total distance is chosen. Whatever the zone cannot solve itself
+    the one with the shortest total distance is chosen. Each truck makes one trip per cycle, so
+    only that plan's largest moves are kept, one per truck. Whatever the zone cannot solve itself
     is returned as shortages and spares, for trading with other zones by contract net.
     """
 
@@ -46,6 +47,7 @@ class MovePlanner:
             max_move_m: Longest move allowed, in metres.
         """
         self._truck_capacity = truck_capacity
+        self._trucks = trucks
         self._budget = truck_capacity * trucks
         self._risk_threshold = risk_threshold
         self._max_move_m = max_move_m
@@ -109,6 +111,9 @@ class MovePlanner:
             if bikes > 0
         ]
         moves.sort(key=lambda m: (-m.bikes, m.distance_m, m.from_station_id, m.to_station_id))
+        # Each truck makes one trip per cycle, so only the largest moves get a truck, and the
+        # rest is left short or spare for contract net.
+        moves = moves[: self._trucks]
         shortages, spares = self._leftovers(donors, receivers, moves)
         return PlanResult(tuple(moves), at_risk, shortages, spares)
 

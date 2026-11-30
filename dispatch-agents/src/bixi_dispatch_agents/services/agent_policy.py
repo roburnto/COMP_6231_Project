@@ -1,0 +1,96 @@
+"""The agents' planning, run in a replay instead of on live data."""
+
+from collections.abc import Mapping, Sequence
+from datetime import datetime
+
+from bixi_common.domain.demand_forecast import DemandForecast
+from bixi_common.domain.station import Station
+from bixi_common.domain.station_status import StationStatus
+
+from bixi_dispatch_agents.domain.plan_result import PlanResult
+from bixi_dispatch_agents.domain.planned_move import PlannedMove
+from bixi_dispatch_agents.domain.replay_clock import ReplayClock
+from bixi_dispatch_agents.services.contract_net import ContractNet
+from bixi_dispatch_agents.services.move_planner import MovePlanner
+
+
+class AgentPolicy:
+    """Plans each zone with the agents' min-cost flow, then trades by contract net.
+
+    Each cycle, every zone is planned as a zone agent plans it, with the forecast for the hour
+    and the zone's free trucks as its budget. The leftover shortages and spares go through
+    the same contract net, here on an in-memory tender table at the replay's time.
+
+    Attributes:
+        name: "agents".
+    """
+
+    name = "agents"
+
+    def __init__(
+        self,
+        zones: Mapping[str, Sequence[Station]],
+        forecasts: Mapping[datetime, Mapping[str, DemandForecast]],
+        contract_net: ContractNet,
+        clock: ReplayClock,
+        truck_capacity: int,
+        risk_threshold: int,
+        max_move_m: int,
+    ) -> None:
+        """Initialize the policy.
+
+        Args:
+            zones: Stations of each zone.
+            forecasts: Forecast per station, by UTC hour.
+            contract_net: The protocol, on a tender table that reads the clock.
+            clock: The replay's time, advanced at each cycle.
+            truck_capacity: Bikes one truck carries.
+            risk_threshold: Projected bikes or docks below which a station is at risk.
+            max_move_m: Longest move allowed, in metres.
+        """
+        self._zones = {zone: tuple(stations) for zone, stations in zones.items()}
+        self._stations = {s.station_id: s for stations in zones.values() for s in stations}
+        self._forecasts = forecasts
+        self._net = contract_net
+        self._clock = clock
+        self._capacity = truck_capacity
+        self._threshold = risk_threshold
+        self._max_move_m = max_move_m
+
+    def plan(
+        self,
+        now: datetime,
+        statuses: Mapping[str, StationStatus],
+        free_trucks: Mapping[str, int],
+    ) -> list[PlannedMove]:
+        """Choose this cycle's moves.
+
+        Args:
+            now: UTC time of the cycle.
+            statuses: Each station's counts.
+            free_trucks: Trucks not on a move, by zone.
+
+        Returns:
+            Each zone's own moves, then the moves awarded between zones, once each.
+        """
+        self._clock.now = now
+        hour = now.replace(minute=0, second=0, microsecond=0)
+        forecasts = self._forecasts.get(hour, {})
+        results: dict[str, PlanResult] = {}
+        moves: list[PlannedMove] = []
+        for zone, stations in sorted(self._zones.items()):
+            planner = MovePlanner(
+                self._capacity, free_trucks.get(zone, 0), self._threshold, self._max_move_m
+            )
+            results[zone] = planner.plan(stations, statuses, forecasts)
+            moves.extend(results[zone].moves)
+        seen: set[tuple[str, str]] = set()
+        for plan in self._net.cycle(results, self._stations, now):
+            self._net.stored(plan)
+            # The poster and the winner each get the awarded move, so it is kept once.
+            for move in plan.moves:
+                key = (move.from_station_id, move.to_station_id)
+                if key not in seen:
+                    seen.add(key)
+                    moves.append(move)
+        return moves
