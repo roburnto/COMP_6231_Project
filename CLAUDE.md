@@ -19,7 +19,7 @@ Raw data collection, the cluster setup, the trip pipeline, the live Cassandra wr
 |`pipeline/`|Ray jobs that clean the trip CSVs and load Cassandra|Service `trip-data-pipeline` in `cluster/node.yml`, profile `jobs`|
 |`forecasting/`|Distributed LightGBM training on Ray, writing `station_demand_forecast`|Service `demand-forecasting` in `cluster/node.yml`, profile `jobs`|
 |`dispatch-board/`|Page ranking stations at risk, reading at `QUORUM` with a fallback to `ONE`. Runs on every node|Container `comp6231-bixi-dispatch-board-N`|
-|`dispatch-agents/`|Agent containers and the optional local model (Task 5). Zone agents, contract net and the anomaly agent built, the replay scorer not yet. One agent per node, and a model on any node with the `model` profile|Containers `comp6231-bixi-dispatch-agent-N` and `comp6231-bixi-local-llm-N`|
+|`dispatch-agents/`|Agent containers and the optional local model (Task 5). Zone agents, contract net, the anomaly agent and the replay scorer built. One agent per node, and a model on any node with the `model` profile|Containers `comp6231-bixi-dispatch-agent-N` and `comp6231-bixi-local-llm-N`, and service `dispatch-replay-scorer`, profile `tools`|
 |`results/`|JSON run reports for the report. Per-request `*.jsonl` logs are not tracked|None|
 |`AGENTS.md`, `.claude/`|Rules for AI tools, plus shared Claude Code permissions, skills and a review agent|None|
 |`data/raw/gbfs/`|Collector output, not tracked by git|None|
@@ -192,9 +192,16 @@ Done when:
 - Stopping a Ray worker partway through still produces the same final row counts.
 - Load time is reported for one worker and for all four.
 
-Status: built, and checked on the one-device cluster. A full run reconciled all 23,753,414 rows in about 10 minutes, and stored totals matched an independent recount. The 8-chunk sample took 87 s with four workers and 208 s with one, so writes to Cassandra limit the speedup. Hourly counts and demand are loaded. Only a 1.3 million row sample of trip rows is loaded, so the full 2026 load and the run across real laptops are still to do. Expect about 20 minutes for the full load, estimated from the sample.
+Status: built, and checked on the one-device cluster. A full run reconciled all 23,753,414 rows in about 10 minutes, and stored totals matched an independent recount. The 8-chunk sample took 87 s with four workers and 208 s with one, so writes to Cassandra limit the speedup. Hourly counts and demand are loaded, and the full 2026 trip-row load is described below.
 
 On 2026-11-13, on the one-device cluster, a full aggregate run without trip rows (`PIPELINE_TRIP_WRITE_YEARS` empty) took 197 s. It wrote 8,256,838 `station_pair_flows` rows and gave 1,081 of 1,113 stations an arrondissement. A second run gave an identical report and unchanged flow counts on sampled stations. About 840 `station_hourly_demand` rows from the earlier load no longer match current station IDs, so truncate the aggregate tables before the final load.
+
+On 2026-11-30 the aggregate tables were truncated and the full load was run on the one-device cluster, with 2026 trip rows. It took 966 s and wrote 18,149,738 trip rows. The match rates were 95.7% for 2026 and 90.9% for 2025. It also wrote 181,776 demand rows, the earlier count minus the 840 stale rows, 8,256,838 flow rows as before, and 1,081 arrondissements.
+
+- The pipeline matches stations against the newest recorded `station_information`. From late November, BIXI's feed lists only the stations kept for the winter, and a first attempt against it matched only 47% of endpoints. That report was deleted.
+- Load against a fixed copy of a full snapshot instead, here 2026-11-13, by pointing `GBFS_DATA_HOST_DIR` at a folder holding only that day's `station_information`.
+
+The run across real devices is still to do.
 
 ### Task 2: Live Pipeline and Quorum
 
@@ -329,7 +336,24 @@ The anomaly agent and the local model were built and checked on the one-device c
 
 Hosted models were added on 2026-11-28 for the three-device setup, since only the PC has memory to spare for a local model. The holder now tries an ordered list of models and fails over between them, and each verdict records its model. This is checked only in unit tests, and no run has used a hosted model yet.
 
-The award reason written by the model, the precision check and the replay scorer are still to do.
+The replay scorer was built and run on the one-device cluster on 2026-11-30. It replays 06:00 to 10:00 on Thursday 27 August 2026, the busiest August weekday morning, with 29,401 trip events. All 1,111 stations start from the recorded 2026-11-11 06:15 snapshot. The forecasts are the model's, for that out-of-sample day. Each zone has 2 trucks of 20 bikes, planning runs every 10 minutes, and a move takes 10 minutes plus the distance at 20 km/h.
+
+|Policy|Empty station-minutes|Full station-minutes|Failed trips|Bikes moved|
+|-|-|-|-|-|
+|Doing nothing|32,882|4,610|3,772|0|
+|Greedy rules|26,829 (18.4% fewer)|3,879 (15.9% fewer)|3,579 (5.1% fewer)|604|
+|Agents|30,335 (7.7% fewer)|3,860 (16.3% fewer)|3,516 (6.8% fewer)|891|
+
+- The event count matched a direct count of `station_trips_by_day`, and a rerun gave identical totals.
+- The agents beat greedy on full stations and failed trips, but lose on empty minutes.
+- The replay showed `MovePlanner` capping a zone's moves only by total bikes (trucks times capacity), so it planned more moves than its trucks could make. It now keeps its largest moves, one per truck, and leaves the rest short or spare for contract net. This also applies to the live agents.
+  - The fix left every total above unchanged, because the replay already gave trucks to the largest moves first.
+  - The agents' dropped moves fell from 1,092 to 432. These are moves, mostly awarded by contract net, whose origin zone has no free truck.
+  - So the extra moves do not explain the empty-minute gap.
+  - A likely cause is that the agents plan from the forecast hour ahead, and spend trucks on stations forecast to fill as well as to empty. Greedy rules fill stations already near empty, which counts directly in empty minutes. This is not yet tested.
+- The start state comes from November and the trips from August, so the counts drift, as the report's limitations state.
+
+The award reason written by the model and the precision check are still to do.
 
 ### Shared by All Tasks
 

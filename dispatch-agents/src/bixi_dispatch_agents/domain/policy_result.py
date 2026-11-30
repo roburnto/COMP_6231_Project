@@ -1,0 +1,52 @@
+"""How one dispatch policy did over a replayed window."""
+
+from dataclasses import dataclass
+from typing import Any
+
+
+@dataclass(frozen=True)
+class PolicyResult:
+    """Totals and per-minute counts of one policy's replay.
+
+    Attributes:
+        policy: Name of the policy.
+        empty_minutes: Station-minutes with no bikes.
+        full_minutes: Station-minutes with no docks.
+        failed_rentals: Departures from a station with no bikes.
+        failed_returns: Arrivals at a station with no docks.
+        moves: Truck moves that landed.
+        bikes_moved: Bikes those moves carried.
+        dropped_moves: Moves the policy planned with no free truck in the zone.
+        empty_series: Stations with no bikes at each minute.
+        full_series: Stations with no docks at each minute.
+    """
+
+    policy: str
+    empty_minutes: int
+    full_minutes: int
+    failed_rentals: int
+    failed_returns: int
+    moves: int
+    bikes_moved: int
+    dropped_moves: int
+    empty_series: tuple[int, ...]
+    full_series: tuple[int, ...]
+
+    def to_dict(self) -> dict[str, Any]:
+        """Convert the result to JSON-compatible values.
+
+        Returns:
+            The result.
+        """
+        return {
+            "policy": self.policy,
+            "empty_minutes": self.empty_minutes,
+            "full_minutes": self.full_minutes,
+            "failed_rentals": self.failed_rentals,
+            "failed_returns": self.failed_returns,
+            "moves": self.moves,
+            "bikes_moved": self.bikes_moved,
+            "dropped_moves": self.dropped_moves,
+            "empty_series": list(self.empty_series),
+            "full_series": list(self.full_series),
+        }

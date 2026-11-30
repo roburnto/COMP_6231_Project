@@ -427,6 +427,39 @@ On a keyspace made before these columns were added, run `ALTER TABLE bixi.statio
 |`HOSTED_LLM_URL`|`https://openrouter.ai/api/v1`|Base URL of an OpenAI-compatible API. Set in `.env`|
 |`HOSTED_LLM_API_KEY`|None|Key for the hosted API, only in `.env`|
 
+### Replay scoring
+
+The replay scorer replays a window of real 2026 trips minute by minute and counts the empty and full station-minutes and failed trips under three policies: doing nothing, greedy rules that serve the station most at risk now from its nearest neighbour, and the agents' own planner with contract net. Every policy gets the same trucks:
+
+- Each zone has a fixed number of trucks.
+- A move needs a free truck from the zone of the station the bikes leave.
+- A move lands after a handling time plus its distance at truck speed.
+- A landing move carries only what the stations hold at that moment.
+
+It reads everything from Cassandra, so it needs four things first:
+
+1. The full 2026 trip-row load, so `station_trips_by_day` holds every trip in the window.
+2. Forecasts for the window's hours, from a forecasting run with `FORECAST_WINDOW_START` set. Missing hours fall back to the weekday-and-hour averages.
+3. A recorded snapshot in `station_status_history` for the starting counts, written by the snapshot replay. A station without one starts at half of its latest bikes plus docks.
+4. Then the scorer itself:
+
+```bash
+NODE_NUMBER=1 $NODE --profile jobs run --rm -e FORECAST_WINDOW_START=2026-08-27T06:00 -e FORECAST_WINDOW_HOURS=4 demand-forecasting
+NODE_NUMBER=1 $NODE --profile tools run --rm -e REPLAY_START=2026-11-11T11:00:00Z -e REPLAY_END=2026-11-11T11:15:00Z gbfs-snapshot-replay
+NODE_NUMBER=1 $NODE --profile tools run --rm -e REPLAY_START=2026-08-27T06:00 -e REPLAY_END=2026-08-27T10:00 -e REPLAY_STATE_AT=2026-11-11T06:15 dispatch-replay-scorer
+```
+
+The report is written to `results/task-5/replay-score-<UTC time>.json`. It holds the settings, the input counts, each policy's totals with the share prevented compared with doing nothing, and the per-minute counts of empty and full stations for Figure F4. Trips do not record starting counts or truck moves, so the replayed counts drift from what riders saw, as the report states.
+
+|Setting|Default|Purpose|
+|-|-|-|
+|`REPLAY_START`, `REPLAY_END`|Required|Window to replay. Without an offset, Montreal local time|
+|`REPLAY_STATE_AT`|Required|Time of the snapshot the stations start from|
+|`REPLAY_CYCLE_MINUTES`|`10`|Minutes between planning cycles|
+|`REPLAY_HANDLING_MINUTES`|`10`|Minutes to load and unload a move, on top of driving|
+|`REPLAY_TRUCK_SPEED_KMH`|`20`|Average driving speed|
+|`AGENT_TRUCK_CAPACITY`, `AGENT_TRUCKS_PER_ZONE`, `AGENT_RISK_THRESHOLD`, `AGENT_MAX_MOVE_M`, `AGENT_CALLS_PER_ZONE`|As for the agents|The same dispatch settings as the live agents|
+
 ## Development
 
 Tests run during the image build, so a failing test fails the build:

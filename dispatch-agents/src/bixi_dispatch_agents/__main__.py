@@ -18,20 +18,30 @@ from bixi_common.services.role_runner import RoleRunner
 
 from bixi_dispatch_agents.adapters.cassandra_anomaly_store import CassandraAnomalyStore
 from bixi_dispatch_agents.adapters.cassandra_plan_sink import CassandraPlanSink
+from bixi_dispatch_agents.adapters.cassandra_replay_source import CassandraReplaySource
 from bixi_dispatch_agents.adapters.cassandra_tender_store import CassandraTenderStore
 from bixi_dispatch_agents.adapters.cassandra_zone_source import CassandraZoneSource
+from bixi_dispatch_agents.adapters.memory_tender_store import MemoryTenderStore
 from bixi_dispatch_agents.adapters.ollama_chat_model import OllamaChatModel
 from bixi_dispatch_agents.adapters.openai_chat_model import OpenAiChatModel
 from bixi_dispatch_agents.domain.agent_run_report import AgentRunReport
 from bixi_dispatch_agents.domain.model_offer import HOSTED, OPENAI_API, ModelOffer
+from bixi_dispatch_agents.domain.replay_clock import ReplayClock
+from bixi_dispatch_agents.domain.replay_report import ReplayReport
 from bixi_dispatch_agents.domain.zone_map import ZoneMap
 from bixi_dispatch_agents.ports.chat_model import ChatModel
+from bixi_dispatch_agents.ports.dispatch_policy import DispatchPolicy
+from bixi_dispatch_agents.replay_settings import ReplaySettings
+from bixi_dispatch_agents.services.agent_policy import AgentPolicy
 from bixi_dispatch_agents.services.anomaly_agent import AnomalyAgent
 from bixi_dispatch_agents.services.anomaly_investigator import AnomalyInvestigator
 from bixi_dispatch_agents.services.contract_net import ContractNet
+from bixi_dispatch_agents.services.greedy_policy import GreedyPolicy
 from bixi_dispatch_agents.services.lease_manager import LeaseManager
 from bixi_dispatch_agents.services.model_announcer import ModelAnnouncer
 from bixi_dispatch_agents.services.move_planner import MovePlanner
+from bixi_dispatch_agents.services.no_dispatch_policy import NoDispatchPolicy
+from bixi_dispatch_agents.services.replay_simulator import ReplaySimulator
 from bixi_dispatch_agents.services.suspect_finder import SuspectFinder
 from bixi_dispatch_agents.services.zone_agent import ZoneAgent
 from bixi_dispatch_agents.settings import AgentSettings
@@ -212,6 +222,100 @@ def main() -> None:
         logger.info("Wrote the run report to %s", path)
         connection.close()
         request_log.close()
+
+
+def replay_score() -> None:
+    """Replay a window of real trips under each dispatch policy and write the scores."""
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    settings = ReplaySettings.from_env(os.environ)
+    request_log = JsonlRequestLog(settings.results_dir / "replay-score.jsonl")
+    connection = CassandraConnection(settings.cassandra)
+    session = connection.open()
+    try:
+        reader = LoggedReader(session, request_log, settings.read_concurrency)
+        replay = CassandraReplaySource(session, reader).read(
+            settings.start_at, settings.end_at, settings.state_at
+        )
+    finally:
+        connection.close()
+        request_log.close()
+    logger.info(
+        "Replaying %d stations, %d from the snapshot, with %d trip events",
+        len(replay.stations),
+        len(replay.from_snapshot),
+        len(replay.events),
+    )
+    zones = ZoneMap().assign(replay.stations)
+    zone_of = {s.station_id: zone for zone, stations in zones.items() for s in stations}
+    simulator = ReplaySimulator(
+        zone_of,
+        settings.trucks_per_zone,
+        settings.cycle_minutes,
+        settings.handling_minutes,
+        settings.truck_speed_kmh,
+    )
+    # The contract net runs on the replay's clock, with calls open for one cycle.
+    clock = ReplayClock(settings.start_at)
+    cycle_seconds = settings.cycle_minutes * 60
+    contract_net = ContractNet(
+        MemoryTenderStore(clock),
+        AgentRunReport("replay", settings.deployment, settings.start_at),
+        settings.truck_capacity,
+        settings.max_move_m,
+        settings.calls_per_zone,
+        bid_window_seconds=cycle_seconds,
+        tender_ttl_seconds=3 * cycle_seconds,
+    )
+    agents = AgentPolicy(
+        zones,
+        replay.forecasts,
+        contract_net,
+        clock,
+        settings.truck_capacity,
+        settings.risk_threshold,
+        settings.max_move_m,
+    )
+    policies: list[DispatchPolicy] = [
+        NoDispatchPolicy(),
+        GreedyPolicy(zones, settings.truck_capacity, settings.risk_threshold, settings.max_move_m),
+        agents,
+    ]
+    results = []
+    for policy in policies:
+        result = simulator.run(replay, policy)
+        logger.info(
+            "%s: %d empty and %d full station-minutes, %d bikes moved",
+            result.policy,
+            result.empty_minutes,
+            result.full_minutes,
+            result.bikes_moved,
+        )
+        results.append(result)
+    report = ReplayReport(
+        deployment=settings.deployment,
+        generated_at=datetime.now(UTC),
+        window_start=settings.start_at,
+        window_end=settings.end_at,
+        state_at=settings.state_at,
+        settings={
+            "cycle_minutes": settings.cycle_minutes,
+            "handling_minutes": settings.handling_minutes,
+            "truck_speed_kmh": settings.truck_speed_kmh,
+            "truck_capacity": settings.truck_capacity,
+            "trucks_per_zone": settings.trucks_per_zone,
+            "zones": len(zones),
+            "risk_threshold": settings.risk_threshold,
+            "max_move_m": settings.max_move_m,
+            "calls_per_zone": settings.calls_per_zone,
+        },
+        stations=len(replay.stations),
+        from_snapshot=len(replay.from_snapshot),
+        events=len(replay.events),
+        skipped_events=replay.skipped_events,
+        forecast_sources=replay.forecast_sources,
+        results=results,
+    )
+    logger.info("Wrote %s", report.write(settings.results_dir))
 
 
 if __name__ == "__main__":

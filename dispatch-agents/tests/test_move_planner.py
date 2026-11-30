@@ -46,7 +46,9 @@ def test_fills_an_empty_station_from_the_nearest_donor() -> None:
     assert at_risk == 3
     near = [m for m in moves if m.from_station_id == "near"]
     assert near and near[0].to_station_id == "empty"
-    assert sum(m.bikes for m in moves if m.to_station_id == "empty") == 10
+    # One truck makes one trip: the near donor's 8 spare bikes, with 2 left short for trading.
+    assert sum(m.bikes for m in moves if m.to_station_id == "empty") == 8
+    assert ("empty", "bikes", 2) in [(s.station_id, s.kind, s.bikes) for s in result.shortages]
     assert "Sempty" in near[0].reason
     assert 100 < near[0].distance_m < 120
 
@@ -83,6 +85,23 @@ def test_respects_truck_budget_and_move_size() -> None:
 
     assert all(m.bikes <= 5 for m in moves)
     assert sum(m.bikes for m in moves) == 10
+
+
+def test_plans_at_most_one_move_per_truck() -> None:
+    """A truck makes one trip, so the largest move is kept and the rest is left for trading."""
+    stations = [station("near", 45.500), station("donor", 45.501), station("far", 45.503)]
+    statuses = {"near": status(0, 6), "donor": status(12, 0), "far": status(0, 6)}
+    planner = MovePlanner(truck_capacity=20, trucks=1, risk_threshold=3, max_move_m=5000)
+
+    result = planner.plan(stations, statuses, {})
+
+    assert [(m.from_station_id, m.to_station_id, m.bikes) for m in result.moves] == [
+        ("donor", "near", 3)
+    ]
+    assert [(s.station_id, s.kind, s.bikes) for s in result.shortages] == [
+        ("donor", "docks", 3),
+        ("far", "bikes", 3),
+    ]
 
 
 def test_ignores_out_of_service_distant_and_safe_stations() -> None:

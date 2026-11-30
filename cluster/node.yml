@@ -10,7 +10,7 @@
 #   model    a local LLM, on any node with about 4 GB to spare
 #   archive  uploads this node's recordings to the shared bucket
 #   jobs     the trip pipeline and the forecast training, run on demand from any node
-#   tools    snapshot replay and the consistency benchmark, run on demand from any node
+#   tools    snapshot replay, the consistency benchmark and the replay scorer, run on demand
 name: comp6231-bixi-node-${NODE_NUMBER:?set NODE_NUMBER}
 
 x-cluster-client: &cluster-client
@@ -352,6 +352,38 @@ services:
       BENCHMARK_WARMUP: ${BENCHMARK_WARMUP:-200}
     volumes:
       - ../results/task-2:/results/task-2
+    <<: *hardened
+
+  # Replays a window of real trips under doing nothing, the greedy rules and the agents.
+  dispatch-replay-scorer:
+    image: comp6231-bixi/dispatch-agent:0.1
+    build:
+      context: ..
+      dockerfile: dispatch-agents/Dockerfile
+    container_name: comp6231-bixi-dispatch-replay-scorer
+    profiles:
+      - tools
+    command: ["bixi-replay-score"]
+    environment:
+      CASSANDRA_CONTACT_POINTS: ${CASSANDRA_CONTACT_POINTS}
+      CASSANDRA_LOCAL_DC: dc1
+      CASSANDRA_KEYSPACE: bixi
+      BIXI_DEPLOYMENT: ${BIXI_DEPLOYMENT:-one-device}
+      RESULTS_DIR: /results/task-5
+      REPLAY_START: ${REPLAY_START:-}
+      REPLAY_END: ${REPLAY_END:-}
+      REPLAY_STATE_AT: ${REPLAY_STATE_AT:-}
+      REPLAY_CYCLE_MINUTES: ${REPLAY_CYCLE_MINUTES:-10}
+      REPLAY_HANDLING_MINUTES: ${REPLAY_HANDLING_MINUTES:-10}
+      REPLAY_TRUCK_SPEED_KMH: ${REPLAY_TRUCK_SPEED_KMH:-20}
+      AGENT_TRUCK_CAPACITY: ${AGENT_TRUCK_CAPACITY:-20}
+      AGENT_TRUCKS_PER_ZONE: ${AGENT_TRUCKS_PER_ZONE:-2}
+      AGENT_RISK_THRESHOLD: ${AGENT_RISK_THRESHOLD:-3}
+      AGENT_MAX_MOVE_M: ${AGENT_MAX_MOVE_M:-5000}
+      AGENT_CALLS_PER_ZONE: ${AGENT_CALLS_PER_ZONE:-3}
+      CASSANDRA_REQUEST_TIMEOUT_SECONDS: ${CASSANDRA_REQUEST_TIMEOUT_SECONDS:-10}
+    volumes:
+      - ../results/task-5:/results/task-5
     <<: *hardened
 
 volumes:
