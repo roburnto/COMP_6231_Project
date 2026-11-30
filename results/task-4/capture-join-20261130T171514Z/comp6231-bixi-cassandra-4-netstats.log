@@ -1,0 +1,252 @@
+### sample 2026-11-30T17:15:14.863Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 81
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              6         1
+Small messages                  n/a         0           8770         1
+Gossip messages                 n/a         0            108         0
+### sample 2026-11-30T17:15:20.461Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 130
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              6         1
+Small messages                  n/a         0          11915         1
+Gossip messages                 n/a         0            134         0
+### sample 2026-11-30T17:15:27.061Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 196
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              7         1
+Small messages                  n/a         0          16196         1
+Gossip messages                 n/a         0            162         0
+### sample 2026-11-30T17:15:36.877Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 250
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              8         1
+Small messages                  n/a         0          19969         1
+Gossip messages                 n/a         0            188         0
+### sample 2026-11-30T17:15:45.494Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 314
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              8         1
+Small messages                  n/a         0          24011         1
+Gossip messages                 n/a         0            217         0
+### sample 2026-11-30T17:15:53.297Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 330
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              8         1
+Small messages                  n/a         0          25878         1
+Gossip messages                 n/a         0            236         0
+### sample 2026-11-30T17:15:58.954Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 395
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              8         1
+Small messages                  n/a         0          30195         1
+Gossip messages                 n/a         0            263         0
+### sample 2026-11-30T17:16:06.558Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 446
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              8         1
+Small messages                  n/a         0          35194         1
+Gossip messages                 n/a         0            287         0
+### sample 2026-11-30T17:16:13.714Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 464
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              8         1
+Small messages                  n/a         0          37303         1
+Gossip messages                 n/a         0            310         0
+### sample 2026-11-30T17:16:20.186Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 528
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              8         1
+Small messages                  n/a         0          42291         1
+Gossip messages                 n/a         0            342         0
+### sample 2026-11-30T17:16:28.133Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 578
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              8         1
+Small messages                  n/a         0          45043         1
+Gossip messages                 n/a         0            364         0
+### sample 2026-11-30T17:16:35.111Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 614
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              8         1
+Small messages                  n/a         0          46780         1
+Gossip messages                 n/a         0            389         0
+### sample 2026-11-30T17:16:41.214Z
+Mode: NORMAL
+Bootstrap cfcb25f0-ece1-11f1-b0c7-4984dd5ef01d
+    /172.20.0.24 (using /172.20.0.24)
+        Sending 74 files, 109960101 bytes total. Already sent 68 files (91.89%), 76970426 bytes total (70.00%)
+            /var/lib/cassandra/data/bixi/stations-749d76f0dc7f11f1a60025a09295fa4f/nb-6-big-Summary.db 68/68 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_hourly_demand-7804e4e0dc7f11f1a60025a09295fa4f/nb-10-big-Data.db 382988/382988 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/stations-749d76f0dc7f11f1a60025a09295fa4f/nb-6-big-CompressionInfo.db 47/47 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_pair_flows-b0f52810df8f11f1a6fd4329e9678a2e/nb-143-big-Index.db 19014/19014 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_hourly_demand-7804e4e0dc7f11f1a60025a09295fa4f/nb-10-big-Filter.db 176/176 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_hourly_counts-76f7baa0dc7f11f1a60025a09295fa4f/nb-129-big-Data.db 6296572/11733522 bytes (53%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_hourly_demand-7804e4e0dc7f11f1a60025a09295fa4f/nb-10-big-Statistics.db 5366/5366 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_demand_forecast-78d52d30dc7f11f1a60025a09295fa4f/nb-3-big-Filter.db 176/176 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_demand_forecast-78d52d30dc7f11f1a60025a09295fa4f/nb-3-big-Index.db 1323/1323 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_demand_forecast-78d52d30dc7f11f1a60025a09295fa4f/nb-2-big-CompressionInfo.db 103/103 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_trips_by_day-74010fe0dc7f11f1a60025a09295fa4f/nb-70-big-Digest.crc32 9/9 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_hourly_demand-7804e4e0dc7f11f1a60025a09295fa4f/nb-9-big-Data.db 438054/438054 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_demand_forecast-78d52d30dc7f11f1a60025a09295fa4f/nb-3-big-Digest.crc32 10/10 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/stations-749d76f0dc7f11f1a60025a09295fa4f/nb-6-big-Statistics.db 5424/5424 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_hourly_demand-7804e4e0dc7f11f1a60025a09295fa4f/nb-10-big-Digest.crc32 10/10 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/stations-749d76f0dc7f11f1a60025a09295fa4f/nb-6-big-Filter.db 336/336 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_demand_forecast-78d52d30dc7f11f1a60025a09295fa4f/nb-3-big-Summary.db 68/68 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_pair_flows-b0f52810df8f11f1a6fd4329e9678a2e/nb-141-big-Data.db 143188/143188 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_pair_flows-b0f52810df8f11f1a6fd4329e9678a2e/nb-142-big-Filter.db 176/176 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_hourly_demand-7804e4e0dc7f11f1a60025a09295fa4f/nb-10-big-Index.db 1339/1339 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_pair_flows-b0f52810df8f11f1a6fd4329e9678a2e/nb-143-big-Summary.db 68/68 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_status_latest-7644e560dc7f11f1a60025a09295fa4f/nb-18-big-Data.db 16925/16925 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_pair_flows-b0f52810df8f11f1a6fd4329e9678a2e/nb-140-big-Data.db 12031326/12031326 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/stations-749d76f0dc7f11f1a60025a09295fa4f/nb-6-big-Data.db 9401/9401 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/dispatch_plans-bea2be50df8f11f1a6fd4329e9678a2e/nb-18-big-Data.db 763534/763534 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/stations-749d76f0dc7f11f1a60025a09295fa4f/nb-5-big-Data.db 48510/48510 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_pair_flows-b0f52810df8f11f1a6fd4329e9678a2e/nb-142-big-Summary.db 68/68 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/agent_leases-762e9ee0e37d11f18e2c2990d8bec4f5/nb-18-big-Data.db 492/492 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_pair_flows-b0f52810df8f11f1a6fd4329e9678a2e/nb-62-big-Data.db 4348665/12150270 bytes (35%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_hourly_demand-7804e4e0dc7f11f1a60025a09295fa4f/nb-10-big-CompressionInfo.db 431/431 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_trips_by_day-74010fe0dc7f11f1a60025a09295fa4f/nb-70-big-Statistics.db 10585/10585 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_trips_by_day-74010fe0dc7f11f1a60025a09295fa4f/nb-70-big-Filter.db 12976/12976 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/stations-749d76f0dc7f11f1a60025a09295fa4f/nb-6-big-Digest.crc32 10/10 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/agent_leases-762e9ee0e37d11f18e2c2990d8bec4f5/nb-16-big-Data.db 439/439 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/agent_leases-762e9ee0e37d11f18e2c2990d8bec4f5/nb-17-big-Data.db 439/439 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_pair_flows-b0f52810df8f11f1a6fd4329e9678a2e/nb-142-big-CompressionInfo.db 16607/16607 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_pair_flows-b0f52810df8f11f1a6fd4329e9678a2e/nb-143-big-Digest.crc32 10/10 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_pair_flows-b0f52810df8f11f1a6fd4329e9678a2e/nb-142-big-Index.db 19014/19014 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/node_registry-82c2ba30eaa111f1a34be154cddb7b33/nb-16-big-Data.db 350/350 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_trips_by_day-74010fe0dc7f11f1a60025a09295fa4f/nb-70-big-Data.db 5846136/5846136 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/agent_leases-762e9ee0e37d11f18e2c2990d8bec4f5/nb-15-big-Data.db 567/567 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_pair_flows-b0f52810df8f11f1a6fd4329e9678a2e/nb-143-big-Statistics.db 5349/5349 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_demand_forecast-78d52d30dc7f11f1a60025a09295fa4f/nb-3-big-Data.db 97224/97224 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_demand_forecast-78d52d30dc7f11f1a60025a09295fa4f/nb-2-big-Index.db 1323/1323 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_hourly_counts-76f7baa0dc7f11f1a60025a09295fa4f/nb-49-big-Data.db 9151840/11490755 bytes (79%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_demand_forecast-78d52d30dc7f11f1a60025a09295fa4f/nb-2-big-Summary.db 68/68 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_trips_by_day-74010fe0dc7f11f1a60025a09295fa4f/nb-70-big-Index.db 203293/203293 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_status_history-7530dd50dc7f11f1a60025a09295fa4f/nb-14-big-Data.db 124012/124012 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_pair_flows-b0f52810df8f11f1a6fd4329e9678a2e/nb-142-big-Digest.crc32 10/10 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_trips_by_day-74010fe0dc7f11f1a60025a09295fa4f/nb-70-big-Summary.db 2082/2082 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/node_registry-82c2ba30eaa111f1a34be154cddb7b33/nb-14-big-Data.db 330/330 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_hourly_counts-76f7baa0dc7f11f1a60025a09295fa4f/nb-138-big-Data.db 3467939/12166393 bytes (28%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/node_registry-82c2ba30eaa111f1a34be154cddb7b33/nb-13-big-Data.db 389/389 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/node_registry-82c2ba30eaa111f1a34be154cddb7b33/nb-15-big-Data.db 273/273 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_pair_flows-b0f52810df8f11f1a6fd4329e9678a2e/nb-143-big-Filter.db 176/176 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_pair_flows-b0f52810df8f11f1a6fd4329e9678a2e/nb-143-big-Data.db 12204559/12204559 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_pair_flows-b0f52810df8f11f1a6fd4329e9678a2e/nb-142-big-Data.db 12204559/12204559 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_pair_flows-b0f52810df8f11f1a6fd4329e9678a2e/nb-143-big-CompressionInfo.db 16607/16607 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_demand_forecast-78d52d30dc7f11f1a60025a09295fa4f/nb-2-big-Digest.crc32 10/10 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_pair_flows-b0f52810df8f11f1a6fd4329e9678a2e/nb-142-big-Statistics.db 5349/5349 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_trips_by_day-74010fe0dc7f11f1a60025a09295fa4f/nb-70-big-CompressionInfo.db 4103/4103 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_hourly_counts-76f7baa0dc7f11f1a60025a09295fa4f/nb-87-big-Data.db 4718899/11426596 bytes (41%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_demand_forecast-78d52d30dc7f11f1a60025a09295fa4f/nb-2-big-Filter.db 176/176 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_demand_forecast-78d52d30dc7f11f1a60025a09295fa4f/nb-2-big-Statistics.db 5396/5396 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_status_history-7530dd50dc7f11f1a60025a09295fa4f/nb-15-big-Data.db 5937/5937 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_demand_forecast-78d52d30dc7f11f1a60025a09295fa4f/nb-3-big-CompressionInfo.db 103/103 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_hourly_demand-7804e4e0dc7f11f1a60025a09295fa4f/nb-10-big-Summary.db 68/68 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_trips_by_day-74010fe0dc7f11f1a60025a09295fa4f/nb-69-big-Data.db 4005195/6011249 bytes (66%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_status_history-7530dd50dc7f11f1a60025a09295fa4f/nb-16-big-Data.db 4311/4311 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_demand_forecast-78d52d30dc7f11f1a60025a09295fa4f/nb-1-big-Data.db 214373/214373 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_demand_forecast-78d52d30dc7f11f1a60025a09295fa4f/nb-3-big-Statistics.db 5396/5396 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_status_history-7530dd50dc7f11f1a60025a09295fa4f/nb-17-big-Data.db 1635/1635 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/station_demand_forecast-78d52d30dc7f11f1a60025a09295fa4f/nb-2-big-Data.db 97224/97224 bytes (100%) sent to idx:0/172.20.0.24
+            /var/lib/cassandra/data/bixi/stations-749d76f0dc7f11f1a60025a09295fa4f/nb-6-big-Index.db 1218/1218 bytes (100%) sent to idx:0/172.20.0.24
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 710
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              8         1
+Small messages                  n/a         0          53105         1
+Gossip messages                 n/a         0            442         0
+### sample 2026-11-30T17:17:05.062Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 842
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              8         1
+Small messages                  n/a         0          65866         1
+Gossip messages                 n/a         0            507         0
+### sample 2026-11-30T17:17:14.022Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 902
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              9         1
+Small messages                  n/a         0          72265         1
+Gossip messages                 n/a         0            544         0
+### sample 2026-11-30T17:17:23.656Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 961
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              9         1
+Small messages                  n/a         0          79015         1
+Gossip messages                 n/a         0            572         0

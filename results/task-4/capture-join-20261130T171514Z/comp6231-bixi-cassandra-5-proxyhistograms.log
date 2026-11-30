@@ -1,0 +1,90 @@
+### sample 2026-11-30T17:15:36.877Z
+Exception in thread "main" java.lang.IllegalArgumentException: Server is not initialized yet, cannot run nodetool.
+	at org.apache.cassandra.tools.NodeTool.err(NodeTool.java:328)
+	at org.apache.cassandra.tools.NodeTool.execute(NodeTool.java:291)
+	at org.apache.cassandra.tools.NodeTool.main(NodeTool.java:87)
+(nodetool proxyhistograms failed)
+### sample 2026-11-30T17:15:45.494Z
+Exception in thread "main" java.lang.IllegalArgumentException: Server is not initialized yet, cannot run nodetool.
+	at org.apache.cassandra.tools.NodeTool.err(NodeTool.java:328)
+	at org.apache.cassandra.tools.NodeTool.execute(NodeTool.java:291)
+	at org.apache.cassandra.tools.NodeTool.main(NodeTool.java:87)
+(nodetool proxyhistograms failed)
+### sample 2026-11-30T17:15:53.297Z
+Exception in thread "main" java.lang.IllegalArgumentException: Server is not initialized yet, cannot run nodetool.
+	at org.apache.cassandra.tools.NodeTool.err(NodeTool.java:328)
+	at org.apache.cassandra.tools.NodeTool.execute(NodeTool.java:291)
+	at org.apache.cassandra.tools.NodeTool.main(NodeTool.java:87)
+(nodetool proxyhistograms failed)
+### sample 2026-11-30T17:15:58.954Z
+Exception in thread "main" java.lang.IllegalArgumentException: Server is not initialized yet, cannot run nodetool.
+	at org.apache.cassandra.tools.NodeTool.err(NodeTool.java:328)
+	at org.apache.cassandra.tools.NodeTool.execute(NodeTool.java:291)
+	at org.apache.cassandra.tools.NodeTool.main(NodeTool.java:87)
+(nodetool proxyhistograms failed)
+### sample 2026-11-30T17:16:06.558Z
+Exception in thread "main" java.lang.IllegalArgumentException: Server is not initialized yet, cannot run nodetool.
+	at org.apache.cassandra.tools.NodeTool.err(NodeTool.java:328)
+	at org.apache.cassandra.tools.NodeTool.execute(NodeTool.java:291)
+	at org.apache.cassandra.tools.NodeTool.main(NodeTool.java:87)
+(nodetool proxyhistograms failed)
+### sample 2026-11-30T17:16:13.714Z
+Exception in thread "main" java.lang.IllegalArgumentException: Server is not initialized yet, cannot run nodetool.
+	at org.apache.cassandra.tools.NodeTool.err(NodeTool.java:328)
+	at org.apache.cassandra.tools.NodeTool.execute(NodeTool.java:291)
+	at org.apache.cassandra.tools.NodeTool.main(NodeTool.java:87)
+(nodetool proxyhistograms failed)
+### sample 2026-11-30T17:16:20.186Z
+Exception in thread "main" java.lang.IllegalArgumentException: Server is not initialized yet, cannot run nodetool.
+	at org.apache.cassandra.tools.NodeTool.err(NodeTool.java:328)
+	at org.apache.cassandra.tools.NodeTool.execute(NodeTool.java:291)
+	at org.apache.cassandra.tools.NodeTool.main(NodeTool.java:87)
+(nodetool proxyhistograms failed)
+### sample 2026-11-30T17:16:28.133Z
+Exception in thread "main" java.lang.IllegalArgumentException: Server is not initialized yet, cannot run nodetool.
+	at org.apache.cassandra.tools.NodeTool.err(NodeTool.java:328)
+	at org.apache.cassandra.tools.NodeTool.execute(NodeTool.java:291)
+	at org.apache.cassandra.tools.NodeTool.main(NodeTool.java:87)
+(nodetool proxyhistograms failed)
+### sample 2026-11-30T17:16:35.111Z
+Exception in thread "main" java.lang.IllegalArgumentException: Server is not initialized yet, cannot run nodetool.
+	at org.apache.cassandra.tools.NodeTool.err(NodeTool.java:328)
+	at org.apache.cassandra.tools.NodeTool.execute(NodeTool.java:291)
+	at org.apache.cassandra.tools.NodeTool.main(NodeTool.java:87)
+(nodetool proxyhistograms failed)
+### sample 2026-11-30T17:16:41.214Z
+Exception in thread "main" java.lang.IllegalArgumentException: Server is not initialized yet, cannot run nodetool.
+	at org.apache.cassandra.tools.NodeTool.err(NodeTool.java:328)
+	at org.apache.cassandra.tools.NodeTool.execute(NodeTool.java:291)
+	at org.apache.cassandra.tools.NodeTool.main(NodeTool.java:87)
+(nodetool proxyhistograms failed)
+### sample 2026-11-30T17:17:05.062Z
+Exception in thread "main" java.lang.IllegalArgumentException: Server is not initialized yet, cannot run nodetool.
+	at org.apache.cassandra.tools.NodeTool.err(NodeTool.java:328)
+	at org.apache.cassandra.tools.NodeTool.execute(NodeTool.java:291)
+	at org.apache.cassandra.tools.NodeTool.main(NodeTool.java:87)
+(nodetool proxyhistograms failed)
+### sample 2026-11-30T17:17:14.022Z
+proxy histograms
+Percentile       Read Latency      Write Latency      Range Latency   CAS Read Latency  CAS Write Latency View Write Latency
+                     (micros)           (micros)           (micros)           (micros)           (micros)           (micros)
+50%                   5722.00            8239.00           24601.00               0.00               0.00               0.00
+75%                  20501.00           11864.00           35425.00               0.00               0.00               0.00
+95%                  35425.00           20501.00           73457.00               0.00               0.00               0.00
+98%                  42510.00           29521.00           73457.00               0.00               0.00               0.00
+99%                  51012.00           29521.00           73457.00               0.00               0.00               0.00
+Min                    925.00            1332.00            5723.00               0.00               0.00               0.00
+Max                  51012.00           29521.00           73457.00               0.00               0.00               0.00
+
+### sample 2026-11-30T17:17:23.656Z
+proxy histograms
+Percentile       Read Latency      Write Latency      Range Latency   CAS Read Latency  CAS Write Latency View Write Latency
+                     (micros)           (micros)           (micros)           (micros)           (micros)           (micros)
+50%                   3973.00            8239.00           14237.00               0.00           17084.00               0.00
+75%                   8239.00           14237.00           35425.00               0.00          126934.00               0.00
+95%                  20501.00           24601.00           73457.00               0.00          126934.00               0.00
+98%                  35425.00           29521.00          379022.00               0.00          126934.00               0.00
+99%                  51012.00           29521.00          379022.00               0.00          126934.00               0.00
+Min                    536.00             925.00            1598.00               0.00           14238.00               0.00
+Max                  61214.00           29521.00          379022.00               0.00          126934.00               0.00
+

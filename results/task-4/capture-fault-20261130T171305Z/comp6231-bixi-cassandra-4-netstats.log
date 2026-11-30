@@ -1,0 +1,86 @@
+### sample 2026-11-30T17:13:06.277Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 264
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              5         1
+Small messages                  n/a         0          35628         1
+Gossip messages                 n/a         0            200         0
+### sample 2026-11-30T17:13:12.615Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 281
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              5         1
+Small messages                  n/a         0          38876         1
+Gossip messages                 n/a         0            218         0
+### sample 2026-11-30T17:13:18.065Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 324
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              5         1
+Small messages                  n/a         0          43079         1
+Gossip messages                 n/a         0            241         0
+### sample 2026-11-30T17:13:24.669Z
+Mode: DRAINING
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 335
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              5         1
+Small messages                  n/a         0          44201         1
+Gossip messages                 n/a         0            259         0
+### sample 2026-11-30T17:13:30.080Z
+Error response from daemon: container 0f771716ea80150217f4be18b870baf7607a3070ddc12d3bb7bb9c82a200532a is not running
+(nodetool netstats failed)
+### sample 2026-11-30T17:14:35.518Z
+Exception in thread "main" java.lang.IllegalArgumentException: Server is not initialized yet, cannot run nodetool.
+	at org.apache.cassandra.tools.NodeTool.err(NodeTool.java:328)
+	at org.apache.cassandra.tools.NodeTool.execute(NodeTool.java:291)
+	at org.apache.cassandra.tools.NodeTool.main(NodeTool.java:87)
+(nodetool netstats failed)
+### sample 2026-11-30T17:14:44.047Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 0
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              0         0
+Small messages                  n/a         0              0         0
+Gossip messages                 n/a         0              3         0
+### sample 2026-11-30T17:14:52.772Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 0
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              1         0
+Small messages                  n/a         0            657         0
+Gossip messages                 n/a         0             35         0
+### sample 2026-11-30T17:14:59.328Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 15
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         1              6         0
+Small messages                  n/a         1           2675         0
+Gossip messages                 n/a         0             60         0

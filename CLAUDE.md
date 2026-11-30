@@ -258,7 +258,13 @@ Status: on 2026-11-27 the cluster was refactored so every node runs the same sta
 - A fifth node started with the same command joined in about 108 s, including Cassandra's fixed 30 s wait, and streamed about 120 MiB in 19 s. Ownership per node fell from about 75% to 60%. Decommissioning it took 72 s.
 - Every node now runs a board, so four boards read about 2,200 rows each per refresh. During the switch a full-table count timed out at `QUORUM` until the load settled.
 
-The run across devices, the capture command and the fallback for a slow join are still to do.
+The capture command, `cluster/capture.sh`, was built and checked on the one-device cluster on 2026-11-30.
+
+- A fault-tolerance capture with four markers showed one node `DN` after the first stop and two after the second, with both `UN` again about 18 s after restart. It took 20 samples in 2 minutes, about 302 KB.
+- A join capture picked up the fifth node partway through, with `UJ` in 5 samples, 10 `netstats` samples in `JOINING` mode with the files streamed, and ownership falling from about 75% to 60%.
+- A sample takes about 5 s with four nodes, since each `nodetool` call starts a JVM, and about 8 s while nodes restart.
+
+The run across devices and the fallback for a slow join are still to do.
 
 ### Task 5: Dispatch Agents
 

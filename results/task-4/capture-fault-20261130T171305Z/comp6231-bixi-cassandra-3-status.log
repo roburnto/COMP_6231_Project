@@ -1,0 +1,164 @@
+### sample 2026-11-30T17:13:06.277Z
+Datacenter: dc1
+===============
+Status=Up/Down
+|/ State=Normal/Leaving/Joining/Moving
+--  Address      Load        Tokens  Owns (effective)  Host ID                               Rack 
+UN  172.20.0.20  354.57 MiB  16      73.2%             44d11113-66cf-472b-a6f1-a25a5ea019ac  rack1
+UN  172.20.0.13  368.89 MiB  16      77.4%             934e5889-b1e6-4396-b57d-5a854eb03597  rack1
+UN  172.20.0.4   362.92 MiB  16      74.7%             c4d7a4c7-ae46-4c95-8d65-4b660a57e844  rack1
+UN  172.20.0.9   371.89 MiB  16      74.7%             8a456a2c-2c5a-463f-858b-562bb173930d  rack1
+
+### sample 2026-11-30T17:13:12.615Z
+Datacenter: dc1
+===============
+Status=Up/Down
+|/ State=Normal/Leaving/Joining/Moving
+--  Address      Load        Tokens  Owns (effective)  Host ID                               Rack 
+UN  172.20.0.20  354.57 MiB  16      73.2%             44d11113-66cf-472b-a6f1-a25a5ea019ac  rack1
+UN  172.20.0.13  368.89 MiB  16      77.4%             934e5889-b1e6-4396-b57d-5a854eb03597  rack1
+UN  172.20.0.4   362.92 MiB  16      74.7%             c4d7a4c7-ae46-4c95-8d65-4b660a57e844  rack1
+UN  172.20.0.9   371.89 MiB  16      74.7%             8a456a2c-2c5a-463f-858b-562bb173930d  rack1
+
+### sample 2026-11-30T17:13:18.065Z
+Datacenter: dc1
+===============
+Status=Up/Down
+|/ State=Normal/Leaving/Joining/Moving
+--  Address      Load        Tokens  Owns (effective)  Host ID                               Rack 
+UN  172.20.0.20  353.67 MiB  16      73.2%             44d11113-66cf-472b-a6f1-a25a5ea019ac  rack1
+UN  172.20.0.13  368.89 MiB  16      77.4%             934e5889-b1e6-4396-b57d-5a854eb03597  rack1
+UN  172.20.0.4   362.92 MiB  16      74.7%             c4d7a4c7-ae46-4c95-8d65-4b660a57e844  rack1
+UN  172.20.0.9   371.89 MiB  16      74.7%             8a456a2c-2c5a-463f-858b-562bb173930d  rack1
+
+### sample 2026-11-30T17:13:24.669Z
+Datacenter: dc1
+===============
+Status=Up/Down
+|/ State=Normal/Leaving/Joining/Moving
+--  Address      Load        Tokens  Owns (effective)  Host ID                               Rack 
+UN  172.20.0.20  353.67 MiB  16      73.2%             44d11113-66cf-472b-a6f1-a25a5ea019ac  rack1
+UN  172.20.0.13  368.89 MiB  16      77.4%             934e5889-b1e6-4396-b57d-5a854eb03597  rack1
+UN  172.20.0.4   362.92 MiB  16      74.7%             c4d7a4c7-ae46-4c95-8d65-4b660a57e844  rack1
+UN  172.20.0.9   371.89 MiB  16      74.7%             8a456a2c-2c5a-463f-858b-562bb173930d  rack1
+
+### sample 2026-11-30T17:13:30.080Z
+Datacenter: dc1
+===============
+Status=Up/Down
+|/ State=Normal/Leaving/Joining/Moving
+--  Address      Load        Tokens  Owns (effective)  Host ID                               Rack 
+DN  172.20.0.20  353.67 MiB  16      73.2%             44d11113-66cf-472b-a6f1-a25a5ea019ac  rack1
+UN  172.20.0.13  368.89 MiB  16      77.4%             934e5889-b1e6-4396-b57d-5a854eb03597  rack1
+UN  172.20.0.4   362.92 MiB  16      74.7%             c4d7a4c7-ae46-4c95-8d65-4b660a57e844  rack1
+UN  172.20.0.9   371.89 MiB  16      74.7%             8a456a2c-2c5a-463f-858b-562bb173930d  rack1
+
+### sample 2026-11-30T17:13:35.179Z
+Datacenter: dc1
+===============
+Status=Up/Down
+|/ State=Normal/Leaving/Joining/Moving
+--  Address      Load        Tokens  Owns (effective)  Host ID                               Rack 
+DN  172.20.0.20  353.67 MiB  16      73.2%             44d11113-66cf-472b-a6f1-a25a5ea019ac  rack1
+UN  172.20.0.13  368.89 MiB  16      77.4%             934e5889-b1e6-4396-b57d-5a854eb03597  rack1
+UN  172.20.0.4   362.92 MiB  16      74.7%             c4d7a4c7-ae46-4c95-8d65-4b660a57e844  rack1
+UN  172.20.0.9   371.89 MiB  16      74.7%             8a456a2c-2c5a-463f-858b-562bb173930d  rack1
+
+### sample 2026-11-30T17:13:40.689Z
+Datacenter: dc1
+===============
+Status=Up/Down
+|/ State=Normal/Leaving/Joining/Moving
+--  Address      Load        Tokens  Owns (effective)  Host ID                               Rack 
+DN  172.20.0.20  353.67 MiB  16      73.2%             44d11113-66cf-472b-a6f1-a25a5ea019ac  rack1
+UN  172.20.0.13  368.89 MiB  16      77.4%             934e5889-b1e6-4396-b57d-5a854eb03597  rack1
+UN  172.20.0.4   362.92 MiB  16      74.7%             c4d7a4c7-ae46-4c95-8d65-4b660a57e844  rack1
+UN  172.20.0.9   371.89 MiB  16      74.7%             8a456a2c-2c5a-463f-858b-562bb173930d  rack1
+
+### sample 2026-11-30T17:13:45.350Z
+Datacenter: dc1
+===============
+Status=Up/Down
+|/ State=Normal/Leaving/Joining/Moving
+--  Address      Load        Tokens  Owns (effective)  Host ID                               Rack 
+DN  172.20.0.20  353.67 MiB  16      73.2%             44d11113-66cf-472b-a6f1-a25a5ea019ac  rack1
+UN  172.20.0.13  368.89 MiB  16      77.4%             934e5889-b1e6-4396-b57d-5a854eb03597  rack1
+UN  172.20.0.4   362.92 MiB  16      74.7%             c4d7a4c7-ae46-4c95-8d65-4b660a57e844  rack1
+UN  172.20.0.9   371.89 MiB  16      74.7%             8a456a2c-2c5a-463f-858b-562bb173930d  rack1
+
+### sample 2026-11-30T17:13:50.627Z
+Datacenter: dc1
+===============
+Status=Up/Down
+|/ State=Normal/Leaving/Joining/Moving
+--  Address      Load        Tokens  Owns (effective)  Host ID                               Rack 
+DN  172.20.0.20  353.67 MiB  16      73.2%             44d11113-66cf-472b-a6f1-a25a5ea019ac  rack1
+UN  172.20.0.13  368.89 MiB  16      77.4%             934e5889-b1e6-4396-b57d-5a854eb03597  rack1
+UN  172.20.0.4   362.92 MiB  16      74.7%             c4d7a4c7-ae46-4c95-8d65-4b660a57e844  rack1
+UN  172.20.0.9   371.89 MiB  16      74.7%             8a456a2c-2c5a-463f-858b-562bb173930d  rack1
+
+### sample 2026-11-30T17:13:55.164Z
+Datacenter: dc1
+===============
+Status=Up/Down
+|/ State=Normal/Leaving/Joining/Moving
+--  Address      Load        Tokens  Owns (effective)  Host ID                               Rack 
+DN  172.20.0.20  353.67 MiB  16      73.2%             44d11113-66cf-472b-a6f1-a25a5ea019ac  rack1
+UN  172.20.0.13  368.89 MiB  16      77.4%             934e5889-b1e6-4396-b57d-5a854eb03597  rack1
+UN  172.20.0.4   362.92 MiB  16      74.7%             c4d7a4c7-ae46-4c95-8d65-4b660a57e844  rack1
+UN  172.20.0.9   371.89 MiB  16      74.7%             8a456a2c-2c5a-463f-858b-562bb173930d  rack1
+
+### sample 2026-11-30T17:14:00.350Z
+Datacenter: dc1
+===============
+Status=Up/Down
+|/ State=Normal/Leaving/Joining/Moving
+--  Address      Load        Tokens  Owns (effective)  Host ID                               Rack 
+DN  172.20.0.20  353.67 MiB  16      73.2%             44d11113-66cf-472b-a6f1-a25a5ea019ac  rack1
+UN  172.20.0.13  368.89 MiB  16      77.4%             934e5889-b1e6-4396-b57d-5a854eb03597  rack1
+UN  172.20.0.4   362.92 MiB  16      74.7%             c4d7a4c7-ae46-4c95-8d65-4b660a57e844  rack1
+UN  172.20.0.9   371.89 MiB  16      74.7%             8a456a2c-2c5a-463f-858b-562bb173930d  rack1
+
+### sample 2026-11-30T17:14:05.667Z
+(container not running)
+### sample 2026-11-30T17:14:10.556Z
+(container not running)
+### sample 2026-11-30T17:14:15.330Z
+(container not running)
+### sample 2026-11-30T17:14:20.260Z
+(container not running)
+### sample 2026-11-30T17:14:25.975Z
+(container not running)
+### sample 2026-11-30T17:14:30.640Z
+(container not running)
+### sample 2026-11-30T17:14:35.518Z
+nodetool: Failed to connect to '127.0.0.1:7199' - ConnectException: 'Connection refused'.
+(nodetool status failed)
+### sample 2026-11-30T17:14:44.047Z
+Exception in thread "main" java.lang.IllegalArgumentException: Server is not initialized yet, cannot run nodetool.
+	at org.apache.cassandra.tools.NodeTool.err(NodeTool.java:328)
+	at org.apache.cassandra.tools.NodeTool.execute(NodeTool.java:291)
+	at org.apache.cassandra.tools.NodeTool.main(NodeTool.java:87)
+(nodetool status failed)
+### sample 2026-11-30T17:14:52.772Z
+Datacenter: dc1
+===============
+Status=Up/Down
+|/ State=Normal/Leaving/Joining/Moving
+--  Address      Load        Tokens  Owns (effective)  Host ID                               Rack 
+UN  172.20.0.20  353.9 MiB   16      73.2%             44d11113-66cf-472b-a6f1-a25a5ea019ac  rack1
+UN  172.20.0.13  369.13 MiB  16      77.4%             934e5889-b1e6-4396-b57d-5a854eb03597  rack1
+UN  172.20.0.4   362.92 MiB  16      74.7%             c4d7a4c7-ae46-4c95-8d65-4b660a57e844  rack1
+UN  172.20.0.9   371.89 MiB  16      74.7%             8a456a2c-2c5a-463f-858b-562bb173930d  rack1
+
+### sample 2026-11-30T17:14:59.328Z
+Datacenter: dc1
+===============
+Status=Up/Down
+|/ State=Normal/Leaving/Joining/Moving
+--  Address      Load        Tokens  Owns (effective)  Host ID                               Rack 
+UN  172.20.0.20  353.9 MiB   16      73.2%             44d11113-66cf-472b-a6f1-a25a5ea019ac  rack1
+UN  172.20.0.13  368.88 MiB  16      77.4%             934e5889-b1e6-4396-b57d-5a854eb03597  rack1
+UN  172.20.0.4   362.92 MiB  16      74.7%             c4d7a4c7-ae46-4c95-8d65-4b660a57e844  rack1
+UN  172.20.0.9   371.89 MiB  16      74.7%             8a456a2c-2c5a-463f-858b-562bb173930d  rack1
+
