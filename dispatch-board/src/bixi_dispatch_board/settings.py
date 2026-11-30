@@ -25,6 +25,7 @@ class BoardSettings:
         read_concurrency: Reads allowed in flight.
         request_timeout_seconds: Client-side timeout for each read.
         forecast_hour: A fixed forecast hour in UTC, or None for the current hour.
+        cluster_refresh_seconds: Time between Cluster View refreshes.
     """
 
     contact_points: tuple[str, ...]
@@ -38,6 +39,7 @@ class BoardSettings:
     read_concurrency: int
     request_timeout_seconds: int
     forecast_hour: datetime | None
+    cluster_refresh_seconds: int = 2
 
     @property
     def cassandra(self) -> CassandraConfig:
@@ -80,4 +82,5 @@ class BoardSettings:
             read_concurrency=positive_int(env, "BOARD_READ_CONCURRENCY", 64),
             request_timeout_seconds=positive_int(env, "CASSANDRA_REQUEST_TIMEOUT_SECONDS", 5),
             forecast_hour=forecast_hour,
+            cluster_refresh_seconds=positive_int(env, "CLUSTER_REFRESH_SECONDS", 2),
         )

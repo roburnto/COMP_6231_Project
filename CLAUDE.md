@@ -209,7 +209,15 @@ Done when:
 - A Cluster View page beside the board, built for the demo, shows live node status, the replicas for a chosen station-day, `QUORUM` success and failure counts, write rate, the fifth node joining, and pipeline progress.
 - The writer and board request logs exist, and a benchmark report gives throughput and p50/p95/p99 latency at `ONE`, `QUORUM` and `ALL` (Table T2).
 
-Status: the live writer, replay and benchmark are built, and checked on the one-device cluster on 2026-11-13. Replaying one recorded hour wrote 1,113 latest and 12,373 history rows at about 1,600 writes per second with no failures, and a second replay left both counts unchanged. The benchmark's `QUORUM` write p50 was 17 ms and read p50 22 ms. `TRACING ON` showed a `QUORUM` read using the coordinator's own replica plus one digest, 2 of 3 replicas. The Cluster View is not built.
+Status: the live writer, replay and benchmark are built, and checked on the one-device cluster on 2026-11-13. Replaying one recorded hour wrote 1,113 latest and 12,373 history rows at about 1,600 writes per second with no failures, and a second replay left both counts unchanged. The benchmark's `QUORUM` write p50 was 17 ms and read p50 22 ms. `TRACING ON` showed a `QUORUM` read using the coordinator's own replica plus one digest, 2 of 3 replicas.
+
+The Cluster View was built and checked on the one-device cluster on 2026-11-30. Every board serves it at `/cluster`, from the driver's cluster metadata and `node_registry`, with no `nodetool` or Docker access.
+
+- With four nodes, its effective ownership (77.4%, 73.2%, 74.7%, 74.7%) matched `nodetool status`, and replicas for four station-days matched `nodetool getendpoints` in order.
+- It showed a stopped node as `DOWN` within one 2 s refresh. With `cassandra-3` and `cassandra-4` stopped, it counted 4,491 `Unavailable` failures among the board's `QUORUM` reads in 60 s, and the board switched to `ONE`. Both nodes were `UP` again 26 s after restart.
+- `node_registry` is read at `QUORUM`, so the roles, write rate and pipeline panels go blank while two nodes are down. The ring panel is unaffected.
+- The collector role announced about 33 writes per second, and a pipeline sample's progress appeared on another node's page.
+- A fifth node's first start failed, because its volume was left from the 2026-11-27 decommission and Cassandra refuses to rejoin a decommissioned node. After deleting that volume, the page showed it in the ring 94 s after start, and every node's ownership fell from about 75% to about 60%, matching `nodetool status`. Before a rehearsal, delete the fifth node's volume after decommissioning it.
 
 The dispatch board was built and checked on the one-device cluster on 2026-11-17, using the 2026-11-13 20:00 UTC forecast hour.
 

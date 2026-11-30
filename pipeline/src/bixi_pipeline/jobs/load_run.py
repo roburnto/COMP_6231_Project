@@ -9,12 +9,14 @@ from zoneinfo import ZoneInfo
 import ray
 
 import bixi_pipeline
+from bixi_pipeline.adapters.cassandra_progress_reporter import CassandraProgressReporter
 from bixi_pipeline.adapters.cassandra_session import open_session
 from bixi_pipeline.adapters.cassandra_station_writer import CassandraStationWriter
 from bixi_pipeline.adapters.csv_chunk_reader import read_header
 from bixi_pipeline.domain.csv_chunk import CsvChunk
 from bixi_pipeline.domain.load_report import LoadReport
 from bixi_pipeline.jobs.remote_tasks import map_chunk, reduce_group
+from bixi_pipeline.ports.progress_reporter import ProgressReporter
 from bixi_pipeline.ports.station_source import StationSource
 from bixi_pipeline.services.chunk_planner import plan_chunks, year_from_filename
 from bixi_pipeline.services.demand_calculator import DemandCalculator
@@ -117,18 +119,22 @@ def run_load(settings: PipelineSettings, source: StationSource) -> LoadReport:
 
     results = []
     pending = [refs[0] for refs in mapped]
-    while pending:
-        ready, pending = ray.wait(pending)
-        result = ray.get(ready[0])
-        results.append(result)
-        logger.info(
-            "Completed %d/%d chunks: %d input rows and %d trip events from %d",
-            len(results),
-            len(chunks),
-            result.counts.rows,
-            result.counts.trip_rows,
-            result.year,
-        )
+    with open_session(settings.cassandra) as session:
+        progress: ProgressReporter = CassandraProgressReporter(session)
+        progress.report(0, len(chunks))
+        while pending:
+            ready, pending = ray.wait(pending)
+            result = ray.get(ready[0])
+            results.append(result)
+            progress.report(len(results), len(chunks))
+            logger.info(
+                "Completed %d/%d chunks: %d input rows and %d trip events from %d",
+                len(results),
+                len(chunks),
+                result.counts.rows,
+                result.counts.trip_rows,
+                result.year,
+            )
     by_year = reconcile(results)
     written = ray.get(reduced)
     return LoadReport(

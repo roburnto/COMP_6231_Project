@@ -93,3 +93,21 @@ def test_single_holder_role_follows_its_lease() -> None:
     assert runner.step() is False
     assert not runner.active.is_set()
     assert len(registry.announced) == 3
+
+
+def test_capabilities_function_is_read_at_each_announcement() -> None:
+    """Capabilities given as a function are announced with their current values."""
+    registry = RecordingRegistry()
+    rate = {"value": "1.0"}
+    runner = RoleRunner(
+        "collector", "node-1", registry, 10, 30, capabilities=lambda: {"rate": rate["value"]}
+    )
+
+    runner.step()
+    rate["value"] = "2.5"
+    runner.step()
+
+    assert [announced[2] for announced in registry.announced] == [
+        {"rate": "1.0"},
+        {"rate": "2.5"},
+    ]
