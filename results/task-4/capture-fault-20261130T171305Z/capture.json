@@ -1,0 +1,11 @@
+{
+  "name": "fault",
+  "deployment": "one-device",
+  "host": "DESKTOP-64FIJQP",
+  "interval_seconds": 5,
+  "started_at": "2026-11-30T17:13:06.141Z",
+  "ended_at": "2026-11-30T17:15:05.391Z",
+  "samples": 20,
+  "markers": 4,
+  "cassandra_containers": ["comp6231-bixi-cassandra-1","comp6231-bixi-cassandra-2","comp6231-bixi-cassandra-3","comp6231-bixi-cassandra-4"]
+}

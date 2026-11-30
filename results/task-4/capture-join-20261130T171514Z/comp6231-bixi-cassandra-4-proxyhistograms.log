@@ -1,0 +1,192 @@
+### sample 2026-11-30T17:15:14.863Z
+proxy histograms
+Percentile       Read Latency      Write Latency      Range Latency   CAS Read Latency  CAS Write Latency View Write Latency
+                     (micros)           (micros)           (micros)           (micros)           (micros)           (micros)
+50%                   2299.00            3973.00            8239.00               0.00           17084.00               0.00
+75%                   4768.00            5722.00           20501.00               0.00           29521.00               0.00
+95%                  11864.00           20501.00           88148.00               0.00           29521.00               0.00
+98%                  20501.00           20501.00           88148.00               0.00           29521.00               0.00
+99%                  35425.00           24601.00           88148.00               0.00           29521.00               0.00
+Min                    447.00             925.00            2300.00               0.00           14238.00               0.00
+Max                 126934.00           24601.00           88148.00               0.00           29521.00               0.00
+
+### sample 2026-11-30T17:15:20.461Z
+proxy histograms
+Percentile       Read Latency      Write Latency      Range Latency   CAS Read Latency  CAS Write Latency View Write Latency
+                     (micros)           (micros)           (micros)           (micros)           (micros)           (micros)
+50%                   2299.00            3973.00            8239.00               0.00            9887.00               0.00
+75%                   4768.00            5722.00           20501.00               0.00           17084.00               0.00
+95%                  11864.00           11864.00          152321.00               0.00           29521.00               0.00
+98%                  17084.00           20501.00          152321.00               0.00           29521.00               0.00
+99%                  29521.00           24601.00          152321.00               0.00           29521.00               0.00
+Min                    447.00             925.00            2300.00               0.00            5723.00               0.00
+Max                 126934.00           24601.00          152321.00               0.00           29521.00               0.00
+
+### sample 2026-11-30T17:15:27.061Z
+proxy histograms
+Percentile       Read Latency      Write Latency      Range Latency   CAS Read Latency  CAS Write Latency View Write Latency
+                     (micros)           (micros)           (micros)           (micros)           (micros)           (micros)
+50%                   3311.00            3311.00            8239.00               0.00           17084.00               0.00
+75%                   6866.00            4768.00           24601.00               0.00           29521.00               0.00
+95%                  17084.00           11864.00           88148.00               0.00           42510.00               0.00
+98%                  29521.00           20501.00          152321.00               0.00           42510.00               0.00
+99%                  35425.00           20501.00          152321.00               0.00           42510.00               0.00
+Min                    447.00             925.00            2300.00               0.00            5723.00               0.00
+Max                 126934.00           24601.00          152321.00               0.00           42510.00               0.00
+
+### sample 2026-11-30T17:15:36.877Z
+proxy histograms
+Percentile       Read Latency      Write Latency      Range Latency   CAS Read Latency  CAS Write Latency View Write Latency
+                     (micros)           (micros)           (micros)           (micros)           (micros)           (micros)
+50%                   3311.00            2759.00           14237.00               0.00           14237.00               0.00
+75%                   6866.00            4768.00           35425.00               0.00           20501.00               0.00
+95%                  17084.00           11864.00          105778.00               0.00           42510.00               0.00
+98%                  24601.00           20501.00          152321.00               0.00           42510.00               0.00
+99%                  35425.00           24601.00          152321.00               0.00           42510.00               0.00
+Min                    373.00             771.00            2300.00               0.00            5723.00               0.00
+Max                 126934.00           24601.00          152321.00               0.00           42510.00               0.00
+
+### sample 2026-11-30T17:15:45.494Z
+proxy histograms
+Percentile       Read Latency      Write Latency      Range Latency   CAS Read Latency  CAS Write Latency View Write Latency
+                     (micros)           (micros)           (micros)           (micros)           (micros)           (micros)
+50%                   3311.00            3311.00           11864.00               0.00           14237.00               0.00
+75%                   5722.00            4768.00           29521.00               0.00           20501.00               0.00
+95%                  14237.00            9887.00          105778.00               0.00           42510.00               0.00
+98%                  24601.00           20501.00          105778.00               0.00           42510.00               0.00
+99%                  35425.00           20501.00          152321.00               0.00           42510.00               0.00
+Min                    373.00             771.00             643.00               0.00            5723.00               0.00
+Max                 126934.00           24601.00          152321.00               0.00           42510.00               0.00
+
+### sample 2026-11-30T17:15:53.297Z
+proxy histograms
+Percentile       Read Latency      Write Latency      Range Latency   CAS Read Latency  CAS Write Latency View Write Latency
+                     (micros)           (micros)           (micros)           (micros)           (micros)           (micros)
+50%                   2759.00            3311.00           11864.00               0.00           14237.00               0.00
+75%                   5722.00            5722.00           24601.00               0.00           20501.00               0.00
+95%                  14237.00            9887.00          105778.00               0.00           42510.00               0.00
+98%                  20501.00           14237.00          105778.00               0.00           42510.00               0.00
+99%                  29521.00           20501.00          152321.00               0.00           42510.00               0.00
+Min                    373.00             771.00             643.00               0.00            5723.00               0.00
+Max                 126934.00           24601.00          152321.00               0.00           42510.00               0.00
+
+### sample 2026-11-30T17:15:58.954Z
+proxy histograms
+Percentile       Read Latency      Write Latency      Range Latency   CAS Read Latency  CAS Write Latency View Write Latency
+                     (micros)           (micros)           (micros)           (micros)           (micros)           (micros)
+50%                   3311.00            2759.00           11864.00               0.00           11864.00               0.00
+75%                   5722.00            4768.00           24601.00               0.00           17084.00               0.00
+95%                  14237.00            9887.00           88148.00               0.00           42510.00               0.00
+98%                  20501.00           14237.00          105778.00               0.00           42510.00               0.00
+99%                  24601.00           20501.00          152321.00               0.00           42510.00               0.00
+Min                    311.00             771.00             643.00               0.00            5723.00               0.00
+Max                 126934.00           24601.00          152321.00               0.00           42510.00               0.00
+
+### sample 2026-11-30T17:16:06.558Z
+proxy histograms
+Percentile       Read Latency      Write Latency      Range Latency   CAS Read Latency  CAS Write Latency View Write Latency
+                     (micros)           (micros)           (micros)           (micros)           (micros)           (micros)
+50%                   2759.00            3311.00            8239.00               0.00           11864.00               0.00
+75%                   5722.00            4768.00           20501.00               0.00           17084.00               0.00
+95%                  14237.00            9887.00           88148.00               0.00           42510.00               0.00
+98%                  20501.00           11864.00          105778.00               0.00           42510.00               0.00
+99%                  24601.00           20501.00          152321.00               0.00           42510.00               0.00
+Min                    311.00             643.00             643.00               0.00            4769.00               0.00
+Max                 126934.00           24601.00          152321.00               0.00           42510.00               0.00
+
+### sample 2026-11-30T17:16:13.714Z
+proxy histograms
+Percentile       Read Latency      Write Latency      Range Latency   CAS Read Latency  CAS Write Latency View Write Latency
+                     (micros)           (micros)           (micros)           (micros)           (micros)           (micros)
+50%                   2759.00            3311.00            8239.00               0.00            9887.00               0.00
+75%                   4768.00            4768.00           20501.00               0.00           17084.00               0.00
+95%                  11864.00            9887.00           73457.00               0.00           42510.00               0.00
+98%                  20501.00           11864.00          105778.00               0.00           42510.00               0.00
+99%                  24601.00           20501.00          105778.00               0.00           42510.00               0.00
+Min                    311.00             643.00             643.00               0.00            4769.00               0.00
+Max                 126934.00           24601.00          152321.00               0.00           42510.00               0.00
+
+### sample 2026-11-30T17:16:20.186Z
+proxy histograms
+Percentile       Read Latency      Write Latency      Range Latency   CAS Read Latency  CAS Write Latency View Write Latency
+                     (micros)           (micros)           (micros)           (micros)           (micros)           (micros)
+50%                   2759.00            3311.00            8239.00               0.00            9887.00               0.00
+75%                   5722.00            4768.00           17084.00               0.00           14237.00               0.00
+95%                  14237.00            9887.00           61214.00               0.00           35425.00               0.00
+98%                  17084.00           11864.00          105778.00               0.00           35425.00               0.00
+99%                  24601.00           11864.00          152321.00               0.00           35425.00               0.00
+Min                    311.00             643.00             643.00               0.00            4769.00               0.00
+Max                 126934.00           20501.00          152321.00               0.00           35425.00               0.00
+
+### sample 2026-11-30T17:16:28.133Z
+proxy histograms
+Percentile       Read Latency      Write Latency      Range Latency   CAS Read Latency  CAS Write Latency View Write Latency
+                     (micros)           (micros)           (micros)           (micros)           (micros)           (micros)
+50%                   2759.00            2759.00            8239.00               0.00           11864.00               0.00
+75%                   5722.00            4768.00           17084.00               0.00           17084.00               0.00
+95%                  11864.00            9887.00           61214.00               0.00           35425.00               0.00
+98%                  17084.00           11864.00          105778.00               0.00           35425.00               0.00
+99%                  24601.00           14237.00          152321.00               0.00           35425.00               0.00
+Min                    311.00             643.00             643.00               0.00            4769.00               0.00
+Max                 126934.00           20501.00          152321.00               0.00           35425.00               0.00
+
+### sample 2026-11-30T17:16:35.111Z
+proxy histograms
+Percentile       Read Latency      Write Latency      Range Latency   CAS Read Latency  CAS Write Latency View Write Latency
+                     (micros)           (micros)           (micros)           (micros)           (micros)           (micros)
+50%                   2759.00            2759.00            8239.00               0.00           11864.00               0.00
+75%                   4768.00            4768.00           17084.00               0.00           17084.00               0.00
+95%                  11864.00            9887.00           51012.00               0.00           35425.00               0.00
+98%                  17084.00           11864.00          105778.00               0.00           35425.00               0.00
+99%                  20501.00           11864.00          105778.00               0.00           35425.00               0.00
+Min                    311.00             643.00             643.00               0.00            4769.00               0.00
+Max                 126934.00           20501.00          152321.00               0.00           35425.00               0.00
+
+### sample 2026-11-30T17:16:41.214Z
+proxy histograms
+Percentile       Read Latency      Write Latency      Range Latency   CAS Read Latency  CAS Write Latency View Write Latency
+                     (micros)           (micros)           (micros)           (micros)           (micros)           (micros)
+50%                   2759.00            2759.00            8239.00               0.00           11864.00               0.00
+75%                   4768.00            4768.00           20501.00               0.00           17084.00               0.00
+95%                  14237.00            9887.00           61214.00               0.00           35425.00               0.00
+98%                  17084.00           11864.00          105778.00               0.00           35425.00               0.00
+99%                  24601.00           11864.00          105778.00               0.00           35425.00               0.00
+Min                    311.00             643.00             643.00               0.00            4769.00               0.00
+Max                 126934.00           20501.00          152321.00               0.00           35425.00               0.00
+
+### sample 2026-11-30T17:17:05.062Z
+proxy histograms
+Percentile       Read Latency      Write Latency      Range Latency   CAS Read Latency  CAS Write Latency View Write Latency
+                     (micros)           (micros)           (micros)           (micros)           (micros)           (micros)
+50%                   2759.00            2299.00            8239.00               0.00           11864.00               0.00
+75%                   4768.00            3973.00           20501.00               0.00           24601.00               0.00
+95%                  14237.00            9887.00           61214.00               0.00           35425.00               0.00
+98%                  17084.00           11864.00          105778.00               0.00           35425.00               0.00
+99%                  24601.00           14237.00          105778.00               0.00           35425.00               0.00
+Min                    259.00             447.00             643.00               0.00            4769.00               0.00
+Max                 126934.00           20501.00          152321.00               0.00           35425.00               0.00
+
+### sample 2026-11-30T17:17:14.022Z
+proxy histograms
+Percentile       Read Latency      Write Latency      Range Latency   CAS Read Latency  CAS Write Latency View Write Latency
+                     (micros)           (micros)           (micros)           (micros)           (micros)           (micros)
+50%                   2759.00            2299.00            8239.00               0.00           11864.00               0.00
+75%                   4768.00            3973.00           17084.00               0.00           17084.00               0.00
+95%                  11864.00            8239.00           51012.00               0.00           29521.00               0.00
+98%                  17084.00           11864.00           88148.00               0.00           29521.00               0.00
+99%                  20501.00           11864.00          105778.00               0.00           29521.00               0.00
+Min                    259.00             447.00             643.00               0.00            4769.00               0.00
+Max                 126934.00           20501.00          105778.00               0.00           29521.00               0.00
+
+### sample 2026-11-30T17:17:23.656Z
+proxy histograms
+Percentile       Read Latency      Write Latency      Range Latency   CAS Read Latency  CAS Write Latency View Write Latency
+                     (micros)           (micros)           (micros)           (micros)           (micros)           (micros)
+50%                   2759.00            2759.00            9887.00               0.00           11864.00               0.00
+75%                   4768.00            3973.00           20501.00               0.00           20501.00               0.00
+95%                  11864.00            8239.00           51012.00               0.00           29521.00               0.00
+98%                  17084.00            9887.00           88148.00               0.00           29521.00               0.00
+99%                  20501.00           11864.00          105778.00               0.00           29521.00               0.00
+Min                    259.00             447.00             643.00               0.00            4769.00               0.00
+Max                 126934.00           20501.00          105778.00               0.00           29521.00               0.00
+

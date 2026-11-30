@@ -1,0 +1,231 @@
+### sample 2026-11-30T17:13:06.277Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 123
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              9         0
+Small messages                  n/a         0        1641967         0
+Gossip messages                 n/a         0           7871         0
+### sample 2026-11-30T17:13:12.615Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 123
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              9         0
+Small messages                  n/a         0        1644930         0
+Gossip messages                 n/a         0           7888         0
+### sample 2026-11-30T17:13:18.065Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 123
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              9         0
+Small messages                  n/a         0        1650972         0
+Gossip messages                 n/a         0           7910         0
+### sample 2026-11-30T17:13:24.669Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 123
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              9         0
+Small messages                  n/a         0        1653218         0
+Gossip messages                 n/a         0           7933         0
+### sample 2026-11-30T17:13:30.080Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 123
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              9         0
+Small messages                  n/a         0        1659302         0
+Gossip messages                 n/a         4           7949         0
+### sample 2026-11-30T17:13:35.179Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 123
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              9         0
+Small messages                  n/a         0        1661701         0
+Gossip messages                 n/a         8           7964         0
+### sample 2026-11-30T17:13:40.689Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 123
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              9         0
+Small messages                  n/a         0        1668302         0
+Gossip messages                 n/a        11           7982         0
+### sample 2026-11-30T17:13:45.350Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 123
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              9         0
+Small messages                  n/a         0        1670418         0
+Gossip messages                 n/a        13           7993         0
+### sample 2026-11-30T17:13:50.627Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 123
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              9         0
+Small messages                  n/a         0        1676838         0
+Gossip messages                 n/a        16           8010         0
+### sample 2026-11-30T17:13:55.164Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 123
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              9         0
+Small messages                  n/a         0        1679060         0
+Gossip messages                 n/a        20           8024         0
+### sample 2026-11-30T17:14:00.350Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 123
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              9         0
+Small messages                  n/a         0        1684729         0
+Gossip messages                 n/a        23           8048         0
+### sample 2026-11-30T17:14:05.667Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 123
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              9         0
+Small messages                  n/a         0        1685806         0
+Gossip messages                 n/a        27           8060         0
+### sample 2026-11-30T17:14:10.556Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 123
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              9         0
+Small messages                  n/a         0        1690258         0
+Gossip messages                 n/a        33           8078         0
+### sample 2026-11-30T17:14:15.330Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 123
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              9         0
+Small messages                  n/a         0        1691570         0
+Gossip messages                 n/a        37           8090         0
+### sample 2026-11-30T17:14:20.260Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 123
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              9         0
+Small messages                  n/a         0        1695935         0
+Gossip messages                 n/a        42           8106         0
+### sample 2026-11-30T17:14:25.975Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 123
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              9         0
+Small messages                  n/a         0        1697336         0
+Gossip messages                 n/a        47           8120         0
+### sample 2026-11-30T17:14:30.640Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 123
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              9         0
+Small messages                  n/a         0        1701683         0
+Gossip messages                 n/a        53           8138         0
+### sample 2026-11-30T17:14:35.518Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 123
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              9         0
+Small messages                  n/a         0        1706512         0
+Gossip messages                 n/a        61           8163         0
+### sample 2026-11-30T17:14:44.047Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 123
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              9         0
+Small messages                  n/a         0        1711079         0
+Gossip messages                 n/a         0           8264         0
+### sample 2026-11-30T17:14:52.772Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 124
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0              9         0
+Small messages                  n/a         0        1716585         0
+Gossip messages                 n/a         0           8294         0
+### sample 2026-11-30T17:14:59.328Z
+Mode: NORMAL
+Not sending any streams.
+Read Repair Statistics:
+Attempted: 0
+Mismatch (Blocking): 124
+Mismatch (Background): 0
+Pool Name                    Active   Pending      Completed   Dropped
+Large messages                  n/a         0             11         0
+Small messages                  n/a         0        1724068         0
+Gossip messages                 n/a         0           8322         0

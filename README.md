@@ -151,7 +151,10 @@ To take a node out for good, decommission it first so its data moves to the othe
 ```bash
 docker exec comp6231-bixi-cassandra-5 nodetool decommission
 NODE_NUMBER=5 $NODE down
+docker volume rm comp6231-bixi-cluster_cassandra-5-data
 ```
+
+Delete the volume too if the node will join again, since Cassandra refuses to rejoin a decommissioned node that still has its old data.
 
 Stop and restart one container to simulate a failure. For example, `docker kill comp6231-bixi-gbfs-feed-collector-1` on the node holding the collector role makes another node take over within one lease TTL:
 
@@ -161,6 +164,32 @@ docker start comp6231-bixi-cassandra-4
 ```
 
 Stopping a node's project keeps its data. Add `-v` only to delete it.
+
+### Capturing an experiment
+
+`cluster/capture.sh` records the Cassandra nodes on this machine every few seconds, with event markers, for the fault-tolerance and scaling figures. It runs on the host and only calls `docker`:
+
+```bash
+cluster/capture.sh start fault 5
+cluster/capture.sh mark "cassandra-4 stopped"
+docker stop comp6231-bixi-cassandra-4
+cluster/capture.sh mark "cassandra-4 restarted"
+docker start comp6231-bixi-cassandra-4
+cluster/capture.sh stop
+```
+
+Each capture is a folder `results/task-4/capture-<name>-<UTC time>/` holding:
+
+|File|Content|
+|-|-|
+|`capture.json`|Name, deployment, host, interval, start and end times, and sample and marker counts|
+|`markers.jsonl`|One line per `mark`, with its time and event|
+|`comp6231-bixi-cassandra-N-status.log`, `-proxyhistograms.log`, `-netstats.log`|`nodetool` output per local node, each sample headed `### sample <UTC time>`. A stopped node's status log says `(container not running)`|
+|`docker-stats.jsonl`|One `docker stats` line per project container per sample|
+
+A sample takes about 5 s with four nodes on one device, since each `nodetool` call starts a JVM, and about 8 s while nodes restart. Two minutes take about 300 KB. A node that starts during the capture, such as a joining fifth node, is picked up on the next sample. For a join, `netstats` shows `Mode: JOINING` and the files streamed, and the status log shows `UJ` and then every node's new ownership.
+
+Across devices, run the capture on every VM, because `proxyhistograms`, `netstats` and `docker stats` cover only the local node, and add markers from the VM where you stop nodes. Line the files up by their UTC times, which depend on each VM's clock, so keep the VMs' clocks synchronised.
 
 ### Several devices
 
