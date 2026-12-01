@@ -319,6 +319,20 @@ Cassandra has no dashboard, so every board also serves a Cluster View at `/clust
 |Trip pipeline|Chunks done out of the total while a load runs|The `pipeline` entry in `node_registry`, which expires 5 minutes after the last update|
 |Nodes and roles|Each node's roles, what it offers, such as `board_port` or `llm_url`, and when it last announced itself|`node_registry`|
 
+### Agent View
+
+Every board also serves an Agent View at `/agents`, with its data at `/api/agents`, refreshed every `CLUSTER_REFRESH_SECONDS`. It reads at `QUORUM`, or at `ONE` with a stale banner, like the board. Each agent has its own colour, so a takeover shows as zones and suspects changing colour:
+
+|Panel|What it shows|Source|
+|-|-|-|
+|Live agents|Each agent with a live heartbeat|`agent:` leases|
+|Single-holder roles|The holder of each role, such as the collector, and when its lease expires|`role:` leases|
+|Zones|Each zone's holder, its lease countdown, and its latest plan with moves and bikes, marked when planned at `ONE`|`zone:` leases and `dispatch_plans`|
+|Anomaly suspects|Each claimed suspect's holder, whether it is being investigated or done for the day, and its lease|`suspect:` leases|
+|Contract net today|The newest calls, with their bids, costs and winner|`dispatch_tenders`|
+
+If the tender read fails, only the contract-net panel says so, and the rest still shows.
+
 ## Dispatch agents
 
 Each agent container claims a share of the nine zones (groups of arrondissements) in `agent_leases`. It uses lightweight transactions: `IF NOT EXISTS` to claim, and `IF holder = ?` to renew or release, each with a TTL. There is no coordinator. Each cycle an agent:

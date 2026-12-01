@@ -1,0 +1,193 @@
+"""Reading the agents' leases, trades and plans from Cassandra."""
+
+from collections import defaultdict
+from datetime import UTC, date, datetime
+from typing import Any
+
+from bixi_common.adapters.logged_reader import LoggedReader
+
+from bixi_dispatch_board.domain.agent_snapshot import AgentSnapshot
+from bixi_dispatch_board.ports.board_read_error import BoardReadError
+
+# A suspect claim kept until midnight is longer than any working claim.
+WORKING_CLAIM_MAX_SECONDS = 3600
+CALL_ROW = ""
+TENDERS_SHOWN = 25
+
+
+class CassandraAgentSource:
+    """Scans agent_leases and today's dispatch_tenders, then reads each held zone's plans."""
+
+    def __init__(self, session: Any, reader: LoggedReader) -> None:
+        """Prepare the statements.
+
+        Args:
+            session: An open session, with one execution profile per consistency level.
+            reader: Sends and logs each read.
+        """
+        self._reader = reader
+        self._leases = session.prepare("SELECT lease, holder, TTL(holder) AS ttl FROM agent_leases")
+        self._tenders = session.prepare(
+            "SELECT tender_id, bidder, posted_by, kind, station_id, bikes, posted_at, "
+            "bid_station_id, bid_bikes, bid_cost, awarded_to, awarded_at "
+            "FROM dispatch_tenders WHERE day = ?"
+        )
+        self._plans = session.prepare(
+            "SELECT planned_at, from_station_id, to_station_id, bikes, consistency, stale "
+            "FROM dispatch_plans WHERE zone = ? AND day = ? LIMIT 40"
+        )
+
+    def read(self, consistency: str, day: date, now: datetime) -> AgentSnapshot:
+        """Read everything the page shows at one consistency level.
+
+        Args:
+            consistency: "QUORUM" or "ONE".
+            day: Montreal day of the tenders and plans.
+            now: UTC time of the refresh.
+
+        Returns:
+            The snapshot.
+
+        Raises:
+            BoardReadError: If the lease scan or a plan read failed. A failed tender read only
+                leaves the trades out, so the leases still show.
+        """
+        leases = self._reader.run(self._leases, None, "scan_leases", consistency)
+        if leases is None:
+            raise BoardReadError("the lease scan failed", requests=1, failed_requests=1)
+        tenders = self._reader.run(self._tenders, (day,), "read_tenders", consistency)
+        groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for row in leases:
+            kind, _, name = row.lease.partition(":")
+            groups[kind].append({"name": name, "holder": row.holder, "ttl": row.ttl})
+        zones = sorted(groups["zone"], key=lambda z: z["name"])
+        plans = self._plans_of([z["name"] for z in zones], day, consistency)
+        return AgentSnapshot(
+            generated_at=now,
+            consistency=consistency,
+            stale=consistency != "QUORUM",
+            agents=sorted(
+                ({"agent": a["name"], "ttl": a["ttl"]} for a in groups["agent"]),
+                key=lambda a: a["agent"],
+            ),
+            zones=[{"zone": z["name"], "holder": z["holder"], "ttl": z["ttl"]} for z in zones],
+            roles=sorted(
+                (
+                    {"role": r["name"], "holder": r["holder"], "ttl": r["ttl"]}
+                    for r in groups["role"]
+                ),
+                key=lambda r: r["role"],
+            ),
+            suspects=sorted(
+                (
+                    {
+                        "station_id": s["name"].rpartition(":")[2],
+                        "holder": s["holder"],
+                        "ttl": s["ttl"],
+                        "state": "investigating"
+                        if (s["ttl"] or 0) <= WORKING_CLAIM_MAX_SECONDS
+                        else "done",
+                    }
+                    for s in groups["suspect"]
+                ),
+                key=lambda s: (s["state"] != "investigating", s["holder"], s["station_id"]),
+            ),
+            tenders=[] if tenders is None else self._tenders_of(tenders),
+            tenders_error=None if tenders is not None else "the tender read failed",
+            plans=plans,
+        )
+
+    def _plans_of(self, zones: list[str], day: date, consistency: str) -> list[dict[str, Any]]:
+        """Read the latest plan of each zone.
+
+        Args:
+            zones: The held zones.
+            day: Montreal day.
+            consistency: "QUORUM" or "ONE".
+
+        Returns:
+            Per zone, the time, level and moves of its latest plan.
+
+        Raises:
+            BoardReadError: If any read failed.
+        """
+        results = self._reader.run_each(
+            self._plans, [(zone, day) for zone in zones], "read_plans", consistency
+        )
+        failed = sum(1 for rows in results if rows is None)
+        if failed:
+            raise BoardReadError(
+                f"{failed} of {len(results)} plan reads failed",
+                requests=len(results),
+                failed_requests=failed,
+            )
+        plans = []
+        for zone, rows in zip(zones, results, strict=True):
+            if not rows:
+                continue
+            latest = rows[0].planned_at
+            moves = [r for r in rows if r.planned_at == latest]
+            plans.append(
+                {
+                    "zone": zone,
+                    "planned_at": _iso(latest),
+                    "consistency": moves[0].consistency,
+                    "stale": bool(moves[0].stale),
+                    "moves": [
+                        {"from": m.from_station_id, "to": m.to_station_id, "bikes": m.bikes}
+                        for m in moves
+                    ],
+                }
+            )
+        return plans
+
+    @staticmethod
+    def _tenders_of(rows: list[Any]) -> list[dict[str, Any]]:
+        """Group the tender rows into calls with their bids, newest first.
+
+        Args:
+            rows: Call rows and bid rows of one day.
+
+        Returns:
+            The newest calls, each with its bids and award.
+        """
+        bids: dict[Any, list[dict[str, Any]]] = defaultdict(list)
+        calls = []
+        for row in rows:
+            if row.bidder != CALL_ROW and row.bid_bikes is not None:
+                bids[row.tender_id].append(
+                    {
+                        "bidder": row.bidder,
+                        "station_id": row.bid_station_id,
+                        "bikes": row.bid_bikes,
+                        "cost_m": round(row.bid_cost or 0.0),
+                    }
+                )
+            # An award can outlive its call, so a row with no poster is skipped.
+            elif row.bidder == CALL_ROW and row.posted_by is not None:
+                calls.append(row)
+        calls.sort(key=lambda r: r.posted_at, reverse=True)
+        return [
+            {
+                "posted_by": row.posted_by,
+                "kind": row.kind,
+                "station_id": row.station_id,
+                "bikes": row.bikes,
+                "posted_at": _iso(row.posted_at),
+                "awarded_to": row.awarded_to,
+                "bids": sorted(bids.get(row.tender_id, []), key=lambda b: b["cost_m"]),
+            }
+            for row in calls[:TENDERS_SHOWN]
+        ]
+
+
+def _iso(value: datetime | None) -> str | None:
+    """Format a driver timestamp, which is naive UTC, in ISO 8601.
+
+    Args:
+        value: The timestamp, or None.
+
+    Returns:
+        The time with its UTC offset, or None.
+    """
+    return None if value is None else value.replace(tzinfo=UTC).isoformat()

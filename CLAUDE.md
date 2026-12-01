@@ -231,6 +231,12 @@ The Cluster View was built and checked on the one-device cluster on 2026-11-30. 
 - The collector role announced about 33 writes per second, and a pipeline sample's progress appeared on another node's page.
 - A fifth node's first start failed, because its volume was left from the 2026-11-27 decommission and Cassandra refuses to rejoin a decommissioned node. After deleting that volume, the page showed it in the ring 94 s after start, and every node's ownership fell from about 75% to about 60%, matching `nodetool status`. Before a rehearsal, delete the fifth node's volume after decommissioning it.
 
+The Agent View was built and checked on the one-device cluster on 2026-12-01. Every board serves it at `/agents`, from `agent_leases`, `dispatch_tenders` and `dispatch_plans`, at `QUORUM` with a fallback to `ONE`.
+
+- With four agents it showed nine zones held 3/3/3 by nodes 1–3, all four heartbeats, and the collector role on node-2.
+- After `docker kill` of agent 1, its three zones counted down from 23 s with no renewal. The idle node-4 took all three 25 s after the kill.
+- It also exposed a bug in contract net. Today's `dispatch_tenders` partition held over 100,000 tombstones from expired calls and bids, so every read of it failed with `ReadFailure`, and the agents logged "Could not read tenders" every cycle, which stopped trading. One partition per day collects too many expired cells. The page now shows the rest when only the tender read fails.
+
 The dispatch board was built and checked on the one-device cluster on 2026-11-17, using the 2026-11-13 20:00 UTC forecast hour.
 
 - It ranks by the smaller of projected bikes and projected docks. It excluded 5 of 1,113 stations as out of service, and reads each station's latest state and forecast by key, about 2,200 reads per refresh.

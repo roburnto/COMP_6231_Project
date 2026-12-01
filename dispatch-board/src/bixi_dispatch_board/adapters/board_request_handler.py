@@ -12,10 +12,11 @@ logger = logging.getLogger(__name__)
 
 
 class BoardRequestHandler(BaseHTTPRequestHandler):
-    """Serves the board at "/" and "/api/board", and the Cluster View at "/cluster".
+    """Serves the board at "/", the Cluster View at "/cluster" and the Agent View at "/agents".
 
-    "/api/cluster" gives the latest cluster snapshot, and "/api/cluster/replicas" the replicas
-    of the station-day named by its "station_id" and "day" query parameters.
+    "/api/board", "/api/cluster" and "/api/agents" give each page's latest snapshot, and
+    "/api/cluster/replicas" the replicas of the station-day named by its "station_id" and
+    "day" query parameters.
     """
 
     def do_GET(self) -> None:  # noqa: N802
@@ -25,10 +26,14 @@ class BoardRequestHandler(BaseHTTPRequestHandler):
             self._send(HTTPStatus.OK, "text/html; charset=utf-8", self.server.page)
         elif url.path == "/cluster":
             self._send(HTTPStatus.OK, "text/html; charset=utf-8", self.server.cluster_page)
+        elif url.path == "/agents":
+            self._send(HTTPStatus.OK, "text/html; charset=utf-8", self.server.agents_page)
         elif url.path == "/api/board":
             self._send_snapshot(self.server.refresher.snapshot())
         elif url.path == "/api/cluster":
             self._send_snapshot(self.server.cluster_refresher.snapshot())
+        elif url.path == "/api/agents":
+            self._send_snapshot(self.server.agent_refresher.snapshot())
         elif url.path == "/api/cluster/replicas":
             self._send_replicas(parse_qs(url.query))
         else:
