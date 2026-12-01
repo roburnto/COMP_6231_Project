@@ -3,7 +3,7 @@
 import dataclasses
 import uuid
 from collections.abc import Callable
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 from bixi_dispatch_agents.domain.tender import Tender
 from bixi_dispatch_agents.domain.tender_bid import TenderBid
@@ -33,11 +33,11 @@ class MemoryTenderStore:
         self._clock = clock
         self._expires: dict[uuid.UUID, datetime] = {}
 
-    def tenders(self, day: date) -> list[Tender] | None:
-        """Return the day's live calls with their bids.
+    def tenders(self, now: datetime) -> list[Tender] | None:
+        """Return the live calls with their bids.
 
         Args:
-            day: Montreal day.
+            now: The current time. Expiry follows the store's own clock, if it has one.
 
         Returns:
             The calls, or None if failing.
@@ -53,7 +53,6 @@ class MemoryTenderStore:
         return [
             dataclasses.replace(t, bids=tuple(self.bids.get(t.tender_id, {}).values()))
             for t in self.calls.values()
-            if t.day == day
         ]
 
     def post(self, tender: Tender, ttl_seconds: int) -> bool:

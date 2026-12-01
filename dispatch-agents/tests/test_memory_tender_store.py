@@ -39,11 +39,11 @@ def test_calls_and_bids_expire_with_the_clock() -> None:
     store.bid(call, TenderBid("plateau", "rich", 5, 100.0), ttl_seconds=600)
 
     clock.now = START + timedelta(seconds=599)
-    [live] = store.tenders(DAY)
+    [live] = store.tenders(START)
     assert [bid.bidder for bid in live.bids] == ["plateau"]
 
     clock.now = START + timedelta(seconds=600)
-    assert store.tenders(DAY) == []
+    assert store.tenders(START) == []
     assert store.award(call, "plateau", clock.now, 600) is False
 
 
@@ -55,5 +55,5 @@ def test_without_a_clock_nothing_expires_and_awards_happen_once() -> None:
 
     assert store.award(call, "plateau", START, 1) is True
     assert store.award(call, "east", START, 1) is False
-    [awarded] = store.tenders(DAY)
+    [awarded] = store.tenders(START)
     assert awarded.awarded_to == "plateau"

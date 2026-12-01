@@ -236,6 +236,12 @@ The Agent View was built and checked on the one-device cluster on 2026-12-01. Ev
 - With four agents it showed nine zones held 3/3/3 by nodes 1–3, all four heartbeats, and the collector role on node-2.
 - After `docker kill` of agent 1, its three zones counted down from 23 s with no renewal. The idle node-4 took all three 25 s after the kill.
 - It also exposed a bug in contract net. Today's `dispatch_tenders` partition held over 100,000 tombstones from expired calls and bids, so every read of it failed with `ReadFailure`, and the agents logged "Could not read tenders" every cycle, which stopped trading. One partition per day collects too many expired cells. The page now shows the rest when only the tender read fails.
+- The bug was fixed the same day, and checked on the one-device cluster:
+  - `dispatch_tenders` is now partitioned by (day, 10-minute bucket of the posting time), and agents read only the buckets within the tender TTL.
+  - The table gets a 1-hour `gc_grace_seconds` and hourly time-window compaction.
+  - After dropping and recreating the table, the agents posted 48 calls and made 20 awards within one cycle, with no failed tender reads.
+  - The most tombstones one read scanned fell from 105,778 to 1.
+  - Storage was never the issue: the table used about 3 MB per node.
 
 The dispatch board was built and checked on the one-device cluster on 2026-11-17, using the 2026-11-13 20:00 UTC forecast hour.
 

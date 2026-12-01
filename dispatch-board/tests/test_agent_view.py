@@ -68,12 +68,14 @@ class FakeReader:
     Attributes:
         failing: Consistency levels whose reads fail.
         tenders_broken: Whether the tender read fails at every level, as with tombstones.
+        buckets: The (day, bucket) of each tender read.
     """
 
     def __init__(self) -> None:
         """Start with every level working and the tenders readable."""
         self.failing: set[str] = set()
         self.tenders_broken = False
+        self.buckets: list[tuple[Any, ...]] = []
 
     def run(self, statement: str, values: Any, operation: str, consistency: str) -> Any:
         """Answer a scan.
@@ -112,7 +114,7 @@ class FakeReader:
         operation: str,
         consistency: str,
     ) -> list[Any]:
-        """Answer one plan read per zone: two moves for downtown, none for plateau.
+        """Answer tender reads per bucket, and plan reads per zone: two moves for downtown.
 
         Args:
             statement: The CQL.
@@ -123,6 +125,14 @@ class FakeReader:
         Returns:
             Rows per read.
         """
+        if "dispatch_tenders" in statement:
+            # The call and its bid sit in the newest bucket, and the older ones are empty.
+            if consistency in self.failing or self.tenders_broken:
+                return [None for _ in parameters]
+            self.buckets = list(parameters)
+            return [[] for _ in parameters[1:]] + [
+                self.run(statement, None, operation, consistency)
+            ]
         latest, older = datetime(2026, 12, 1, 14, 59, 50), datetime(2026, 12, 1, 14, 59, 40)
 
         def move(at: datetime, bikes: int) -> SimpleNamespace:
@@ -139,7 +149,8 @@ class FakeReader:
 
 def test_groups_leases_trades_and_latest_plans() -> None:
     """Leases split into agents, zones, roles and suspects, and each zone shows its newest plan."""
-    view = CassandraAgentSource(FakeSession(), FakeReader()).read("QUORUM", DAY, NOW).to_dict()
+    source_reader = FakeReader()
+    view = CassandraAgentSource(FakeSession(), source_reader).read("QUORUM", DAY, NOW).to_dict()
 
     assert [a["agent"] for a in view["agents"]] == ["node-1", "node-2"]
     assert [(z["zone"], z["holder"]) for z in view["zones"]] == [
@@ -152,6 +163,8 @@ def test_groups_leases_trades_and_latest_plans() -> None:
         ("166", "done"),
     ]
     [call] = view["tenders"]
+    # 15:00 UTC is 10:00 in Montreal, bucket 60, and 20 minutes back reaches bucket 58.
+    assert source_reader.buckets == [(DAY, 58), (DAY, 59), (DAY, 60)]
     assert call["awarded_to"] == "plateau" and call["bids"][0]["cost_m"] == 812
     [plan] = view["plans"]
     assert plan["zone"] == "downtown" and [m["bikes"] for m in plan["moves"]] == [5, 3]

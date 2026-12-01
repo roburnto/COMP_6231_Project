@@ -1,13 +1,14 @@
 """Contract-net tenders kept in dispatch_tenders."""
 
 from collections import defaultdict
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from bixi_common.adapters.logged_reader import LoggedReader
 
 from bixi_dispatch_agents.domain.tender import Tender
 from bixi_dispatch_agents.domain.tender_bid import TenderBid
+from bixi_dispatch_agents.domain.tender_bucket import bucket_of, recent_buckets
 
 LEVEL = "QUORUM"
 # The call is the row with an empty bidder, so it sorts before every bid of its tender.
@@ -20,50 +21,57 @@ class CassandraTenderStore:
     Only the posting zone writes its call and only each bidder writes its own bid row, so
     those need no transaction. The award is conditional on the call still being open, so a
     call is awarded once even if two agents briefly hold the posting zone.
+
+    Tenders are partitioned by Montreal day and 10-minute bucket of their posting time, and a
+    read covers only the buckets a live tender can be in. Expired calls and bids leave
+    tombstones, so one partition per day collected more than Cassandra lets one read scan.
     """
 
-    def __init__(self, session: Any, reader: LoggedReader) -> None:
+    def __init__(self, session: Any, reader: LoggedReader, ttl_seconds: int = 600) -> None:
         """Prepare the statements.
 
         Args:
             session: An open session, with one execution profile per consistency level.
             reader: Sends and logs each request.
+            ttl_seconds: Lifetime of calls, bids and awards, which sets the buckets read.
         """
         self._reader = reader
+        self._ttl = ttl_seconds
         self._read = session.prepare(
             "SELECT tender_id, bidder, posted_by, kind, station_id, bikes, posted_at, "
             "bid_station_id, bid_bikes, bid_cost, awarded_to, awarded_at "
-            "FROM dispatch_tenders WHERE day = ?"
+            "FROM dispatch_tenders WHERE day = ? AND bucket = ?"
         )
         self._post = session.prepare(
-            "INSERT INTO dispatch_tenders (day, tender_id, bidder, posted_by, kind, station_id, "
-            "bikes, posted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) USING TTL ?"
+            "INSERT INTO dispatch_tenders (day, bucket, tender_id, bidder, posted_by, kind, "
+            "station_id, bikes, posted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) USING TTL ?"
         )
         self._bid = session.prepare(
-            "INSERT INTO dispatch_tenders (day, tender_id, bidder, bid_station_id, bid_bikes, "
-            "bid_cost) VALUES (?, ?, ?, ?, ?, ?) USING TTL ?"
+            "INSERT INTO dispatch_tenders (day, bucket, tender_id, bidder, bid_station_id, "
+            "bid_bikes, bid_cost) VALUES (?, ?, ?, ?, ?, ?, ?) USING TTL ?"
         )
         self._award = session.prepare(
             "UPDATE dispatch_tenders USING TTL ? SET awarded_to = ?, awarded_at = ? "
-            "WHERE day = ? AND tender_id = ? AND bidder = ? "
+            "WHERE day = ? AND bucket = ? AND tender_id = ? AND bidder = ? "
             "IF posted_by = ? AND awarded_to = null"
         )
 
-    def tenders(self, day: date) -> list[Tender] | None:
-        """Read every live call of a day, with its bids.
+    def tenders(self, now: datetime) -> list[Tender] | None:
+        """Read every live call, with its bids.
 
         Args:
-            day: Montreal day.
+            now: The current time, which sets the buckets read.
 
         Returns:
-            The calls, or None if the read failed.
+            The calls, or None if a read failed.
         """
-        rows = self._reader.run(self._read, (day,), "read_tenders", LEVEL)
-        if rows is None:
+        buckets = recent_buckets(now, self._ttl)
+        results = self._reader.run_each(self._read, buckets, "read_tenders", LEVEL)
+        if any(rows is None for rows in results):
             return None
         bids: dict[Any, list[TenderBid]] = defaultdict(list)
         calls = []
-        for row in rows:
+        for row in (row for rows in results for row in rows):
             if row.bidder != CALL_ROW and row.bid_bikes is not None:
                 bids[row.tender_id].append(
                     TenderBid(row.bidder, row.bid_station_id, row.bid_bikes, row.bid_cost or 0.0)
@@ -73,7 +81,7 @@ class CassandraTenderStore:
                 calls.append(row)
         return [
             Tender(
-                day=day,
+                day=bucket_of(self._utc(row.posted_at))[0],
                 tender_id=row.tender_id,
                 posted_by=row.posted_by,
                 kind=row.kind,
@@ -98,7 +106,7 @@ class CassandraTenderStore:
             Whether it was written.
         """
         values = (
-            tender.day,
+            *bucket_of(tender.posted_at),
             tender.tender_id,
             CALL_ROW,
             tender.posted_by,
@@ -122,7 +130,7 @@ class CassandraTenderStore:
             Whether it was written.
         """
         values = (
-            tender.day,
+            *bucket_of(tender.posted_at),
             tender.tender_id,
             bid.bidder,
             bid.station_id,
@@ -150,7 +158,7 @@ class CassandraTenderStore:
             ttl_seconds,
             bidder,
             awarded_at,
-            tender.day,
+            *bucket_of(tender.posted_at),
             tender.tender_id,
             CALL_ROW,
             tender.posted_by,
