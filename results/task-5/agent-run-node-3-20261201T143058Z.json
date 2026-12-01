@@ -1,0 +1,84 @@
+{
+  "agent_id": "node-3",
+  "deployment": "one-device",
+  "started_at": "2026-12-01T14:27:57.506594+00:00",
+  "ended_at": "2026-12-01T14:30:58.745873+00:00",
+  "cycles": 19,
+  "cycle_ms": {
+    "p50": 917.127,
+    "p95": 1034.401,
+    "p99": 1186.314,
+    "max": 1186.314
+  },
+  "plan_ms": {
+    "p50": 311.949,
+    "p95": 398.223,
+    "p99": 409.212,
+    "max": 454.893
+  },
+  "plans": 54,
+  "stale_plans": 0,
+  "failed_zones": 0,
+  "moves": 108,
+  "bikes_moved": 900,
+  "mean_drift_bikes": 0.006,
+  "takeovers": [
+    {
+      "zone": "plateau",
+      "previous_holder": "node-1",
+      "claimed_at": "2026-12-01T14:28:07.553936+00:00",
+      "seconds": 12.145
+    },
+    {
+      "zone": "rosemont-villeray",
+      "previous_holder": "node-2",
+      "claimed_at": "2026-12-01T14:28:07.553936+00:00",
+      "seconds": 11.043
+    },
+    {
+      "zone": "west",
+      "previous_holder": "node-1",
+      "claimed_at": "2026-12-01T14:28:07.553936+00:00",
+      "seconds": 12.138
+    }
+  ],
+  "contract_net": {
+    "calls": 0,
+    "bids": 0,
+    "awards": 0,
+    "traded_moves": 0,
+    "traded_bikes": 0
+  },
+  "anomaly": {
+    "cycles": 9,
+    "suspects": 1,
+    "anomalies_by_model": 0,
+    "anomalies_by_rules": 0,
+    "cleared": 1,
+    "model_unavailable": 0,
+    "no_verdict": 0,
+    "tool_calls": 5,
+    "tool_errors": 0,
+    "model_requests": 2,
+    "model_ms": {
+      "p50": 795.62,
+      "p95": 890.557,
+      "p99": 890.557,
+      "max": 890.557
+    },
+    "by_model": {
+      "google/gemini-3.5-flash-lite via openrouter.ai": {
+        "verdicts": 1,
+        "requests": 2,
+        "model_ms": {
+          "p50": 795.62,
+          "p95": 890.557,
+          "p99": 890.557,
+          "max": 890.557
+        }
+      }
+    },
+    "prompt_tokens": 1744,
+    "completion_tokens": 107
+  }
+}

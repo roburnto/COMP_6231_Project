@@ -1,0 +1,30 @@
+{
+  "experiment": "sharded anomaly agents",
+  "deployment": "one-device",
+  "model": "google/gemini-3.5-flash-lite",
+  "settings": {
+    "anomaly_cycle_seconds": 20,
+    "anomaly_max_suspects_per_agent_cycle": 3,
+    "anomaly_claim_ttl_seconds": 60,
+    "anomaly_quiet_hours": 1,
+    "anomaly_busy_trips": 2,
+    "forecast_hour": "2026-11-13T20:00:00Z",
+    "note": "Rules loosened so the winter feed gives suspects; test verdicts and leases were deleted after each run."
+  },
+  "throughput": [
+    {"agents": 1, "suspects": 8, "per_agent": {"node-1": 8}, "first_to_last_verdict_seconds": 54.4, "duplicates": 0, "decided_by_model": 8},
+    {"agents": 2, "suspects": 8, "per_agent": {"node-1": 5, "node-2": 3}, "first_to_last_verdict_seconds": 30.3, "duplicates": 0, "decided_by_model": 8},
+    {"agents": 4, "suspects": 7, "per_agent": {"node-1": 3, "node-2": 3, "node-3": 1, "node-4": 0}, "first_to_last_verdict_seconds": 5.0, "duplicates": 0, "decided_by_model": 7}
+  ],
+  "takeover": {
+    "agents": 2,
+    "killed": "node-1",
+    "killed_at": "2026-12-01T14:31:39.701Z",
+    "claims_left": [{"station_id": "660", "ttl_seconds": 55}, {"station_id": "166", "ttl_seconds": 55}],
+    "taken_over_by": "node-2",
+    "seconds_after_kill": {"660": 70.5, "166": 72.8},
+    "bound_seconds": "claim TTL (60) plus one cycle (20)",
+    "duplicates": 0
+  },
+  "explanation": "Each agent claims at most 3 suspects per cycle, so clearing 8 suspects takes 3 cycles with 1 agent, 2 with 2 agents and 1 with 4 agents."
+}

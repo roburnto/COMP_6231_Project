@@ -1,5 +1,6 @@
 """A model behind an OpenAI-compatible chat API, such as OpenRouter, reached over HTTP."""
 
+import http.client
 import json
 import time
 import urllib.error
@@ -138,8 +139,9 @@ class OpenAiChatModel:
         try:
             with self._urlopen(request, timeout=self._timeout) as response:
                 body = json.loads(response.read())
-        # Refused connections, HTTP errors such as 401 or 429, timeouts and bad JSON mean no answer.
-        except (urllib.error.URLError, OSError, ValueError) as error:
+        # Refused or dropped connections, HTTP errors such as 401 or 429, timeouts and bad JSON
+        # mean no answer.
+        except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as error:
             raise ModelUnavailableError(f"/chat/completions: {error}") from error
         if not isinstance(body, Mapping):
             raise ModelUnavailableError("/chat/completions: the body is not an object")

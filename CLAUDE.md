@@ -40,8 +40,8 @@ Stack: Apache Cassandra (replication factor 3) and Ray in Docker, inside bridged
 - Services are pluggable roles. Each one announces itself in `node_registry` through `RoleRunner`, and a role that needs one holder, such as the collector, is claimed with a `role:<name>` lease in `agent_leases` and fails over to another node.
 - Role placement follows what each role needs:
   - All active on every node: Cassandra, a peer-to-peer ring where every node coordinates and stores replicas; the Ray workers, for parallel work; and the boards with the Cluster View, which are read-only, so any node's address works and losing one changes nothing.
-  - Zones are elected one by one: each zone has its own lease, so zones spread over every agent and losing an agent moves only its zones. A single planning master would be a bottleneck and a single point of failure. Contract net has no coordinator, and its awards are lightweight transactions, so two agents cannot both win.
-  - One elected holder, with standbys on every node: the collector and live writer (`role:collector`), since two pollers would write every snapshot twice, double the requests to BIXI and split the recording; and the anomaly investigator (`role:anomaly`), so a slow, token-costing model call is made once per suspect and verdicts never conflict. Election is a Paxos lightweight transaction with a TTL, renewed every cycle, and without quorum no one can claim, which favours safety over availability.
+  - Zones and anomaly suspects are claimed one by one: each zone and each suspect has its own lease, so both spread over every agent and losing an agent moves only its share. A single planning or investigating master would be a bottleneck and a single point of failure. Suspect claims also mean each slow, token-costing model investigation happens once, and in parallel across agents. Contract net has no coordinator, and its awards are lightweight transactions, so two agents cannot both win.
+  - One elected holder, with standbys on every node: the collector and live writer (`role:collector`), since two pollers would write every snapshot twice, double the requests to BIXI and split the recording. Election is a Paxos lightweight transaction with a TTL, renewed every cycle, and without quorum no one can claim, which favours safety over availability.
   - Pinned to one node without election: the one-off, idempotent schema init, and the Ray head. Its reasons are under Known Risks.
 - The proposal stays a high-level proposal. Do not update it with implementation detail.
 - Recorded GBFS snapshots are shared through a private Backblaze B2 bucket, uploaded hourly by a container. The trip zip is not uploaded, because anyone can download it from BIXI.
@@ -288,15 +288,15 @@ Build `dispatch-agents/`: light `dispatch-agent` containers, one per node, plus 
   - compares the next cycle's state with what it expected
   - never depends on the model to plan
 - Moves between zones: settled by the contract-net protocol in `dispatch_tenders`. A zone short of bikes or docks posts a call, surplus zones bid, and the best bid is awarded. There is no coordinator container.
-- Leases: zones and the anomaly role are claimed in `agent_leases` with lightweight transactions (`INSERT ... IF NOT EXISTS USING TTL`, which uses Paxos) and renewed each cycle. A dead container's leases expire and other containers claim them. Starting another container spreads the zones over one more machine.
-- Anomaly agent: rules pick a few suspect stations per cycle, from a stuck or 1970 `last_reported`, no change while forecast demand is high, or an entry in `system_alerts`. The holder of the anomaly role investigates each one in a tool-use loop on a model:
+- Leases: zones and anomaly suspects are claimed in `agent_leases` with lightweight transactions (`INSERT ... IF NOT EXISTS USING TTL`, which uses Paxos) and renewed each cycle. A dead container's leases expire and other containers claim them. Starting another container spreads the zones over one more machine.
+- Anomaly agent: rules pick a few suspect stations per cycle, from a stuck or 1970 `last_reported`, no change while forecast demand is high, or an entry in `system_alerts`. Every agent claims a share of the suspects, one lease per suspect, and investigates each of its own in a tool-use loop on a model:
   - Its read-only tools are `get_status_history`, `get_forecast`, `get_alerts` and `get_neighbours`. `get_neighbours` returns nearby stations and the stations linked by trips in `station_pair_flows`.
   - It finishes with `report_anomaly(kind, reason)`, which writes `station_anomalies`.
   - Tool calls are checked against a schema, and an invalid call goes back to the model as a tool error.
   - The model also writes a one-line reason for each awarded move between zones.
 - Local model: an Ollama image with a pinned version, on any node started with the `model` profile, with a 4 GB limit. That node's agent announces its URL as `llm_url` in `node_registry` while the model answers, and the anomaly holder uses any announced model, its own node's first. It runs a small instruct model with tool calling, such as Qwen 2.5 3B at Q4 (about 2 GB). The weights are pulled once into a volume.
 - Hosted model: any OpenAI-compatible API, OpenRouter by default, set in `.env` with `HOSTED_LLM_MODEL` and `HOSTED_LLM_API_KEY`. The key stays on its node and never enters the registry.
-- Model order: the holder tries the local models, its own node's first, then the hosted one, or the reverse with `LLM_ORDER=hosted,local`. A model that fails hands the suspect to the next and is skipped for the rest of the cycle. Each verdict stores the model that decided in `model`.
+- Model order: an agent tries the hosted model first, OpenRouter by default, then the local models, its own node's first, or the reverse with `LLM_ORDER=local,hosted`. The team uses OpenRouter only. A model that fails hands the suspect to the next and is skipped for the rest of the cycle. Each verdict stores the model that decided in `model`.
 - Fallback: if no model is offered, or every one fails, or the one answering runs out of steps, suspects are reported by the rules alone with `llm` false. Planning is unaffected.
 - Evaluation: a replay of a real 2026 rush hour scores the empty and full station-minutes prevented, compared with doing nothing and with a greedy rules baseline.
 
@@ -358,6 +358,24 @@ The replay scorer was built and run on the one-device cluster on 2026-11-30. It 
   - A likely cause is that the agents plan from the forecast hour ahead, and spend trucks on stations forecast to fill as well as to empty. Greedy rules fill stations already near empty, which counts directly in empty minutes. This is not yet tested.
 - The start state comes from November and the trips from August, so the counts drift, as the report's limitations state.
 
+On 2026-12-01 the anomaly work was sharded across agents, and OpenRouter became the only model. It was checked on the one-device cluster.
+
+- Every agent now runs the anomaly loop. It claims up to 3 suspects per cycle, each with its own lease (`suspect:<day>:<station>`), and keeps a finished suspect's lease until midnight. The `role:anomaly` holder is gone.
+- The hosted model is tried first by default (`LLM_ORDER=hosted,local`), and the team uses OpenRouter only. A dropped connection (`http.client.IncompleteRead`) now counts as a failed model in both clients, instead of crashing the agent.
+- `bixi-compare-models` (service `dispatch-model-compare`) asks several hosted models about the same 8 suspects and writes nothing. In `results/task-5/model-compare-20261201T141503Z.json`, five models all decided every suspect with no tool errors:
+  - **Gemini 3.5 Flash Lite** was fastest: p50 1.0 s, 2.8 s per suspect, about 2,000 tokens per suspect. It agreed with the majority on anomaly versus normal for 7 of 8, and was chosen.
+  - **Claude Haiku 5.5** also agreed on 7 of 8, at 6.6 s per suspect, with the most useful reasons.
+  - **GLM 5.3 Flash** agreed on 7 of 8. GLM and **Qwen 3.8 Flash** had p95 latencies near 50 s.
+  - **DeepSeek V4.1 Flash** ran over 18 minutes on 8 suspects and was dropped.
+  - Agreement is not precision, and the suspects came from loosened rules on a winter feed.
+- Sharding run (`results/task-5/sharding-20261201T143300Z.json`), with 20 s cycles and 60 s claims:
+  - 1 agent cleared 8 suspects in 54.4 s.
+  - 2 agents split them 5/3 in 30.3 s.
+  - 4 agents split 7 suspects 3/3/1/0 in 5.0 s.
+  - No station was investigated twice. The speedup comes from each agent's limit of 3 claims per cycle.
+- Killing an agent left two working claims with 55 s to run. The other agent decided both 70.5 s and 72.8 s after the kill, within the claim TTL plus one cycle.
+- The earlier test runs' rules-only anomalies (222 rows) and suspect leases were deleted.
+
 The award reason written by the model and the precision check are still to do.
 
 ### Shared by All Tasks
@@ -388,7 +406,7 @@ Numbers for the Demo Scenario text: time for a stopped node to return to `UN`, o
   - Workers join a fixed `RAY_ADDRESS`, so a head elected elsewhere would need every worker restarted against a new address.
   - Running jobs belong to the old head and rerun from the start either way. Both jobs are safe to rerun: the pipeline writes the same keys, and training retries.
   - Ray serves only the batch path, the pipeline and training started by hand. The live path (collector, writer, Cassandra, boards, agents, contract net) never touches Ray, and the demo kills a Ray worker, which is handled, not the head.
-  - Electing heads would take several hours and add no new distributed feature, since the collector and anomaly roles already show leader election.
+  - Electing heads would take several hours and add no new distributed feature, since the collector role already shows leader election, and zones and suspects show leases.
 - Disk use: each trip is stored twice with 3 copies, so about 6 times the CSV size before Cassandra's compression, spread over the nodes. Loading only 2026 trips keeps this to about 11 GB, and 2025 goes in only as hourly counts.
 - The one-device cluster cannot test Wi-Fi latency, clock drift or a device losing power. An idle local node already uses about 1.7 GB of its 2 GB limit, so watch for out-of-memory restarts under heavy load.
 - Loading and streaming over Wi-Fi will be slow. Load data before the demo, and rehearse and time the fifth node joining, since it may not finish within the demo.

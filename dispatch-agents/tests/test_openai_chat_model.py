@@ -1,5 +1,6 @@
 """Tests for OpenAiChatModel with a stand-in for urlopen."""
 
+import http.client
 import urllib.error
 from typing import Any
 
@@ -83,6 +84,7 @@ def test_a_server_without_a_key_gets_no_authorization_header() -> None:
         urllib.error.HTTPError("u", 429, "Too Many Requests", {}, None),
         urllib.error.URLError("no route"),
         TimeoutError("timed out"),
+        http.client.IncompleteRead(b"partial"),
         {"error": {"message": "No endpoints support tool use"}},
         {"choices": []},
         ["not", "an", "object"],

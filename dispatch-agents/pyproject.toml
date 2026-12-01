@@ -20,6 +20,7 @@ test = ["pytest==8.4.2"]
 [project.scripts]
 bixi-dispatch-agent = "bixi_dispatch_agents.__main__:main"
 bixi-replay-score = "bixi_dispatch_agents.__main__:replay_score"
+bixi-compare-models = "bixi_dispatch_agents.__main__:compare_models"
 
 [tool.setuptools.packages.find]
 where = ["src"]

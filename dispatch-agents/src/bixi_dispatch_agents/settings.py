@@ -9,9 +9,11 @@ from pathlib import Path
 from bixi_common.domain.cassandra_config import CassandraConfig
 from bixi_common.env_values import contact_points, deployment, positive_int, utc_time
 
-from bixi_dispatch_agents.domain.model_offer import KINDS
+from bixi_dispatch_agents.domain.model_offer import HOSTED, KINDS, LOCAL
 
 DEFAULT_HOSTED_URL = "https://openrouter.ai/api/v1"
+# The hosted model is tried first, so a node with a key uses it even if a local model runs.
+DEFAULT_ORDER = (HOSTED, LOCAL)
 
 
 @dataclass(frozen=True)
@@ -37,8 +39,11 @@ class AgentSettings:
         read_concurrency: Reads allowed in flight.
         request_timeout_seconds: Client-side timeout for each request.
         forecast_hour: A fixed forecast hour in UTC, or None for the current hour.
-        anomaly_cycle_seconds: Time between anomaly cycles while holding the role.
-        anomaly_max_suspects: Most suspects investigated per cycle.
+        anomaly_cycle_seconds: Time between anomaly cycles.
+        anomaly_max_suspects: Most suspects this agent claims and investigates per cycle.
+        anomaly_candidates: Most suspects the rules pick per cycle, for all agents to share.
+        anomaly_claim_ttl_seconds: How long a claim on a suspect lasts while it is
+            investigated, after which another agent may take it.
         anomaly_stuck_hours: Hours without a report after which a station is stuck.
         anomaly_quiet_hours: Hours without a report after which a busy station is suspect.
         anomaly_busy_trips: Forecast trips in the hour that make a station busy.
@@ -50,6 +55,8 @@ class AgentSettings:
         hosted_llm_model: Name of the hosted model, or None to use no hosted model.
         hosted_llm_api_key: Key for the hosted API, kept out of the settings' text form.
         llm_order: Kinds of model to try, in order, from "local" and "hosted".
+        compare_models: Hosted models the comparison command runs side by side.
+        compare_suspects: Most suspects each model is asked about in a comparison.
     """
 
     agent_id: str
@@ -81,7 +88,11 @@ class AgentSettings:
     hosted_llm_url: str = DEFAULT_HOSTED_URL
     hosted_llm_model: str | None = None
     hosted_llm_api_key: str | None = field(default=None, repr=False)
-    llm_order: tuple[str, ...] = KINDS
+    llm_order: tuple[str, ...] = DEFAULT_ORDER
+    anomaly_candidates: int = 30
+    anomaly_claim_ttl_seconds: int = 600
+    compare_models: tuple[str, ...] = ()
+    compare_suspects: int = 10
 
     @property
     def cassandra(self) -> CassandraConfig:
@@ -130,7 +141,7 @@ class AgentSettings:
         quiet_hours = positive_int(env, "ANOMALY_QUIET_HOURS", 3)
         if quiet_hours >= stuck_hours:
             raise ValueError("ANOMALY_QUIET_HOURS must be less than ANOMALY_STUCK_HOURS")
-        order = tuple(k.strip() for k in env.get("LLM_ORDER", ",".join(KINDS)).split(","))
+        order = tuple(k.strip() for k in env.get("LLM_ORDER", ",".join(DEFAULT_ORDER)).split(","))
         if len(set(order)) != len(order) or not set(order) <= set(KINDS):
             raise ValueError("LLM_ORDER must list local and hosted, each at most once")
         return cls(
@@ -164,4 +175,10 @@ class AgentSettings:
             hosted_llm_model=env.get("HOSTED_LLM_MODEL") or None,
             hosted_llm_api_key=env.get("HOSTED_LLM_API_KEY") or None,
             llm_order=order,
+            anomaly_candidates=positive_int(env, "ANOMALY_CANDIDATES", 30),
+            anomaly_claim_ttl_seconds=positive_int(env, "ANOMALY_CLAIM_TTL_SECONDS", 600),
+            compare_models=tuple(
+                m.strip() for m in env.get("HOSTED_LLM_COMPARE_MODELS", "").split(",") if m.strip()
+            ),
+            compare_suspects=positive_int(env, "COMPARE_SUSPECTS", 10),
         )

@@ -13,7 +13,6 @@ from bixi_common.adapters.cassandra_node_registry import CassandraNodeRegistry
 from bixi_common.adapters.jsonl_request_log import JsonlRequestLog
 from bixi_common.adapters.logged_reader import LoggedReader
 from bixi_common.domain.role_settings import RoleSettings
-from bixi_common.services.role_lease import RoleLease
 from bixi_common.services.role_runner import RoleRunner
 
 from bixi_dispatch_agents.adapters.cassandra_anomaly_store import CassandraAnomalyStore
@@ -25,6 +24,7 @@ from bixi_dispatch_agents.adapters.memory_tender_store import MemoryTenderStore
 from bixi_dispatch_agents.adapters.ollama_chat_model import OllamaChatModel
 from bixi_dispatch_agents.adapters.openai_chat_model import OpenAiChatModel
 from bixi_dispatch_agents.domain.agent_run_report import AgentRunReport
+from bixi_dispatch_agents.domain.model_comparison_report import ModelComparisonReport
 from bixi_dispatch_agents.domain.model_offer import HOSTED, OPENAI_API, ModelOffer
 from bixi_dispatch_agents.domain.replay_clock import ReplayClock
 from bixi_dispatch_agents.domain.replay_report import ReplayReport
@@ -39,16 +39,17 @@ from bixi_dispatch_agents.services.contract_net import ContractNet
 from bixi_dispatch_agents.services.greedy_policy import GreedyPolicy
 from bixi_dispatch_agents.services.lease_manager import LeaseManager
 from bixi_dispatch_agents.services.model_announcer import ModelAnnouncer
+from bixi_dispatch_agents.services.model_comparison import ModelComparison
 from bixi_dispatch_agents.services.move_planner import MovePlanner
 from bixi_dispatch_agents.services.no_dispatch_policy import NoDispatchPolicy
 from bixi_dispatch_agents.services.replay_simulator import ReplaySimulator
+from bixi_dispatch_agents.services.suspect_claims import SuspectClaims
 from bixi_dispatch_agents.services.suspect_finder import SuspectFinder
 from bixi_dispatch_agents.services.zone_agent import ZoneAgent
 from bixi_dispatch_agents.settings import AgentSettings
 
 logger = logging.getLogger(__name__)
 
-ANOMALY_ROLE = "anomaly"
 STOP_WAIT_SECONDS = 3
 
 
@@ -142,16 +143,9 @@ def main() -> None:
             roles.interval_seconds,
             roles.ttl_seconds,
         ).start(stop)
-    # Every agent competes for the anomaly role, and only its holder investigates.
-    anomaly_role = RoleRunner(
-        ANOMALY_ROLE,
-        node_id,
-        registry,
-        roles.interval_seconds,
-        roles.ttl_seconds,
-        lease=RoleLease(lease_store, ANOMALY_ROLE, settings.agent_id, roles.ttl_seconds),
-    )
-    anomaly_role.start(stop)
+    # Every agent investigates anomalies, each taking its share of the suspects by lease.
+    anomaly_active = threading.Event()
+    anomaly_active.set()
     anomaly = AnomalyAgent(
         CassandraAnomalyStore(session, reader),
         zone_source,
@@ -160,17 +154,19 @@ def main() -> None:
             settings.anomaly_stuck_hours,
             settings.anomaly_quiet_hours,
             settings.anomaly_busy_trips,
-            settings.anomaly_max_suspects,
+            settings.anomaly_candidates,
         ),
         AnomalyInvestigator(settings.llm_max_steps),
         lambda offer: _client(offer, settings),
         report,
-        anomaly_role.active,
+        anomaly_active,
         node_id,
         settings.anomaly_cycle_seconds,
         settings.forecast_hour,
         hosted=_hosted_offer(settings),
         order=settings.llm_order,
+        claims=SuspectClaims(lease_store, settings.agent_id, settings.anomaly_claim_ttl_seconds),
+        claims_per_cycle=settings.anomaly_max_suspects,
     )
     anomaly_thread = threading.Thread(target=anomaly.run, args=(stop,), name="anomaly", daemon=True)
     anomaly_thread.start()
@@ -212,8 +208,6 @@ def main() -> None:
         agent.run(stop)
     finally:
         stop.set()
-        # The role thread releases the anomaly lease once it sees the stop.
-        anomaly_role.join(STOP_WAIT_SECONDS)
         # Docker kills the container 10 s after asking it to stop, so an investigation still
         # waiting on the model is abandoned rather than allowed to lose the run report.
         anomaly_thread.join(STOP_WAIT_SECONDS)
@@ -222,6 +216,77 @@ def main() -> None:
         logger.info("Wrote the run report to %s", path)
         connection.close()
         request_log.close()
+
+
+def compare_models() -> None:
+    """Ask each model in HOSTED_LLM_COMPARE_MODELS about the same suspects, and report.
+
+    Raises:
+        SystemExit: If no models to compare, or no key, are set.
+    """
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    settings = AgentSettings.from_env(os.environ)
+    if not settings.compare_models or settings.hosted_llm_api_key is None:
+        raise SystemExit("Set HOSTED_LLM_COMPARE_MODELS and HOSTED_LLM_API_KEY in .env")
+    request_log = JsonlRequestLog(settings.results_dir / "model-compare.jsonl")
+    connection = CassandraConnection(settings.cassandra)
+    session = connection.open()
+    try:
+        reader = LoggedReader(session, request_log, settings.read_concurrency)
+        never_active = threading.Event()
+        # The agent is used only to sense, with no model offers, so it never investigates.
+        agent = AnomalyAgent(
+            CassandraAnomalyStore(session, reader),
+            CassandraZoneSource(session, reader),
+            CassandraNodeRegistry(session, reader),
+            SuspectFinder(
+                settings.anomaly_stuck_hours,
+                settings.anomaly_quiet_hours,
+                settings.anomaly_busy_trips,
+                settings.compare_suspects,
+            ),
+            AnomalyInvestigator(settings.llm_max_steps),
+            lambda offer: _client(offer, settings),
+            AgentRunReport("compare", settings.deployment, datetime.now(UTC)),
+            never_active,
+            "compare",
+            settings.anomaly_cycle_seconds,
+            settings.forecast_hour,
+        )
+        sensed = agent.sense(skip_done=False)
+        if sensed is None or not sensed.suspects:
+            raise SystemExit("No suspects found, so there is nothing to compare on")
+        logger.info(
+            "Comparing %d models on %d suspects",
+            len(settings.compare_models),
+            len(sensed.suspects),
+        )
+        models = [
+            (
+                model,
+                OpenAiChatModel(
+                    settings.hosted_llm_url,
+                    model,
+                    settings.hosted_llm_api_key,
+                    settings.llm_timeout_seconds,
+                ),
+            )
+            for model in settings.compare_models
+        ]
+        results = ModelComparison(AnomalyInvestigator(settings.llm_max_steps), models).run(
+            sensed, settings.compare_suspects
+        )
+    finally:
+        connection.close()
+        request_log.close()
+    report = ModelComparisonReport(
+        deployment=settings.deployment,
+        generated_at=datetime.now(UTC),
+        level=sensed.level,
+        suspects=sensed.suspects[: settings.compare_suspects],
+        results=results,
+    )
+    logger.info("Wrote %s", report.write(settings.results_dir))
 
 
 def replay_score() -> None:

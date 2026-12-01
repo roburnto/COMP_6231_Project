@@ -14,8 +14,10 @@ from bixi_dispatch_agents.domain.tool_call import ToolCall
 from bixi_dispatch_agents.ports.model_unavailable_error import ModelUnavailableError
 from bixi_dispatch_agents.services.anomaly_agent import AnomalyAgent
 from bixi_dispatch_agents.services.anomaly_investigator import AnomalyInvestigator
+from bixi_dispatch_agents.services.suspect_claims import SuspectClaims
 from bixi_dispatch_agents.services.suspect_finder import SuspectFinder
 from fake_anomaly_store import FakeAnomalyStore
+from memory_leases import MemoryLeases
 from scripted_model import ScriptedModel
 
 NOW = datetime(2026, 11, 13, 20, 0, tzinfo=UTC)
@@ -71,8 +73,9 @@ def _agent(
     report: AgentRunReport,
     hosted: ModelOffer | None = None,
     order: tuple[str, ...] = (LOCAL, HOSTED),
+    claims: SuspectClaims | None = None,
 ) -> AnomalyAgent:
-    """Build an agent holding the role on node-1, with clients looked up by URL."""
+    """Build an active agent on node-1, with clients looked up by URL."""
     active = threading.Event()
     active.set()
     return AnomalyAgent(
@@ -90,6 +93,7 @@ def _agent(
         hosted=hosted,
         order=order,
         clock=lambda: NOW,
+        claims=claims,
     )
 
 
@@ -158,8 +162,28 @@ def test_cleared_suspect_is_not_stored_or_asked_again_today() -> None:
     assert store.written == [] and report.cleared == 1 and report.suspects == 1
 
 
-def test_does_nothing_without_the_role() -> None:
-    """The loop runs no cycle while the role is held elsewhere."""
+def test_agents_sharing_claims_investigate_each_suspect_once() -> None:
+    """Two agents find the same suspect, and only the one that claims it investigates it."""
+    leases = MemoryLeases(lambda: NOW)
+    store = _store()
+    reports = [AgentRunReport(name, "one-device", NOW) for name in ("one", "two")]
+    agents = [
+        _agent(store, [], {}, report, claims=SuspectClaims(leases, report.agent_id, 600))
+        for report in reports
+    ]
+
+    for agent in agents:
+        agent.run_once()
+
+    assert [verdict.station_id for verdict, _ in store.written] == ["stuck"]
+    assert [report.suspects for report in reports] == [1, 0]
+    # The finished suspect stays claimed, so the first agent does not take it again either.
+    agents[0].run_once()
+    assert len(store.written) == 1
+
+
+def test_does_nothing_while_inactive() -> None:
+    """The loop runs no cycle while the agent is not active."""
     report = AgentRunReport("node-1", "one-device", NOW)
     agent = _agent(_store(), [], {}, report)
     agent._active.clear()
@@ -222,3 +246,14 @@ def test_a_failed_model_is_skipped_for_the_rest_of_the_cycle() -> None:
     assert len(local.seen) == 1 and len(hosted.seen) == 2
     assert {v.model for v, _ in store.written} == {"some/model via openrouter.ai"}
     assert report.verdicts_by_model == {"some/model via openrouter.ai": 2}
+
+
+def test_sensing_for_a_comparison_keeps_stations_reported_today() -> None:
+    """A model comparison sees the same suspects again, even once they are reported."""
+    report = AgentRunReport("node-1", "one-device", NOW)
+    store = _store()
+    agent = _agent(store, [], {}, report)
+    agent.run_once()
+
+    assert agent.sense().suspects == ()
+    assert [s.station.station_id for s in agent.sense(skip_done=False).suspects] == ["stuck"]

@@ -1,0 +1,90 @@
+{
+  "agent_id": "node-2",
+  "deployment": "one-device",
+  "started_at": "2026-12-01T14:24:49.100757+00:00",
+  "ended_at": "2026-12-01T14:27:50.632617+00:00",
+  "cycles": 19,
+  "cycle_ms": {
+    "p50": 935.702,
+    "p95": 996.863,
+    "p99": 1109.226,
+    "max": 1109.226
+  },
+  "plan_ms": {
+    "p50": 199.887,
+    "p95": 371.815,
+    "p99": 388.269,
+    "max": 398.748
+  },
+  "plans": 72,
+  "stale_plans": 0,
+  "failed_zones": 0,
+  "moves": 108,
+  "bikes_moved": 630,
+  "mean_drift_bikes": 0.001,
+  "takeovers": [
+    {
+      "zone": "sherbrooke",
+      "previous_holder": "node-1",
+      "claimed_at": "2026-12-01T14:24:59.132570+00:00",
+      "seconds": 10.687
+    },
+    {
+      "zone": "east",
+      "previous_holder": "node-1",
+      "claimed_at": "2026-12-01T14:24:59.132570+00:00",
+      "seconds": 10.671
+    },
+    {
+      "zone": "south-shore",
+      "previous_holder": "node-1",
+      "claimed_at": "2026-12-01T14:24:59.132570+00:00",
+      "seconds": 10.693
+    },
+    {
+      "zone": "rosemont-villeray",
+      "previous_holder": "node-1",
+      "claimed_at": "2026-12-01T14:24:59.132570+00:00",
+      "seconds": 10.681
+    }
+  ],
+  "contract_net": {
+    "calls": 0,
+    "bids": 0,
+    "awards": 0,
+    "traded_moves": 0,
+    "traded_bikes": 0
+  },
+  "anomaly": {
+    "cycles": 9,
+    "suspects": 3,
+    "anomalies_by_model": 1,
+    "anomalies_by_rules": 0,
+    "cleared": 2,
+    "model_unavailable": 0,
+    "no_verdict": 0,
+    "tool_calls": 14,
+    "tool_errors": 0,
+    "model_requests": 6,
+    "model_ms": {
+      "p50": 984.566,
+      "p95": 1652.274,
+      "p99": 1652.274,
+      "max": 1652.274
+    },
+    "by_model": {
+      "google/gemini-3.5-flash-lite via openrouter.ai": {
+        "verdicts": 3,
+        "requests": 6,
+        "model_ms": {
+          "p50": 984.566,
+          "p95": 1652.274,
+          "p99": 1652.274,
+          "max": 1652.274
+        }
+      }
+    },
+    "prompt_tokens": 5198,
+    "completion_tokens": 363
+  }
+}

@@ -1,5 +1,6 @@
 """Tests for OllamaChatModel with a stand-in for urlopen."""
 
+import http.client
 import urllib.error
 from typing import Any
 
@@ -40,7 +41,12 @@ def test_chat_sends_the_conversation_and_parses_tool_calls() -> None:
 
 @pytest.mark.parametrize(
     "answer",
-    [urllib.error.URLError("refused"), TimeoutError("slow"), {"error": "model not found"}],
+    [
+        urllib.error.URLError("refused"),
+        TimeoutError("slow"),
+        http.client.IncompleteRead(b"partial"),
+        {"error": "model not found"},
+    ],
 )
 def test_failures_raise_model_unavailable(answer: Any) -> None:
     """Refused connections, timeouts and replies without a message all mean no model."""

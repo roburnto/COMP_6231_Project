@@ -1,0 +1,46 @@
+{
+  "agent_id": "node-2",
+  "deployment": "one-device",
+  "started_at": "2026-11-30T16:32:39.822008+00:00",
+  "ended_at": "2026-11-30T19:17:25.138072+00:00",
+  "cycles": 989,
+  "cycle_ms": {
+    "p50": 781.181,
+    "p95": 1901.339,
+    "p99": 2747.095,
+    "max": 5194.7
+  },
+  "plan_ms": {
+    "p50": 350.153,
+    "p95": 731.273,
+    "p99": 1099.654,
+    "max": 1977.209
+  },
+  "plans": 2015,
+  "stale_plans": 41,
+  "failed_zones": 0,
+  "moves": 22539,
+  "bikes_moved": 76332,
+  "mean_drift_bikes": 0.009,
+  "takeovers": [
+    {
+      "zone": "plateau",
+      "previous_holder": "node-3",
+      "claimed_at": "2026-11-30T17:12:19.694042+00:00",
+      "seconds": 64.651
+    },
+    {
+      "zone": "laval-north",
+      "previous_holder": "node-1",
+      "claimed_at": "2026-11-30T17:14:59.685321+00:00",
+      "seconds": 69.231
+    }
+  ],
+  "contract_net": {
+    "calls": 1454,
+    "bids": 2782,
+    "awards": 1258,
+    "traded_moves": 3365,
+    "traded_bikes": 11079
+  }
+}
