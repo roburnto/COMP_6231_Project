@@ -10,7 +10,8 @@
 #   model    a local LLM, on any node with about 4 GB to spare
 #   archive  uploads this node's recordings to the shared bucket
 #   jobs     the trip pipeline and the forecast training, run on demand from any node
-#   tools    snapshot replay, the consistency benchmark and the replay scorer, run on demand
+#   tools    snapshot replay, the consistency benchmark, the replay scorer and the model
+#            comparison, run on demand
 name: comp6231-bixi-node-${NODE_NUMBER:?set NODE_NUMBER}
 
 x-cluster-client: &cluster-client
@@ -210,6 +211,8 @@ services:
       AGENT_TENDER_TTL_SECONDS: ${AGENT_TENDER_TTL_SECONDS:-600}
       ANOMALY_CYCLE_SECONDS: ${ANOMALY_CYCLE_SECONDS:-60}
       ANOMALY_MAX_SUSPECTS: ${ANOMALY_MAX_SUSPECTS:-3}
+      ANOMALY_CANDIDATES: ${ANOMALY_CANDIDATES:-30}
+      ANOMALY_CLAIM_TTL_SECONDS: ${ANOMALY_CLAIM_TTL_SECONDS:-600}
       ANOMALY_STUCK_HOURS: ${ANOMALY_STUCK_HOURS:-24}
       ANOMALY_QUIET_HOURS: ${ANOMALY_QUIET_HOURS:-3}
       ANOMALY_BUSY_TRIPS: ${ANOMALY_BUSY_TRIPS:-4}
@@ -352,6 +355,34 @@ services:
       BENCHMARK_WARMUP: ${BENCHMARK_WARMUP:-200}
     volumes:
       - ../results/task-2:/results/task-2
+    <<: *hardened
+
+  # Asks several hosted models about the same suspects, to choose one. Models and key in .env.
+  dispatch-model-compare:
+    image: comp6231-bixi/dispatch-agent:0.1
+    build:
+      context: ..
+      dockerfile: dispatch-agents/Dockerfile
+    container_name: comp6231-bixi-dispatch-model-compare
+    profiles:
+      - tools
+    command: ["bixi-compare-models"]
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      <<: *cluster-client
+      RESULTS_DIR: /results/task-5
+      AGENT_FORECAST_HOUR: ${AGENT_FORECAST_HOUR:-}
+      COMPARE_SUSPECTS: ${COMPARE_SUSPECTS:-10}
+      ANOMALY_STUCK_HOURS: ${ANOMALY_STUCK_HOURS:-24}
+      ANOMALY_QUIET_HOURS: ${ANOMALY_QUIET_HOURS:-3}
+      ANOMALY_BUSY_TRIPS: ${ANOMALY_BUSY_TRIPS:-4}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-120}
+      LLM_MAX_STEPS: ${LLM_MAX_STEPS:-6}
+      CASSANDRA_REQUEST_TIMEOUT_SECONDS: ${CASSANDRA_REQUEST_TIMEOUT_SECONDS:-10}
+    volumes:
+      - ../results/task-5:/results/task-5
     <<: *hardened
 
   # Replays a window of real trips under doing nothing, the greedy rules and the agents.

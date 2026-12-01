@@ -115,7 +115,7 @@ Every machine runs the same node, defined once in `cluster/node.yml`, so scaling
 |Ray worker|Always. Together the workers form one Ray cluster|
 |GBFS collector|Always, but only the node holding the `role:collector` lease polls. The others wait on standby and take over if it stops|
 |Dispatch board|Always, so any node's address serves the board|
-|Dispatch agent|Always. The agents share the zones through leases, and only the agent holding the `role:anomaly` lease investigates anomalies|
+|Dispatch agent|Always. The agents share the zones and the anomaly suspects through leases|
 |Ray head and schema|Only with the `seed` profile, on the first node, like Cassandra's seeds. The Ray head has no failover|
 |Local model|Only with the `model` profile, on a node with about 4 GB to spare|
 |Archive uploader|Only with the `archive` profile. It uploads only the files this node recorded|
@@ -366,7 +366,14 @@ If too few replicas of a zone's lease are up for a lightweight transaction, the 
 
 ### Anomaly agent and models
 
-Every agent competes for the `role:anomaly` lease, and only its holder investigates, once every `ANOMALY_CYCLE_SECONDS`. Each cycle it reads the latest state, BIXI's alerts and today's anomalies at `QUORUM`, or at `ONE` if that fails. Rules then pick up to `ANOMALY_MAX_SUSPECTS` stations that look broken rather than busy:
+Every agent investigates anomalies, once every `ANOMALY_CYCLE_SECONDS`, and the agents share the suspects. Each cycle an agent reads the latest state, BIXI's alerts and today's anomalies at `QUORUM`, or at `ONE` if that fails. Rules then pick up to `ANOMALY_CANDIDATES` stations that look broken rather than busy, and the agent claims up to `ANOMALY_MAX_SUSPECTS` of them that no other agent holds:
+
+- **Claiming:** each claim is a lightweight transaction on the lease `suspect:<day>:<station>` in `agent_leases`, lasting `ANOMALY_CLAIM_TTL_SECONDS`, so agents on every node investigate different stations in parallel.
+- **A dead agent:** if an agent dies mid-investigation, its claim expires and another agent takes the suspect.
+- **A finished suspect:** once there is a verdict, the claim is kept until Montreal midnight, so no agent investigates that station again the same day.
+- **Without quorum:** no claim is taken, so a suspect is never investigated twice at once.
+
+The rules flag stations that are:
 
 - named in an active alert in `system_alerts`, which the collector fills from the `system_alerts` feed
 - stuck: no plausible report for `ANOMALY_STUCK_HOURS`, or a `last_reported` near 1970
@@ -381,7 +388,7 @@ The holder investigates each suspect with a model in a tool-use loop of at most 
 - If a model fails, the same suspect goes to the next model, and the failed one is skipped for the rest of the cycle.
 - If no model is offered, every one fails, or the one answering never reports, the rule's own finding is stored with `llm` false. Truck planning never waits on a model.
 
-Models come from two places, tried in the order `LLM_ORDER` sets, local first by default.
+Models come from two places, tried in the order `LLM_ORDER` sets, hosted first by default. With only the hosted model set in `.env`, every agent uses OpenRouter, and the local model is optional.
 
 Any node can run a local model with the `model` profile. Its agent checks the model every `ROLE_INTERVAL_SECONDS` and, while the weights are pulled and it answers, announces its URL and name as `llm_url` and `llm_model` in `node_registry`. The anomaly holder uses its own node's model if there is one, or else any node's. Pull the weights once, about 2 GB, into the node's volume:
 
@@ -396,7 +403,7 @@ A hosted model is any OpenAI-compatible API, OpenRouter by default. Set it in `.
 ```text
 HOSTED_LLM_MODEL=<a model with tool calling>
 HOSTED_LLM_API_KEY=<your key>
-LLM_ORDER=local,hosted
+LLM_ORDER=hosted,local
 ```
 
 With no internet, the hosted model fails like any other and the next model or the rules decide.
@@ -415,17 +422,45 @@ On a keyspace made before these columns were added, run `ALTER TABLE bixi.statio
 |`AGENT_TENDER_TTL_SECONDS`|`600`|Lifetime of calls, bids and awards, at least three cycles|
 |`AGENT_FORECAST_HOUR`|Current hour|Fixed forecast hour, for hours a forecasting run covered|
 |`ANOMALY_CYCLE_SECONDS`|`60`|Time between anomaly cycles on the role holder|
-|`ANOMALY_MAX_SUSPECTS`|`3`|Suspects investigated per cycle|
+|`ANOMALY_MAX_SUSPECTS`|`3`|Suspects each agent claims and investigates per cycle|
+|`ANOMALY_CANDIDATES`|`30`|Suspects the rules pick per cycle, for all agents to share|
+|`ANOMALY_CLAIM_TTL_SECONDS`|`600`|How long a claim lasts while its suspect is investigated|
 |`ANOMALY_STUCK_HOURS`|`24`|Hours without a report that make a station stuck|
 |`ANOMALY_QUIET_HOURS`|`3`|Hours without a report that make a busy station suspect|
 |`ANOMALY_BUSY_TRIPS`|`4`|Forecast trips in the hour that make a station busy|
 |`LLM_MODEL`|`qwen2.5:3b`|Local model a node with the `model` profile serves|
 |`LLM_TIMEOUT_SECONDS`|`120`|Longest wait for one model reply|
 |`LLM_MAX_STEPS`|`6`|Model requests per suspect|
-|`LLM_ORDER`|`local,hosted`|Kinds of model to try, in order. Either may be left out. Set in `.env`|
+|`LLM_ORDER`|`hosted,local`|Kinds of model to try, in order. Either may be left out. Set in `.env`|
 |`HOSTED_LLM_MODEL`|None|Hosted model name. No hosted model unless set. Set in `.env`|
 |`HOSTED_LLM_URL`|`https://openrouter.ai/api/v1`|Base URL of an OpenAI-compatible API. Set in `.env`|
 |`HOSTED_LLM_API_KEY`|None|Key for the hosted API, only in `.env`|
+|`HOSTED_LLM_COMPARE_MODELS`|None|Hosted models to compare, separated by commas. Set in `.env`|
+|`COMPARE_SUSPECTS`|`10`|Suspects each model is asked about in a comparison|
+
+### Comparing models
+
+To choose the hosted model, list several in `.env` and run the comparison. It finds suspects with the same rules as the agents, and asks every model about the same suspects, with the same read-only tools. It writes no anomalies, so it never changes what the agents see:
+
+```text
+HOSTED_LLM_COMPARE_MODELS=<model 1>,<model 2>,<model 3>
+```
+
+```bash
+NODE_NUMBER=1 $NODE --profile tools run --rm dispatch-model-compare
+```
+
+The report is written to `results/task-5/model-compare-<UTC time>.json`. For each model it gives:
+
+- the requests made, with p50 and p95 latency, and seconds per suspect
+- tokens per suspect, which sets the cost
+- tool calls and tool errors
+- suspects where the model gave no verdict and the rules decided
+- each verdict, with its reason
+
+It also gives each model's share of verdicts that agree with the majority of models, on whether the station is an anomaly at all and on the exact kind, and that confirm the rule. Agreement is not precision, so check a sample of anomalies by hand before choosing. A model that stops answering is not asked about the remaining suspects. Set the chosen model as `HOSTED_LLM_MODEL`.
+
+When the live feed has few suspects, loosen the rules for the comparison, for example `-e ANOMALY_QUIET_HOURS=1 -e ANOMALY_BUSY_TRIPS=2 -e AGENT_FORECAST_HOUR=2026-11-13T20:00:00Z`.
 
 ### Replay scoring
 

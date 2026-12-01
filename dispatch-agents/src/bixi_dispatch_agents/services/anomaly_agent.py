@@ -11,6 +11,7 @@ from bixi_common.ports.node_registry import NodeRegistry
 
 from bixi_dispatch_agents.domain.agent_run_report import AgentRunReport
 from bixi_dispatch_agents.domain.model_offer import HOSTED, LOCAL, OLLAMA_API, ModelOffer
+from bixi_dispatch_agents.domain.sensed_suspects import SensedSuspects
 from bixi_dispatch_agents.ports.anomaly_read_error import AnomalyReadError
 from bixi_dispatch_agents.ports.anomaly_store import AnomalyStore
 from bixi_dispatch_agents.ports.chat_model import ChatModel
@@ -23,6 +24,7 @@ from bixi_dispatch_agents.services.model_announcer import (
     NAME_CAPABILITY,
 )
 from bixi_dispatch_agents.services.station_tools import StationTools
+from bixi_dispatch_agents.services.suspect_claims import SuspectClaims
 from bixi_dispatch_agents.services.suspect_finder import SuspectFinder
 
 logger = logging.getLogger(__name__)
@@ -32,7 +34,12 @@ LEVELS = ("QUORUM", "ONE")
 
 
 class AnomalyAgent:
-    """Runs while this agent holds the anomaly role, so one agent in the cluster does it."""
+    """Investigates suspect stations while active, sharing them with the other agents.
+
+    With claims, every agent runs this and investigates only the suspects it claims, so the
+    work is spread over the cluster and a dead agent's suspects pass to the others. Without
+    claims, it investigates every suspect it finds, for a single agent.
+    """
 
     def __init__(
         self,
@@ -50,6 +57,8 @@ class AnomalyAgent:
         hosted: ModelOffer | None = None,
         order: Sequence[str] = (LOCAL, HOSTED),
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        claims: SuspectClaims | None = None,
+        claims_per_cycle: int = 3,
     ) -> None:
         """Initialize the role without reading anything yet.
 
@@ -61,14 +70,18 @@ class AnomalyAgent:
             investigator: Reaches a verdict on each suspect.
             model_for: Builds a client for a model offer.
             report: Collects the run's totals.
-            active: Set while this agent holds the anomaly role.
+            active: Set while this agent does anomaly work.
             node_id: This node, whose own model is preferred.
             cycle_seconds: Time between the starts of two cycles.
             forecast_hour: A fixed forecast hour in UTC, or None for the current hour.
             hosted: This node's hosted model, or None. Its key never leaves this node.
             order: Which kind of model to try first, "local" or "hosted".
             clock: Current UTC time.
+            claims: Shares suspects with the other agents, or None to take every suspect.
+            claims_per_cycle: Most suspects this agent claims each cycle, with claims.
         """
+        self._claims = claims
+        self._claims_per_cycle = claims_per_cycle
         self._store = store
         self._source = source
         self._registry = registry
@@ -101,11 +114,16 @@ class AnomalyAgent:
                     logger.exception("Anomaly cycle failed")
             stop.wait(self._cycle_seconds)
 
-    def run_once(self) -> int:
-        """Pick this cycle's suspects, investigate each one, and store the anomalies.
+    def sense(self, skip_done: bool = True) -> SensedSuspects | None:
+        """Read the state and let the rules pick suspects, without claiming or investigating.
+
+        Args:
+            skip_done: Whether to leave out stations already reported or cleared today. A
+                comparison of models keeps them, so it can be repeated on the same state.
 
         Returns:
-            Anomalies stored.
+            The suspects with the tools to investigate them, or None if the reads failed at
+            every level.
         """
         now = self._clock()
         today = now.astimezone(MONTREAL).date()
@@ -114,25 +132,42 @@ class AnomalyAgent:
                 stations = self._read_stations(level)
                 live = self._store.latest(level)
                 alerts = self._store.alerts(level)
-                skip = self._store.reported(today, level) | self._cleared.get(today, set())
+                skip: set[str] = set()
+                if skip_done:
+                    skip = self._store.reported(today, level) | self._cleared.get(today, set())
                 break
             except (AnomalyReadError, ZoneReadError) as error:
                 logger.warning("Anomaly reads failed at %s: %s", level, error)
         else:
-            return 0
-        self._cleared = {today: self._cleared.get(today, set())}
+            return None
         # The newest poll is taken as now, so a replayed hour is judged at its own time.
         latest = live.statuses
         reference = live.polled_at or now
         hour = self._forecast_hour or now.replace(minute=0, second=0, microsecond=0)
         forecasts = self._forecasts(self._finder.quiet(latest, reference), hour, level)
         suspects = self._finder.find(stations, latest, forecasts, alerts, reference, skip)
+        tools = StationTools(self._store, stations, latest, alerts, reference, hour, level)
+        return SensedSuspects(today, level, tuple(suspects), tools)
+
+    def run_once(self) -> int:
+        """Pick this cycle's suspects, investigate each one, and store the anomalies.
+
+        Returns:
+            Anomalies stored.
+        """
+        sensed = self.sense()
+        if sensed is None:
+            return 0
+        today, level, tools = sensed.day, sensed.level, sensed.tools
+        self._cleared = {today: self._cleared.get(today, set())}
+        suspects = list(sensed.suspects)
+        if self._claims is not None:
+            suspects = self._claims.claim(today, suspects, self._claims_per_cycle)
         self._report.anomaly_cycles += 1
         self._report.suspects += len(suspects)
         if not suspects:
             return 0
         models = [(offer.label, self._model_for(offer)) for offer in self.candidates()]
-        tools = StationTools(self._store, stations, latest, alerts, reference, hour, level)
         stored = 0
         for suspect in suspects:
             investigation = self._investigator.investigate(suspect, tools, models)
@@ -143,6 +178,8 @@ class AnomalyAgent:
                 stored += self._store.write(verdict, level)
             else:
                 self._cleared[today].add(verdict.station_id)
+            if self._claims is not None:
+                self._claims.finish(today, verdict.station_id)
             self._report.add_investigation(investigation)
             logger.info(
                 "Station %s: %s (%s) %s",

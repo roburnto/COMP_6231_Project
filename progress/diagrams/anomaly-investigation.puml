@@ -8,14 +8,16 @@ skinparam defaultFontSize 11
 skinparam shadowing false
 skinparam sequenceMessageAlign center
 
-participant "Anomaly agent\n(holder of role:anomaly,\nany node)" as agent
+participant "Anomaly agent\n(every agent,\non its own suspects)" as agent
 participant "Tool validator" as check
 database "Cassandra" as db
 participant "Model\n(first offer that answers:\nlocal on any node, or hosted)" as llm
 
 == Sense ==
 agent -> db : read latest state, alerts and today's\nanomalies at QUORUM (ONE if it fails)
-agent -> agent : rules pick up to N suspects:\nnamed in an alert, stuck reporting,\nor silent while busy
+agent -> agent : rules pick candidates:\nnamed in an alert, stuck reporting,\nor silent while busy
+agent -> db : claim up to N suspects no other agent holds,\none lease per suspect (LWT)
+db --> agent : the suspects this agent now holds
 agent -> db : read node_registry
 db --> agent : nodes offering llm_url and llm_model
 agent -> agent : add this node's hosted model,\nif set, and order by LLM_ORDER
@@ -41,6 +43,7 @@ alt kind is an anomaly
 else kind is normal
   agent -> agent : clear the suspect for today
 end
+agent -> db : keep the suspect's lease until midnight,\nso no agent investigates it again today
 
 note over agent, llm
   If a model fails or times out, the suspect goes to the next offer,

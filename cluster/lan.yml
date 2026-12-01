@@ -52,3 +52,6 @@ services:
 
   dispatch-replay-scorer:
     network_mode: host
+
+  dispatch-model-compare:
+    network_mode: host

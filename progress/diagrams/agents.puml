@@ -1,6 +1,6 @@
 @startuml agents
 ' UML class diagram of the agent layer. Every node runs one dispatch agent. Each agent plans
-' the zones it leases, and whichever agent holds the anomaly role investigates suspect stations
+' the zones it leases, and every agent investigates the suspect stations it claims
 ' with an ordered list of models: local ones found through the node registry, and an optional
 ' hosted one. Storage and the models sit behind interfaces.
 !theme plain
@@ -45,11 +45,14 @@ package "Dispatch agent, one per node" {
   class ModelAnnouncer {
     +step() : ready
   }
+  class SuspectClaims {
+    +claim(day, suspects, limit) : Suspect[*]
+    +finish(day, station)
+  }
 }
 
 package "common" {
-  class RoleRunner
-  class RoleLease
+  interface LeaseStore
   interface NodeRegistry
 }
 
@@ -73,8 +76,10 @@ AnomalyAgent --> "1" SuspectFinder : rules
 AnomalyAgent --> "1" AnomalyInvestigator
 AnomalyAgent ..> NodeRegistry : finds local models
 AnomalyAgent ..> ModelOffer : orders by LLM_ORDER
-AnomalyAgent --> "1" RoleRunner : runs only while\nholding role:anomaly
-RoleRunner --> "1" RoleLease
+AnomalyAgent --> "1" SuspectClaims : a share of\nthe suspects
+SuspectClaims ..> LeaseStore : one LWT lease\nper suspect
+LeaseManager ..> LeaseStore
+
 AnomalyInvestigator --> "0..*" ChatModel : tool-use loop,\nnext one if it fails
 AnomalyInvestigator --> "1" ToolValidator : checks every call
 AnomalyInvestigator --> "1" StationTools : read-only

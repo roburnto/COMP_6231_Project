@@ -1,0 +1,65 @@
+{
+  "agent_id": "node-1",
+  "deployment": "one-device",
+  "started_at": "2026-12-01T14:24:48.330961+00:00",
+  "ended_at": "2026-12-01T14:27:49.926088+00:00",
+  "cycles": 19,
+  "cycle_ms": {
+    "p50": 1625.398,
+    "p95": 1852.364,
+    "p99": 2438.96,
+    "max": 2438.96
+  },
+  "plan_ms": {
+    "p50": 297.261,
+    "p95": 456.491,
+    "p99": 575.625,
+    "max": 616.219
+  },
+  "plans": 99,
+  "stale_plans": 0,
+  "failed_zones": 0,
+  "moves": 196,
+  "bikes_moved": 1558,
+  "mean_drift_bikes": 0.005,
+  "takeovers": [],
+  "contract_net": {
+    "calls": 0,
+    "bids": 0,
+    "awards": 0,
+    "traded_moves": 0,
+    "traded_bikes": 0
+  },
+  "anomaly": {
+    "cycles": 9,
+    "suspects": 5,
+    "anomalies_by_model": 3,
+    "anomalies_by_rules": 0,
+    "cleared": 2,
+    "model_unavailable": 0,
+    "no_verdict": 0,
+    "tool_calls": 24,
+    "tool_errors": 0,
+    "model_requests": 11,
+    "model_ms": {
+      "p50": 962.336,
+      "p95": 1462.956,
+      "p99": 1891.967,
+      "max": 1891.967
+    },
+    "by_model": {
+      "google/gemini-3.5-flash-lite via openrouter.ai": {
+        "verdicts": 5,
+        "requests": 11,
+        "model_ms": {
+          "p50": 962.336,
+          "p95": 1462.956,
+          "p99": 1891.967,
+          "max": 1891.967
+        }
+      }
+    },
+    "prompt_tokens": 8670,
+    "completion_tokens": 634
+  }
+}

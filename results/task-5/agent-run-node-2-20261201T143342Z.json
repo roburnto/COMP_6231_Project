@@ -1,0 +1,120 @@
+{
+  "agent_id": "node-2",
+  "deployment": "one-device",
+  "started_at": "2026-12-01T14:31:37.185896+00:00",
+  "ended_at": "2026-12-01T14:33:42.251917+00:00",
+  "cycles": 13,
+  "cycle_ms": {
+    "p50": 2114.676,
+    "p95": 2345.545,
+    "p99": 2403.267,
+    "max": 2403.267
+  },
+  "plan_ms": {
+    "p50": 198.358,
+    "p95": 436.934,
+    "p99": 531.453,
+    "max": 534.305
+  },
+  "plans": 90,
+  "stale_plans": 0,
+  "failed_zones": 0,
+  "moves": 160,
+  "bikes_moved": 1090,
+  "mean_drift_bikes": 0.002,
+  "takeovers": [
+    {
+      "zone": "downtown",
+      "previous_holder": "node-1",
+      "claimed_at": "2026-12-01T14:32:07.228175+00:00",
+      "seconds": 30.911
+    },
+    {
+      "zone": "west",
+      "previous_holder": "node-1",
+      "claimed_at": "2026-12-01T14:32:07.228175+00:00",
+      "seconds": 30.881
+    },
+    {
+      "zone": "sherbrooke",
+      "previous_holder": "node-1",
+      "claimed_at": "2026-12-01T14:32:07.228175+00:00",
+      "seconds": 30.858
+    },
+    {
+      "zone": "plateau",
+      "previous_holder": "node-1",
+      "claimed_at": "2026-12-01T14:32:07.228175+00:00",
+      "seconds": 30.888
+    },
+    {
+      "zone": "east",
+      "previous_holder": "node-1",
+      "claimed_at": "2026-12-01T14:32:07.228175+00:00",
+      "seconds": 30.848
+    },
+    {
+      "zone": "south-shore",
+      "previous_holder": "node-1",
+      "claimed_at": "2026-12-01T14:32:07.228175+00:00",
+      "seconds": 30.877
+    },
+    {
+      "zone": "laval-north",
+      "previous_holder": "node-1",
+      "claimed_at": "2026-12-01T14:32:07.228175+00:00",
+      "seconds": 30.919
+    },
+    {
+      "zone": "southwest",
+      "previous_holder": "node-1",
+      "claimed_at": "2026-12-01T14:32:07.228175+00:00",
+      "seconds": 30.924
+    },
+    {
+      "zone": "rosemont-villeray",
+      "previous_holder": "node-1",
+      "claimed_at": "2026-12-01T14:32:07.228175+00:00",
+      "seconds": 30.854
+    }
+  ],
+  "contract_net": {
+    "calls": 0,
+    "bids": 0,
+    "awards": 0,
+    "traded_moves": 0,
+    "traded_bikes": 0
+  },
+  "anomaly": {
+    "cycles": 6,
+    "suspects": 7,
+    "anomalies_by_model": 4,
+    "anomalies_by_rules": 0,
+    "cleared": 3,
+    "model_unavailable": 0,
+    "no_verdict": 0,
+    "tool_calls": 34,
+    "tool_errors": 0,
+    "model_requests": 15,
+    "model_ms": {
+      "p50": 963.195,
+      "p95": 1807.249,
+      "p99": 2291.957,
+      "max": 2291.957
+    },
+    "by_model": {
+      "google/gemini-3.5-flash-lite via openrouter.ai": {
+        "verdicts": 7,
+        "requests": 15,
+        "model_ms": {
+          "p50": 963.195,
+          "p95": 1807.249,
+          "p99": 2291.957,
+          "max": 2291.957
+        }
+      }
+    },
+    "prompt_tokens": 12380,
+    "completion_tokens": 841
+  }
+}

@@ -53,13 +53,13 @@ def test_hosted_model_is_off_unless_named_and_its_key_is_never_shown() -> None:
             "CASSANDRA_CONTACT_POINTS": "a",
             "HOSTED_LLM_MODEL": "some/model",
             "HOSTED_LLM_API_KEY": "secret-value",
-            "LLM_ORDER": "hosted, local",
+            "LLM_ORDER": "local, hosted",
         }
     )
 
-    assert plain.hosted_llm_model is None and plain.llm_order == ("local", "hosted")
+    assert plain.hosted_llm_model is None and plain.llm_order == ("hosted", "local")
     assert hosted.hosted_llm_url == "https://openrouter.ai/api/v1"
-    assert hosted.llm_order == ("hosted", "local")
+    assert hosted.llm_order == ("local", "hosted")
     assert "secret-value" not in repr(hosted)
 
 

@@ -1,5 +1,6 @@
 """A local model served by Ollama, reached over HTTP."""
 
+import http.client
 import json
 import time
 import urllib.error
@@ -127,7 +128,7 @@ class OllamaChatModel:
             with self._urlopen(request, timeout=timeout) as response:
                 body = json.loads(response.read())
         # Refused connections, HTTP errors, timeouts and bad JSON all mean no usable answer.
-        except (urllib.error.URLError, OSError, ValueError) as error:
+        except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as error:
             raise ModelUnavailableError(f"{path}: {error}") from error
         if not isinstance(body, Mapping):
             raise ModelUnavailableError(f"{path}: the body is not an object")

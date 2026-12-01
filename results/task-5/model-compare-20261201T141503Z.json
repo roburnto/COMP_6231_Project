@@ -1,0 +1,375 @@
+{
+  "deployment": "one-device",
+  "generated_at": "2026-12-01T14:15:03.237182+00:00",
+  "level": "QUORUM",
+  "suspects": [
+    {
+      "station_id": "169",
+      "name": "Boyer / du Mont-Royal",
+      "rule": "no_activity"
+    },
+    {
+      "station_id": "406",
+      "name": "Parc Jean-Drapeau (Chemin Mac Donald)",
+      "rule": "no_activity"
+    },
+    {
+      "station_id": "660",
+      "name": "Jean-Brillant / Decelles",
+      "rule": "no_activity"
+    },
+    {
+      "station_id": "807",
+      "name": "HEC (Decelles / Jean-Brillant)",
+      "rule": "no_activity"
+    },
+    {
+      "station_id": "413",
+      "name": "Marcil / Sherbrooke",
+      "rule": "no_activity"
+    },
+    {
+      "station_id": "625",
+      "name": "Grey / Sherbrooke",
+      "rule": "no_activity"
+    },
+    {
+      "station_id": "490",
+      "name": "M\u00e9tro Henri-Bourassa (Henri-Bourassa / Millen)",
+      "rule": "no_activity"
+    },
+    {
+      "station_id": "345",
+      "name": "Regina / de Verdun",
+      "rule": "no_activity"
+    }
+  ],
+  "models": [
+    {
+      "model": "anthropic/claude-haiku-5.5",
+      "suspects": 8,
+      "decided_by_model": 8,
+      "anomalies": 7,
+      "cleared": 1,
+      "fell_back_to_rules": 0,
+      "stopped_answering": false,
+      "requests": 16,
+      "tool_calls": 40,
+      "tool_errors": 0,
+      "latency_ms": {
+        "p50": 1991.4,
+        "p95": 6646.3,
+        "max": 6646.3
+      },
+      "seconds_per_suspect": 6.56,
+      "prompt_tokens": 31600,
+      "completion_tokens": 8710,
+      "tokens_per_suspect": 5039,
+      "verdicts": [
+        {
+          "station_id": "169",
+          "kind": "stuck_report",
+          "reason": "Station 169's last change was at 12:39:49 (bikes 1 to 0), and it has sent nothing for 87 minutes while the forecast expects about 5 to 6 arrivals and departures per hour, so it has stopped reporting rather than sitting quiet; no BIXI alert covers it, and several other stations nearby have dropped ou"
+        },
+        {
+          "station_id": "406",
+          "kind": "stuck_report",
+          "reason": "Station 406 has sent no status report for 89 minutes, and its last logged change was at 12:37 (5 bikes, 30 docks), while the forecast expects about 2.4 departures per hour; no BIXI alert covers it, and most nearby stations are also missing from the live feed."
+        },
+        {
+          "station_id": "660",
+          "kind": "stuck_report",
+          "reason": "Station 660 has sent no report for 264 minutes, with its last change at 2026-12-01 09:42 (0 bikes, 27 docks), while about 3.2 departures/hour are forecast against a weekday average of 1.2; no BIXI alert covers it, and the neighbouring HEC station 807 is equally stale, so this may be a feed gap rathe"
+        },
+        {
+          "station_id": "807",
+          "kind": "stuck_report",
+          "reason": "Station 807 has gone silent for 264 minutes, with its last report (0 bikes, 25 docks) at 09:42 UTC on Dec 1 after 43 changes in the prior 48 hours, and it has no BIXI alert. The adjacent station 660 shows the same 264-minute gap, which points to a reporting problem rather than a quiet station."
+        },
+        {
+          "station_id": "413",
+          "kind": "stuck_report",
+          "reason": "Station 413 reported 16 changes in the last 6 hours, with the last update at 12:41:29, but its live state shows 85 minutes since any report, so it stopped reporting rather than sitting idle with no changes; no BIXI alert covers it, and nearby station 358 has also dropped out of the live feed."
+        },
+        {
+          "station_id": "625",
+          "kind": "normal",
+          "reason": "Station 625 is still live in the feed (installed, renting, returning) with its last change at 12:38, about 89 minutes ago, after changes at 09:52, 10:30 and 12:37 earlier; its forecast is only about 1.3 departures an hour, no BIXI alert applies, and nearby stations report normally, so the silence lo"
+        },
+        {
+          "station_id": "490",
+          "kind": "stuck_report",
+          "reason": "Station 490 has not reported since 11:34:59 (152 minutes before the check), with its last change recorded at 09:37, while nearby station 423 reported 19 minutes ago and no BIXI alerts are active, so the station has stopped reporting rather than just being quiet."
+        },
+        {
+          "station_id": "345",
+          "kind": "stuck_report",
+          "reason": "Station 345 was reporting changes every few minutes until its last report at 13:01:55 UTC, and it has been silent for 65 minutes since, so the feed has stopped updating rather than the station being quiet. No BIXI alert covers it, and the forecast is only about 1.2 to 1.9 departures per hour. The fl"
+        }
+      ],
+      "agrees_with_majority": 0.875,
+      "confirms_rule": 0.0
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "suspects": 8,
+      "decided_by_model": 8,
+      "anomalies": 7,
+      "cleared": 1,
+      "fell_back_to_rules": 0,
+      "stopped_answering": false,
+      "requests": 16,
+      "tool_calls": 40,
+      "tool_errors": 0,
+      "latency_ms": {
+        "p50": 2578.0,
+        "p95": 7542.5,
+        "max": 7542.5
+      },
+      "seconds_per_suspect": 5.33,
+      "prompt_tokens": 17910,
+      "completion_tokens": 2294,
+      "tokens_per_suspect": 2526,
+      "verdicts": [
+        {
+          "station_id": "169",
+          "kind": "stuck_report",
+          "reason": "The station has not reported for 87 minutes despite recent bike/dock changes and forecast demand, with no BIXI alert explaining the gap."
+        },
+        {
+          "station_id": "406",
+          "kind": "stuck_report",
+          "reason": "The station has not reported for 89 minutes despite recent bike/dock changes in its history; no alert explains the reporting gap."
+        },
+        {
+          "station_id": "660",
+          "kind": "stuck_report",
+          "reason": "Station 660 has not reported for 264 minutes despite forecast departures, and its nearest station is equally stale; no BIXI alert explains the outage."
+        },
+        {
+          "station_id": "807",
+          "kind": "stuck_report",
+          "reason": "The station has not reported for 264 minutes despite forecast departures, and its latest history entry is from 09:42; no BIXI alert explains the gap."
+        },
+        {
+          "station_id": "413",
+          "kind": "normal",
+          "reason": "The station has recent status reports with bike and dock counts changing from 3/15 to 0/17, and there are no active BIXI alerts."
+        },
+        {
+          "station_id": "625",
+          "kind": "stuck_report",
+          "reason": "The station\u2019s latest history entry is from 12:38, with no report for about 89 minutes despite earlier changes; no alert explains the reporting gap."
+        },
+        {
+          "station_id": "490",
+          "kind": "stuck_report",
+          "reason": "The station's newest status report is 152 minutes old despite expected demand, and no BIXI alert explains the reporting gap."
+        },
+        {
+          "station_id": "345",
+          "kind": "stuck_report",
+          "reason": "The station has no report for about 65 minutes, with its newest status at 13:01 despite earlier changes; no alert explains the gap."
+        }
+      ],
+      "agrees_with_majority": 0.625,
+      "confirms_rule": 0.0
+    },
+    {
+      "model": "qwen/qwen3.8-flash",
+      "suspects": 8,
+      "decided_by_model": 8,
+      "anomalies": 3,
+      "cleared": 5,
+      "fell_back_to_rules": 0,
+      "stopped_answering": false,
+      "requests": 18,
+      "tool_calls": 41,
+      "tool_errors": 0,
+      "latency_ms": {
+        "p50": 4165.8,
+        "p95": 51463.5,
+        "max": 51463.5
+      },
+      "seconds_per_suspect": 20.42,
+      "prompt_tokens": 30062,
+      "completion_tokens": 15353,
+      "tokens_per_suspect": 5677,
+      "verdicts": [
+        {
+          "station_id": "169",
+          "kind": "normal",
+          "reason": "Station 169 is in service with no alerts and its own 12-hour history shows similar quiet gaps (e.g. 09:17\u219211:26, 06:14\u219209:17) between reports, so the 87-minute silence \u2014 with the rack simply empty at 0 bikes/11 free docks, like nearby 1182 and 210 \u2014 reflects a quiet, depleted station rather than a f"
+        },
+        {
+          "station_id": "406",
+          "kind": "normal",
+          "reason": "Station 406 reported genuine bike-count changes as recently as 12:37 (4\u21925 bikes) with 12 real fluctuations over 24 h, no active alerts, and only ~1.5 trips/hour expected at this low-demand park location, so the 89-minute gap reflects quiet demand rather than a malfunction."
+        },
+        {
+          "station_id": "660",
+          "kind": "stuck_report",
+          "reason": "Station 660 has not reported since 2026-12-01 09:42 UTC (264 minutes stale, only 1 status change in 12 h) while ~3+ trips/hour are forecast and neighbouring stations report seconds-to-minutes-old data, and no BIXI alert explains the silence."
+        },
+        {
+          "station_id": "807",
+          "kind": "stuck_report",
+          "reason": "Station 807's last status update was 264 minutes ago (a single entry in the past 12 hours, still showing bikes=0/docks=25), so it has stopped reporting entirely rather than merely idling, despite a forecast of ~2 departures per hour and no active BIXI alert; its 143 m neighbour 660 is equally stale "
+        },
+        {
+          "station_id": "413",
+          "kind": "normal",
+          "reason": "The terminal is in service with no alerts and its history shows steady recent activity (bikes dropping 4\u21923\u21922\u21921\u21920, last change at 12:41), so the 85-minute silence simply reflects an empty station (0 bikes, 17 free docks) whose departures are impossible while forecast demand is low (~1.5/h) and its no"
+        },
+        {
+          "station_id": "625",
+          "kind": "normal",
+          "reason": "Station 625 keeps reporting and changing state (11 status changes in the last 12 h, most recent 20\u219221/21\u219220 bikes at 12:37-12:38), with gaps of 2-3.5 h being routine, no active alerts, and only modest expected demand (~1.2 departures/h) while nearly full at 20 bikes / 1 free dock, so the 89-minute s"
+        },
+        {
+          "station_id": "490",
+          "kind": "normal",
+          "reason": "Station 490 is installed, in service, renting and returning with no BIXI alerts, and its own history shows similarly sparse reporting (only two changes in 12 h, 09:37 \u2192 11:34 with bikes actually changing 5 \u2192 6), so the 2.5-hour gap matches its quiet, low-demand pattern (~1.3 departures/hour) rather "
+        },
+        {
+          "station_id": "345",
+          "kind": "stuck_report",
+          "reason": "Station 345 was actively reporting changing counts (17\u219212 bikes between 09:16 and 13:01:55) but has sent no telemetry for 65 minutes while ~2.4 trips are forecast, and no BIXI alert or closure explains the silence \u2014 the feed, not the demand, has stalled."
+        }
+      ],
+      "agrees_with_majority": 0.625,
+      "confirms_rule": 0.0
+    },
+    {
+      "model": "google/gemini-3.5-flash-lite",
+      "suspects": 8,
+      "decided_by_model": 8,
+      "anomalies": 5,
+      "cleared": 3,
+      "fell_back_to_rules": 0,
+      "stopped_answering": false,
+      "requests": 18,
+      "tool_calls": 40,
+      "tool_errors": 0,
+      "latency_ms": {
+        "p50": 1011.8,
+        "p95": 2641.1,
+        "max": 2641.1
+      },
+      "seconds_per_suspect": 2.81,
+      "prompt_tokens": 15006,
+      "completion_tokens": 1077,
+      "tokens_per_suspect": 2010,
+      "verdicts": [
+        {
+          "station_id": "169",
+          "kind": "stuck_report",
+          "reason": "The station has not reported any status updates for 87 minutes despite having fluctuating activity earlier."
+        },
+        {
+          "station_id": "406",
+          "kind": "normal",
+          "reason": "The station has recent status updates showing activity within the last two hours."
+        },
+        {
+          "station_id": "660",
+          "kind": "stuck_report",
+          "reason": "The station has not reported any status updates or changes for over 4 hours while having 0 bikes."
+        },
+        {
+          "station_id": "807",
+          "kind": "stuck_report",
+          "reason": "The station has not reported any status updates for over 4 hours despite expected activity."
+        },
+        {
+          "station_id": "413",
+          "kind": "stuck_report",
+          "reason": "The station has stopped reporting updates for over an hour while remaining at 0 bikes."
+        },
+        {
+          "station_id": "625",
+          "kind": "normal",
+          "reason": "The station recently reported status changes and is active with normal fluctuations."
+        },
+        {
+          "station_id": "490",
+          "kind": "no_activity",
+          "reason": "The station has not reported any changes for over 2.5 hours despite expected departures and arrivals."
+        },
+        {
+          "station_id": "345",
+          "kind": "normal",
+          "reason": "The station status history shows recent activity with bike counts changing within the last hour."
+        }
+      ],
+      "agrees_with_majority": 0.75,
+      "confirms_rule": 0.125
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "suspects": 8,
+      "decided_by_model": 8,
+      "anomalies": 5,
+      "cleared": 3,
+      "fell_back_to_rules": 0,
+      "stopped_answering": false,
+      "requests": 16,
+      "tool_calls": 40,
+      "tool_errors": 0,
+      "latency_ms": {
+        "p50": 2263.8,
+        "p95": 50873.0,
+        "max": 50873.0
+      },
+      "seconds_per_suspect": 22.19,
+      "prompt_tokens": 20678,
+      "completion_tokens": 23833,
+      "tokens_per_suspect": 5564,
+      "verdicts": [
+        {
+          "station_id": "169",
+          "kind": "normal",
+          "reason": "Station 169 is healthy: it logged 234 status changes in 24 h with the 87-minute reporting gap fitting its normal 1\u20132 h midday pattern, no BIXI alerts exist, and its 0-bike state mirrors nearby station 1182 (also empty and reporting fine), indicating area-wide emptiness rather than a fault."
+        },
+        {
+          "station_id": "406",
+          "kind": "normal",
+          "reason": "The station is reporting normally with 7 state changes in 6 hours and no BIXI alerts, and its 1.5-hour quiet gap is consistent with low forecast demand (~2.4 trips/hour) at this low-traffic park location."
+        },
+        {
+          "station_id": "660",
+          "kind": "no_activity",
+          "reason": "Station 660 has reported no state change since 09:42 UTC (0 bikes / 27 docks for 4.4 h) while the forecast still expects ~4.3 trips/hour, no BIXI alert explains the silence, and nearby stations are updating minutes ago."
+        },
+        {
+          "station_id": "807",
+          "kind": "stuck_report",
+          "reason": "Station 807 has sent no report for 264 minutes (its only status change in 6 h was at 09:42 UTC) even though ~2.3 departures/hour are forecast, a nearby 0-bike station (857) still reports every minute, and no BIXI alert explains the silence."
+        },
+        {
+          "station_id": "413",
+          "kind": "stuck_report",
+          "reason": "Station 413 stopped reporting 85 minutes ago (last update 12:41 UTC) while still installed, renting and returning, with ~2.8 trips/h forecast and no BIXI alert, while neighbour 360 reports normally."
+        },
+        {
+          "station_id": "625",
+          "kind": "normal",
+          "reason": "The station is reporting normally \u2014 its history shows four state changes in 6 h including a 12:38 departure matching the live snapshot (20 bikes, 1 dock), while forecast demand (~2.7 trips) matches its usual weekday-hour level (~2.8), so the 89-min gap is just normal quiet."
+        },
+        {
+          "station_id": "490",
+          "kind": "stuck_report",
+          "reason": "Station 490 still advertises itself as installed, renting and returning, but it has filed no report for 152 minutes after 18 reports in the prior 24 h, while ~2.5 forecast trips, zero BIXI alerts, and a neighbour still reporting 19 min ago rule out quietness, closure and a feed-wide outage."
+        },
+        {
+          "station_id": "345",
+          "kind": "stuck_report",
+          "reason": "Station 345 made 10 status updates in 6 h up to 13:01 UTC but has been silent for 65 minutes while ~2.4 trips/h are forecast and no BIXI alert explains the gap."
+        }
+      ],
+      "agrees_with_majority": 0.75,
+      "confirms_rule": 0.125
+    }
+  ],
+  "note": "Agreement is not precision. Check a sample of anomalies by hand."
+}
