@@ -1,0 +1,223 @@
+"""Tests for CassandraAgentSource and AgentRefresher, with a fake reader."""
+
+import uuid
+from collections.abc import Sequence
+from datetime import UTC, date, datetime
+from types import SimpleNamespace
+from typing import Any
+
+from bixi_dispatch_board.adapters.cassandra_agent_source import CassandraAgentSource
+from bixi_dispatch_board.domain.agent_snapshot import AgentSnapshot
+from bixi_dispatch_board.ports.board_read_error import BoardReadError
+from bixi_dispatch_board.services.agent_refresher import AgentRefresher
+
+NOW = datetime(2026, 12, 1, 15, 0, tzinfo=UTC)
+DAY = date(2026, 12, 1)
+CALL = uuid.uuid4()
+
+
+class FakeSession:
+    """Prepares a statement as its CQL text."""
+
+    def prepare(self, cql: str) -> str:
+        """Return the CQL itself.
+
+        Args:
+            cql: The statement.
+
+        Returns:
+            The statement.
+        """
+        return cql
+
+
+def lease(name: str, holder: str, ttl: int) -> SimpleNamespace:
+    """Build an agent_leases row.
+
+    Args:
+        name: The lease.
+        holder: Its holder.
+        ttl: Seconds left.
+
+    Returns:
+        The row.
+    """
+    return SimpleNamespace(lease=name, holder=holder, ttl=ttl)
+
+
+def tender(bidder: str, **values: Any) -> SimpleNamespace:
+    """Build a dispatch_tenders row of the one call.
+
+    Args:
+        bidder: "" for the call row, or the bidding zone.
+        **values: Columns to set.
+
+    Returns:
+        The row.
+    """
+    columns = [
+        "posted_by", "kind", "station_id", "bikes", "posted_at", "bid_station_id",
+        "bid_bikes", "bid_cost", "awarded_to", "awarded_at",
+    ]  # fmt: skip
+    return SimpleNamespace(tender_id=CALL, bidder=bidder, **({c: None for c in columns} | values))
+
+
+class FakeReader:
+    """Answers scans and per-zone plan reads, failing at chosen levels.
+
+    Attributes:
+        failing: Consistency levels whose reads fail.
+        tenders_broken: Whether the tender read fails at every level, as with tombstones.
+        buckets: The (day, bucket) of each tender read.
+    """
+
+    def __init__(self) -> None:
+        """Start with every level working and the tenders readable."""
+        self.failing: set[str] = set()
+        self.tenders_broken = False
+        self.buckets: list[tuple[Any, ...]] = []
+
+    def run(self, statement: str, values: Any, operation: str, consistency: str) -> Any:
+        """Answer a scan.
+
+        Args:
+            statement: The CQL.
+            values: Bound values.
+            operation: Ignored.
+            consistency: The level.
+
+        Returns:
+            The rows, or None at a failing level.
+        """
+        if consistency in self.failing or ("dispatch_tenders" in statement and self.tenders_broken):
+            return None
+        if "agent_leases" in statement:
+            return [
+                lease("agent:node-1", "node-1", 25),
+                lease("agent:node-2", "node-2", 28),
+                lease("zone:downtown", "node-1", 22),
+                lease("zone:plateau", "node-2", 29),
+                lease("role:collector", "node-2", 21),
+                lease("suspect:2026-12-01:660", "node-1", 41),
+                lease("suspect:2026-12-01:166", "node-2", 30000),
+            ]
+        return [
+            tender("", posted_by="downtown", kind="bikes", station_id="s1", bikes=10,
+                   posted_at=datetime(2026, 12, 1, 14, 59), awarded_to="plateau"),
+            tender("plateau", bid_station_id="s9", bid_bikes=8, bid_cost=812.4),
+        ]  # fmt: skip
+
+    def run_each(
+        self,
+        statement: str,
+        parameters: Sequence[tuple[Any, ...]],
+        operation: str,
+        consistency: str,
+    ) -> list[Any]:
+        """Answer tender reads per bucket, and plan reads per zone: two moves for downtown.
+
+        Args:
+            statement: The CQL.
+            parameters: (zone, day) per read.
+            operation: Ignored.
+            consistency: The level.
+
+        Returns:
+            Rows per read.
+        """
+        if "dispatch_tenders" in statement:
+            # The call and its bid sit in the newest bucket, and the older ones are empty.
+            if consistency in self.failing or self.tenders_broken:
+                return [None for _ in parameters]
+            self.buckets = list(parameters)
+            return [[] for _ in parameters[1:]] + [
+                self.run(statement, None, operation, consistency)
+            ]
+        latest, older = datetime(2026, 12, 1, 14, 59, 50), datetime(2026, 12, 1, 14, 59, 40)
+
+        def move(at: datetime, bikes: int) -> SimpleNamespace:
+            return SimpleNamespace(
+                planned_at=at, from_station_id="a", to_station_id="b", bikes=bikes,
+                consistency="QUORUM", stale=False,
+            )  # fmt: skip
+
+        return [
+            [move(latest, 5), move(latest, 3), move(older, 9)] if zone == "downtown" else []
+            for zone, _ in parameters
+        ]
+
+
+def test_groups_leases_trades_and_latest_plans() -> None:
+    """Leases split into agents, zones, roles and suspects, and each zone shows its newest plan."""
+    source_reader = FakeReader()
+    view = CassandraAgentSource(FakeSession(), source_reader).read("QUORUM", DAY, NOW).to_dict()
+
+    assert [a["agent"] for a in view["agents"]] == ["node-1", "node-2"]
+    assert [(z["zone"], z["holder"]) for z in view["zones"]] == [
+        ("downtown", "node-1"),
+        ("plateau", "node-2"),
+    ]
+    assert view["roles"] == [{"role": "collector", "holder": "node-2", "ttl": 21}]
+    assert [(s["station_id"], s["state"]) for s in view["suspects"]] == [
+        ("660", "investigating"),
+        ("166", "done"),
+    ]
+    [call] = view["tenders"]
+    # 15:00 UTC is 10:00 in Montreal, bucket 60, and 20 minutes back reaches bucket 58.
+    assert source_reader.buckets == [(DAY, 58), (DAY, 59), (DAY, 60)]
+    assert call["awarded_to"] == "plateau" and call["bids"][0]["cost_m"] == 812
+    [plan] = view["plans"]
+    assert plan["zone"] == "downtown" and [m["bikes"] for m in plan["moves"]] == [5, 3]
+    assert view["consistency"] == "QUORUM" and not view["stale"]
+
+
+def test_falls_back_to_one_with_a_stale_marker_and_recovers() -> None:
+    """A failed QUORUM scan gives a stale ONE view, and the next refresh tries QUORUM again."""
+    reader = FakeReader()
+    refresher = AgentRefresher(CassandraAgentSource(FakeSession(), reader), clock=lambda: NOW)
+
+    reader.failing = {"QUORUM"}
+    stale = refresher.refresh()
+    reader.failing = set()
+    fresh = refresher.refresh()
+
+    assert stale is not None and (stale.consistency, stale.stale) == ("ONE", True)
+    assert "QUORUM" in (stale.error or "")
+    assert fresh is not None and (fresh.consistency, fresh.stale) == ("QUORUM", False)
+
+
+def test_keeps_the_last_view_marked_stale_when_every_level_fails() -> None:
+    """With no replica reachable, the page keeps its last rows rather than going blank."""
+    reader = FakeReader()
+    refresher = AgentRefresher(CassandraAgentSource(FakeSession(), reader), clock=lambda: NOW)
+    assert AgentRefresher(CassandraAgentSource(FakeSession(), reader)).snapshot() is None
+    refresher.refresh()
+
+    reader.failing = {"QUORUM", "ONE"}
+    kept = refresher.refresh()
+
+    assert isinstance(kept, AgentSnapshot) and kept.stale and kept.consistency == "QUORUM"
+    assert len(kept.zones) == 2
+
+
+def test_a_failed_scan_is_a_read_error() -> None:
+    """The source reports failed scans so the refresher can fall back."""
+    reader = FakeReader()
+    reader.failing = {"ONE"}
+    try:
+        CassandraAgentSource(FakeSession(), reader).read("ONE", DAY, NOW)
+    except BoardReadError as error:
+        assert error.failed_requests == 1
+    else:
+        raise AssertionError("expected a read error")
+
+
+def test_a_failed_tender_read_leaves_out_only_the_trades() -> None:
+    """Too many tombstones in the tenders partition must not blank the leases and plans."""
+    reader = FakeReader()
+    reader.tenders_broken = True
+
+    view = CassandraAgentSource(FakeSession(), reader).read("QUORUM", DAY, NOW).to_dict()
+
+    assert view["tenders"] == [] and view["tenders_error"] == "the tender read failed"
+    assert len(view["zones"]) == 2 and view["consistency"] == "QUORUM" and not view["stale"]

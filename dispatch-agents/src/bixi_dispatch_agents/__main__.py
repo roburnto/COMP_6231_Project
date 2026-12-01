@@ -110,7 +110,7 @@ def main() -> None:
     )
     report = AgentRunReport(settings.agent_id, settings.deployment, datetime.now(UTC))
     contract_net = ContractNet(
-        CassandraTenderStore(session, reader),
+        CassandraTenderStore(session, reader, settings.tender_ttl_seconds),
         report,
         settings.truck_capacity,
         settings.max_move_m,

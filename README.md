@@ -319,6 +319,20 @@ Cassandra has no dashboard, so every board also serves a Cluster View at `/clust
 |Trip pipeline|Chunks done out of the total while a load runs|The `pipeline` entry in `node_registry`, which expires 5 minutes after the last update|
 |Nodes and roles|Each node's roles, what it offers, such as `board_port` or `llm_url`, and when it last announced itself|`node_registry`|
 
+### Agent View
+
+Every board also serves an Agent View at `/agents`, with its data at `/api/agents`, refreshed every `CLUSTER_REFRESH_SECONDS`. It reads at `QUORUM`, or at `ONE` with a stale banner, like the board. Each agent has its own colour, so a takeover shows as zones and suspects changing colour:
+
+|Panel|What it shows|Source|
+|-|-|-|
+|Live agents|Each agent with a live heartbeat|`agent:` leases|
+|Single-holder roles|The holder of each role, such as the collector, and when its lease expires|`role:` leases|
+|Zones|Each zone's holder, its lease countdown, and its latest plan with moves and bikes, marked when planned at `ONE`|`zone:` leases and `dispatch_plans`|
+|Anomaly suspects|Each claimed suspect's holder, whether it is being investigated or done for the day, and its lease|`suspect:` leases|
+|Contract net|The newest calls of the last 20 minutes, with their bids, costs and winner|`dispatch_tenders`|
+
+If the tender read fails, only the contract-net panel says so, and the rest still shows.
+
 ## Dispatch agents
 
 Each agent container claims a share of the nine zones (groups of arrondissements) in `agent_leases`. It uses lightweight transactions: `IF NOT EXISTS` to claim, and `IF holder = ?` to renew or release, each with a TTL. There is no coordinator. Each cycle an agent:
@@ -345,6 +359,8 @@ Stations a zone cannot fix by itself are traded with other zones by contract net
 - **Plans:** the poster and the winner both store the awarded move in their own zone's `dispatch_plans`, under an ID fixed by the tender, so an agent taking over a zone rewrites the same row.
 
 Tenders expire after `AGENT_TENDER_TTL_SECONDS`, and a station is not called for again while a call for it is live.
+
+`dispatch_tenders` is partitioned by Montreal day and 10-minute bucket of the posting time, and agents read only the buckets a live tender can be in. Each expired call and bid leaves a tombstone. With one partition per day, a busy day collected more than the 100,000 tombstones Cassandra lets one read scan, so every read failed. The table also purges expired rows sooner, with a 1-hour `gc_grace_seconds` and hourly time-window compaction. On a keyspace created before this change, drop `dispatch_tenders` and apply the schema again; the tenders are throwaway.
 
 ```bash
 for n in 1 2 3 4; do AGENT_FORECAST_HOUR=2026-11-13T20:00:00Z NODE_NUMBER=$n $NODE up -d dispatch-agent; done

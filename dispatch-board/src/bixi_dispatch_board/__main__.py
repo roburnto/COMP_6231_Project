@@ -14,9 +14,11 @@ from bixi_common.domain.role_settings import RoleSettings
 from bixi_common.services.role_runner import RoleRunner
 
 from bixi_dispatch_board.adapters.board_http_server import BoardHttpServer
+from bixi_dispatch_board.adapters.cassandra_agent_source import CassandraAgentSource
 from bixi_dispatch_board.adapters.cassandra_board_source import CassandraBoardSource
 from bixi_dispatch_board.adapters.driver_cluster_source import DriverClusterSource
 from bixi_dispatch_board.adapters.tallying_request_log import TallyingRequestLog
+from bixi_dispatch_board.services.agent_refresher import AgentRefresher
 from bixi_dispatch_board.services.board_refresher import BoardRefresher
 from bixi_dispatch_board.services.cluster_refresher import ClusterRefresher
 from bixi_dispatch_board.settings import BoardSettings
@@ -31,6 +33,7 @@ def main() -> None:
     static = files("bixi_dispatch_board").joinpath("static")
     page = static.joinpath("board.html").read_bytes()
     cluster_page = static.joinpath("cluster.html").read_bytes()
+    agents_page = static.joinpath("agents.html").read_bytes()
     roles = RoleSettings.from_env(os.environ)
     # Every node serves the board, so each node keeps its own request log.
     log_name = "dispatch-board" if roles.node_id is None else f"dispatch-board-{roles.node_id}"
@@ -47,8 +50,16 @@ def main() -> None:
     cluster_refresher = ClusterRefresher(
         cluster_source, registry, request_log.counts, request_log.window_seconds
     )
+    agent_refresher = AgentRefresher(CassandraAgentSource(session, reader))
     server = BoardHttpServer(
-        ("0.0.0.0", settings.port), refresher, page, cluster_refresher, cluster_source, cluster_page
+        ("0.0.0.0", settings.port),
+        refresher,
+        page,
+        cluster_refresher,
+        cluster_source,
+        cluster_page,
+        agent_refresher,
+        agents_page,
     )
     stop = threading.Event()
     workers = [
@@ -59,6 +70,11 @@ def main() -> None:
             target=cluster_refresher.run,
             args=(stop, settings.cluster_refresh_seconds),
             name="cluster-refresh",
+        ),
+        threading.Thread(
+            target=agent_refresher.run,
+            args=(stop, settings.cluster_refresh_seconds),
+            name="agent-refresh",
         ),
     ]
 

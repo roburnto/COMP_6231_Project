@@ -60,6 +60,22 @@ class ScriptedReader:
         self.calls.append((statement, values, operation, consistency))
         return self.results.pop(0)
 
+    def run_each(
+        self, statement: str, parameters: list[tuple[Any, ...]], operation: str, consistency: str
+    ) -> list[Any]:
+        """Return the next result for each parameter set.
+
+        Args:
+            statement: The CQL.
+            parameters: Values of each request.
+            operation: Name for the log.
+            consistency: The level.
+
+        Returns:
+            One scripted result per request.
+        """
+        return [self.run(statement, values, operation, consistency) for values in parameters]
+
 
 def row(**values: Any) -> SimpleNamespace:
     """Build a result row with every column, unset ones as None.
@@ -94,9 +110,11 @@ def test_rows_group_into_calls_with_their_bids() -> None:
         ),
         row(tender_id=uuid.UUID(int=2), bidder="", awarded_to="west"),
     ]
-    store = CassandraTenderStore(FakeSession(), ScriptedReader([rows, None]))
+    reader = ScriptedReader([rows, [], None, []])
+    store = CassandraTenderStore(FakeSession(), reader)
+    now = datetime(2026, 11, 13, 20, 42, tzinfo=UTC)
 
-    tenders = store.tenders(DAY)
+    tenders = store.tenders(now)
 
     assert tenders is not None and len(tenders) == 1
     tender = tenders[0]
@@ -105,7 +123,9 @@ def test_rows_group_into_calls_with_their_bids() -> None:
     assert [(b.bidder, b.station_id, b.bikes, b.cost) for b in tender.bids] == [
         ("plateau", "s2", 5, 420.0)
     ]
-    assert store.tenders(DAY) is None
+    assert store.tenders(now) is None
+    # 15:42 in Montreal is bucket 94, and the 10-minute TTL reaches back into bucket 93.
+    assert [call[1] for call in reader.calls[:2]] == [(DAY, 93), (DAY, 94)]
 
 
 def test_award_is_conditional_on_the_call_being_open() -> None:
@@ -119,5 +139,5 @@ def test_award_is_conditional_on_the_call_being_open() -> None:
     assert store.award(tender, "plateau", at, 600) is False
     assert store.award(tender, "plateau", at, 600) is None
     assert "IF posted_by = ? AND awarded_to = null" in reader.calls[0][0]
-    assert reader.calls[0][1] == (600, "plateau", at, DAY, TENDER_ID, "", "downtown")
+    assert reader.calls[0][1] == (600, "plateau", at, DAY, 94, TENDER_ID, "", "downtown")
     assert {call[3] for call in reader.calls} == {"QUORUM"}
