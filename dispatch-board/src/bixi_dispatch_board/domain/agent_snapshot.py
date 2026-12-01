@@ -19,7 +19,7 @@ class AgentSnapshot:
         roles: Single-holder role leases, each with "role", "holder" and "ttl".
         suspects: Suspect claims, each with "station_id", "holder", "ttl" and "state", which
             is "investigating" while the claim is short and "done" once kept until midnight.
-        tenders: Today's contract-net calls, newest first, each with its bids and award.
+        tenders: Contract-net calls of the last 20 minutes, newest first, with bids and award.
         plans: The latest plan of each held zone, with its moves.
         error: Why the latest refresh could not read fresh rows, if it could not.
         tenders_error: Why the trades are missing while the rest was read, if they are.

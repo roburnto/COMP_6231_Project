@@ -86,7 +86,7 @@ class ContractNet:
             to stored once it is written.
         """
         day = now.astimezone(MONTREAL).date()
-        tenders = self._store.tenders(day)
+        tenders = self._store.tenders(now)
         if tenders is None:
             logger.warning("Could not read tenders, so no moves are traded this cycle")
             return []

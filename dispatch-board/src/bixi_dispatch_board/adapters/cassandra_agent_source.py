@@ -1,8 +1,9 @@
 """Reading the agents' leases, trades and plans from Cassandra."""
 
 from collections import defaultdict
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from bixi_common.adapters.logged_reader import LoggedReader
 
@@ -13,10 +14,14 @@ from bixi_dispatch_board.ports.board_read_error import BoardReadError
 WORKING_CLAIM_MAX_SECONDS = 3600
 CALL_ROW = ""
 TENDERS_SHOWN = 25
+MONTREAL = ZoneInfo("America/Montreal")
+BUCKET_MINUTES = 10
+# Tenders live 10 minutes, so 20 minutes of calls covers every live one and the latest awards.
+TENDER_WINDOW_MINUTES = 20
 
 
 class CassandraAgentSource:
-    """Scans agent_leases and today's dispatch_tenders, then reads each held zone's plans."""
+    """Scans agent_leases and recent dispatch_tenders, then reads each held zone's plans."""
 
     def __init__(self, session: Any, reader: LoggedReader) -> None:
         """Prepare the statements.
@@ -30,7 +35,7 @@ class CassandraAgentSource:
         self._tenders = session.prepare(
             "SELECT tender_id, bidder, posted_by, kind, station_id, bikes, posted_at, "
             "bid_station_id, bid_bikes, bid_cost, awarded_to, awarded_at "
-            "FROM dispatch_tenders WHERE day = ?"
+            "FROM dispatch_tenders WHERE day = ? AND bucket = ?"
         )
         self._plans = session.prepare(
             "SELECT planned_at, from_station_id, to_station_id, bikes, consistency, stale "
@@ -55,7 +60,12 @@ class CassandraAgentSource:
         leases = self._reader.run(self._leases, None, "scan_leases", consistency)
         if leases is None:
             raise BoardReadError("the lease scan failed", requests=1, failed_requests=1)
-        tenders = self._reader.run(self._tenders, (day,), "read_tenders", consistency)
+        results = self._reader.run_each(
+            self._tenders, _recent_buckets(now), "read_tenders", consistency
+        )
+        tenders = None
+        if all(rows is not None for rows in results):
+            tenders = [row for rows in results for row in rows]
         groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
         for row in leases:
             kind, _, name = row.lease.partition(":")
@@ -179,6 +189,26 @@ class CassandraAgentSource:
             }
             for row in calls[:TENDERS_SHOWN]
         ]
+
+
+def _recent_buckets(now: datetime) -> list[tuple[date, int]]:
+    """List the tender partitions of the last 20 minutes, as the agents file them.
+
+    Tenders are partitioned by Montreal day and 10-minute bucket of their posting time.
+
+    Args:
+        now: The current time.
+
+    Returns:
+        The (day, bucket) of each 10-minute slot from 20 minutes ago to now.
+    """
+    buckets: list[tuple[date, int]] = []
+    for minutes_ago in (TENDER_WINDOW_MINUTES, TENDER_WINDOW_MINUTES // 2, 0):
+        local = (now - timedelta(minutes=minutes_ago)).astimezone(MONTREAL)
+        bucket = (local.date(), (local.hour * 60 + local.minute) // BUCKET_MINUTES)
+        if bucket not in buckets:
+            buckets.append(bucket)
+    return buckets
 
 
 def _iso(value: datetime | None) -> str | None:

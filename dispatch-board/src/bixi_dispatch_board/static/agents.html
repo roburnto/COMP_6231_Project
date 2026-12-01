@@ -66,7 +66,7 @@
       <tbody id="suspects"></tbody></table></div>
   </section>
   <section class="wide">
-    <h2>Contract net today <span class="note">(newest calls first)</span></h2>
+    <h2>Contract net, last 20 minutes <span class="note">(newest calls first)</span></h2>
     <div class="wrap"><table>
       <thead><tr><th>Posted</th><th>By zone</th><th>Short of</th><th>Station</th>
         <th class="num">Bikes</th><th>Bids</th><th>Awarded to</th></tr></thead>
@@ -140,7 +140,7 @@
       row(cell(s.station_id), cell(chip(s.holder)), cell(s.state), cell(seconds(s.ttl), "num"))));
     const tenders = document.getElementById("tenders");
     if (view.tenders_error) empty(tenders, "Trades unavailable: " + view.tenders_error, 7);
-    else if (!view.tenders.length) empty(tenders, "No call today", 7);
+    else if (!view.tenders.length) empty(tenders, "No call in the last 20 minutes", 7);
     else tenders.replaceChildren(...view.tenders.map(t => {
       const bids = t.bids.map(b => `${b.bidder} ${b.bikes} from ${b.station_id} (${b.cost_m} m)`)
         .join("; ");

@@ -1,6 +1,6 @@
 """Interface for the contract-net table that zones trade moves through."""
 
-from datetime import date, datetime
+from datetime import datetime
 from typing import Protocol
 
 from bixi_dispatch_agents.domain.tender import Tender
@@ -10,11 +10,11 @@ from bixi_dispatch_agents.domain.tender_bid import TenderBid
 class TenderStore(Protocol):
     """Holds calls, bids and awards, all at QUORUM, with a TTL so old tenders disappear."""
 
-    def tenders(self, day: date) -> list[Tender] | None:
-        """Read every live call of a day, with its bids.
+    def tenders(self, now: datetime) -> list[Tender] | None:
+        """Read every live call, with its bids.
 
         Args:
-            day: Montreal day.
+            now: The current time.
 
         Returns:
             The calls, or None if the read failed.
