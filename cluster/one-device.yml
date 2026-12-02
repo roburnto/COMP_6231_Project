@@ -23,6 +23,12 @@ services:
     ports:
       - 127.0.0.1:${BOARD_HOST_PORT:-}:8080
 
+  # Each node's control service gets its own host port, like the board. one-device.sh sets
+  # 8180 + NODE_NUMBER and announces that address, so the console on the host reaches it.
+  node-control:
+    ports:
+      - 127.0.0.1:${CONTROL_HOST_PORT:-}:8095
+
   # Each agent checks for a model on its own node, and announces it only if it answers.
   dispatch-agent:
     environment:

@@ -42,6 +42,9 @@ jobs:
           - name: agent
             context: .
             file: dispatch-agents/Dockerfile
+          - name: control
+            context: .
+            file: node-control/Dockerfile
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3

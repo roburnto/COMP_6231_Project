@@ -1,0 +1,441 @@
+"""Tests for node control: the guards, the Docker client, the HTTP service and settings."""
+
+import json
+import threading
+import urllib.error
+import urllib.request
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from bixi_node_control.adapters.control_http_server import ControlHttpServer
+from bixi_node_control.adapters.docker_engine import DockerEngine
+from bixi_node_control.adapters.jsonl_audit_log import JsonlAuditLog
+from bixi_node_control.domain.action_result import ActionResult
+from bixi_node_control.domain.container_state import ContainerState
+from bixi_node_control.services.node_controller import (
+    PIPELINE,
+    TRAINING,
+    NodeController,
+    actions_for,
+)
+from bixi_node_control.settings import ControlSettings
+
+NOW = datetime(2026, 12, 2, 20, tzinfo=UTC)
+CASSANDRA = "comp6231-bixi-cassandra-2"
+AGENT = "comp6231-bixi-dispatch-agent-2"
+
+
+class FakeEngine:
+    """Containers held in memory.
+
+    Attributes:
+        running: Running state of each existing container.
+        calls: Each operation asked for, as (operation, name).
+    """
+
+    def __init__(self, running: dict[str, bool]) -> None:
+        """Start with the given containers.
+
+        Args:
+            running: Whether each existing container runs.
+        """
+        self.running = dict(running)
+        self.calls: list[tuple[str, str]] = []
+
+    def state(self, name: str) -> ContainerState:
+        """Read a container's state.
+
+        Args:
+            name: The container.
+
+        Returns:
+            Its state.
+        """
+        if name not in self.running:
+            return ContainerState.missing(name)
+        running = self.running[name]
+        return ContainerState(name, True, running, "running" if running else "exited", 0)
+
+    def start(self, name: str) -> None:
+        """Start a container.
+
+        Args:
+            name: The container.
+        """
+        self.calls.append(("start", name))
+        self.running[name] = True
+
+    def stop(self, name: str, timeout_seconds: int) -> None:
+        """Stop a container.
+
+        Args:
+            name: The container.
+            timeout_seconds: Ignored.
+        """
+        self.calls.append(("stop", name))
+        self.running[name] = False
+
+    def kill(self, name: str) -> None:
+        """Kill a container.
+
+        Args:
+            name: The container.
+        """
+        self.calls.append(("kill", name))
+        self.running[name] = False
+
+
+class FakeRing:
+    """A ring with a fixed number of nodes up.
+
+    Attributes:
+        up: Nodes up.
+        total: Nodes in the ring.
+    """
+
+    def __init__(self, up: int, total: int = 4) -> None:
+        """Set the counts.
+
+        Args:
+            up: Nodes up.
+            total: Nodes in the ring.
+        """
+        self.up = up
+        self.total = total
+
+    def counts(self) -> tuple[int, int]:
+        """Count the nodes.
+
+        Returns:
+            The counts.
+        """
+        return self.up, self.total
+
+
+class ListAudit:
+    """Keeps every result.
+
+    Attributes:
+        results: Each result recorded.
+    """
+
+    def __init__(self) -> None:
+        """Start empty."""
+        self.results: list[ActionResult] = []
+
+    def record(self, result: ActionResult) -> None:
+        """Keep one result.
+
+        Args:
+            result: The result.
+        """
+        self.results.append(result)
+
+
+def _controller(
+    engine: FakeEngine, up: int = 4, protected: bool = False
+) -> tuple[NodeController, ListAudit]:
+    """Build node 2's controller.
+
+    Args:
+        engine: The containers.
+        up: Cassandra nodes up.
+        protected: Whether the node runs the Ray head.
+
+    Returns:
+        The controller and its audit log.
+    """
+    audit = ListAudit()
+    controller = NodeController(
+        "node-2", actions_for("2"), engine, FakeRing(up), audit, protected, clock=lambda: NOW
+    )
+    return controller, audit
+
+
+def test_actions_only_name_this_nodes_containers_and_the_jobs() -> None:
+    """No action reaches the collector, the Ray head or another node."""
+    containers = {action.container for action in actions_for("2")}
+
+    assert containers == {
+        CASSANDRA,
+        AGENT,
+        "comp6231-bixi-ray-worker-2",
+        PIPELINE,
+        TRAINING,
+    }
+
+
+def test_stopping_cassandra_runs_and_is_audited() -> None:
+    """With four nodes up, stopping one leaves three, so it goes ahead."""
+    engine = FakeEngine({CASSANDRA: True})
+    controller, audit = _controller(engine)
+
+    result = controller.run("cassandra-stop")
+
+    assert result.ok
+    assert engine.calls == [("stop", CASSANDRA)]
+    assert [entry.action for entry in audit.results] == ["cassandra-stop"]
+
+
+def test_ring_guard_keeps_two_nodes_up_unless_forced() -> None:
+    """Stopping a third of four nodes would leave one, so it needs the force flag."""
+    engine = FakeEngine({CASSANDRA: True})
+    controller, audit = _controller(engine, up=2)
+
+    refused = controller.run("cassandra-stop")
+    forced = controller.run("cassandra-stop", force=True)
+
+    assert not refused.ok
+    assert "QUORUM" in refused.message
+    assert forced.ok and forced.forced
+    assert engine.calls == [("stop", CASSANDRA)]
+    assert [entry.ok for entry in audit.results] == [False, True]
+
+
+def test_protected_node_never_stops_cassandra_or_its_worker() -> None:
+    """The node running the Ray head and seed is never taken down from the console."""
+    engine = FakeEngine({CASSANDRA: True, "comp6231-bixi-ray-worker-2": True, AGENT: True})
+    controller, _ = _controller(engine, protected=True)
+
+    assert not controller.run("cassandra-stop", force=True).ok
+    assert not controller.run("ray-worker-stop").ok
+    assert controller.run("agent-kill").ok
+    assert engine.calls == [("kill", AGENT)]
+
+
+def test_state_guards_and_unknown_actions() -> None:
+    """Starting what runs, killing what is stopped, missing jobs and unknown names are refused."""
+    engine = FakeEngine({CASSANDRA: True, AGENT: False})
+    controller, _ = _controller(engine)
+
+    assert "already running" in controller.run("cassandra-start").message
+    assert "not running" in controller.run("agent-kill").message
+    assert "docker compose --profile jobs create" in controller.run("training-run").message
+    assert "No such action" in controller.run("rm-volume").message
+    assert engine.calls == []
+
+
+def test_only_one_job_runs_at_a_time() -> None:
+    """Training waits while the load runs."""
+    engine = FakeEngine({PIPELINE: True, TRAINING: False})
+    controller, _ = _controller(engine)
+
+    result = controller.run("training-run")
+
+    assert not result.ok
+    assert PIPELINE in result.message
+    engine.running[PIPELINE] = False
+    assert controller.run("training-run").ok
+
+
+def test_status_lists_containers_and_refusals() -> None:
+    """The console greys out a refused button and shows why."""
+    engine = FakeEngine({CASSANDRA: True, AGENT: True})
+    controller, _ = _controller(engine, up=3)
+
+    status = controller.status()
+
+    assert status["node_id"] == "node-2"
+    assert status["ring"] == {"up": 3, "total": 4}
+    assert status["containers"][CASSANDRA]["running"]
+    actions = {action["name"]: action for action in status["actions"]}
+    assert actions["cassandra-stop"]["refused"] is None
+    assert "already running" in actions["cassandra-start"]["refused"]
+
+
+class FakeResponse:
+    """One HTTP response.
+
+    Attributes:
+        status: The status.
+    """
+
+    def __init__(self, status: int, body: object) -> None:
+        """Set the response.
+
+        Args:
+            status: The status.
+            body: JSON-compatible body.
+        """
+        self.status = status
+        self._body = json.dumps(body).encode()
+
+    def read(self) -> bytes:
+        """Return the body.
+
+        Returns:
+            The body.
+        """
+        return self._body
+
+
+class FakeConnection:
+    """Answers from a table of (method, path) to response.
+
+    Attributes:
+        sent: Each (method, path) sent.
+    """
+
+    def __init__(self, answers: dict[tuple[str, str], FakeResponse], sent: list) -> None:
+        """Set the answers.
+
+        Args:
+            answers: The responses.
+            sent: Where requests are recorded.
+        """
+        self._answers = answers
+        self.sent = sent
+        self._last: tuple[str, str] | None = None
+
+    def request(self, method: str, path: str, headers: dict[str, str]) -> None:
+        """Record a request.
+
+        Args:
+            method: The method.
+            path: The path.
+            headers: Ignored.
+        """
+        self._last = (method, path)
+        self.sent.append(self._last)
+
+    def getresponse(self) -> FakeResponse:
+        """Answer the last request.
+
+        Returns:
+            The response.
+        """
+        return self._answers[self._last]
+
+    def close(self) -> None:
+        """Do nothing."""
+
+
+def test_docker_engine_reads_state_and_accepts_already_done() -> None:
+    """A 404 is a missing container, 304 is nothing to do, and 409 is an error."""
+    sent: list = []
+    answers = {
+        ("GET", f"/containers/{CASSANDRA}/json"): FakeResponse(
+            200, {"State": {"Running": False, "Status": "exited", "ExitCode": 143}}
+        ),
+        ("GET", "/containers/nope/json"): FakeResponse(404, {"message": "No such container"}),
+        ("POST", f"/containers/{CASSANDRA}/stop?t=60"): FakeResponse(304, {}),
+        ("POST", f"/containers/{AGENT}/kill"): FakeResponse(409, {"message": "is not running"}),
+    }
+    engine = DockerEngine(connect=lambda: FakeConnection(answers, sent))
+
+    state = engine.state(CASSANDRA)
+    engine.stop(CASSANDRA, 60)
+
+    assert (state.exists, state.running, state.status, state.exit_code) == (
+        True,
+        False,
+        "exited",
+        143,
+    )
+    assert not engine.state("nope").exists
+    with pytest.raises(RuntimeError, match="is not running"):
+        engine.kill(AGENT)
+
+
+@pytest.fixture
+def served() -> Iterator[tuple[str, FakeEngine]]:
+    """Serve node 2's controller with a token on a free port.
+
+    Yields:
+        The base URL and the containers.
+    """
+    engine = FakeEngine({AGENT: True})
+    controller, _ = _controller(engine)
+    server = ControlHttpServer(("127.0.0.1", 0), controller, "secret-token")
+    thread = threading.Thread(target=server.serve_forever)
+    thread.start()
+    yield f"http://127.0.0.1:{server.server_address[1]}", engine
+    server.shutdown()
+    thread.join()
+    server.server_close()
+
+
+def _post(url: str, token: str | None) -> tuple[int, dict]:
+    """POST an action.
+
+    Args:
+        url: The URL.
+        token: The token header, or None.
+
+    Returns:
+        The status and the JSON body.
+    """
+    headers = {"Content-Type": "application/json"}
+    if token is not None:
+        headers["X-Control-Token"] = token
+    request = urllib.request.Request(url, data=b"{}", headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(request) as response:
+            return response.status, json.loads(response.read())
+    except urllib.error.HTTPError as error:
+        return error.code, json.loads(error.read())
+
+
+def test_http_service_needs_the_token_and_allows_any_origin(served: tuple[str, FakeEngine]) -> None:
+    """Status is open, actions need the token, and every answer carries CORS headers."""
+    url, engine = served
+
+    with urllib.request.urlopen(url + "/status") as response:
+        status = json.loads(response.read())
+        assert response.headers["Access-Control-Allow-Origin"] == "*"
+    assert status["node_id"] == "node-2"
+    assert _post(url + "/actions/agent-kill", None)[0] == 401
+    assert _post(url + "/actions/agent-kill", "wrong")[0] == 401
+    assert engine.calls == []
+    code, body = _post(url + "/actions/agent-kill", "secret-token")
+    assert code == 200 and body["ok"]
+    assert engine.calls == [("kill", AGENT)]
+    assert _post(url + "/actions/agent-kill", "secret-token")[0] == 409
+
+
+def test_audit_log_appends_json_lines(tmp_path: Path) -> None:
+    """Each request becomes one line, which marks the event for the report."""
+    log = JsonlAuditLog(tmp_path / "demo" / "console-2.jsonl")
+
+    log.record(ActionResult(NOW, "node-2", "agent-kill", True, "Killed", seconds=0.123))
+
+    [line] = (tmp_path / "demo" / "console-2.jsonl").read_text().splitlines()
+    assert json.loads(line) == {
+        "at": NOW.isoformat(),
+        "node_id": "node-2",
+        "action": "agent-kill",
+        "ok": True,
+        "message": "Killed",
+        "forced": False,
+        "seconds": 0.12,
+    }
+
+
+def test_settings_protect_the_ray_head_and_announce_the_node_address() -> None:
+    """The node RAY_ADDRESS names is protected, and the URL comes from NODE_IP."""
+    base = {"NODE_NUMBER": "1", "CASSANDRA_CONTACT_POINTS": "100.78.168.35"}
+
+    head = ControlSettings.from_env(
+        {**base, "NODE_IP": "100.78.168.35", "RAY_ADDRESS": "100.78.168.35:6379"}
+    )
+    other = ControlSettings.from_env(
+        {
+            **base,
+            "NODE_NUMBER": "2",
+            "NODE_IP": "100.82.23.124",
+            "RAY_ADDRESS": "100.78.168.35:6379",
+        }
+    )
+    local = ControlSettings.from_env(
+        {**base, "CONTROL_PUBLIC_URL": "http://127.0.0.1:8181", "CONTROL_PROTECTED": "true"}
+    )
+
+    assert head.protected and head.public_url == "http://100.78.168.35:8095"
+    assert head.node_id == "node-1"
+    assert not other.protected
+    assert local.protected and local.public_url == "http://127.0.0.1:8181"
+    with pytest.raises(ValueError):
+        ControlSettings.from_env({"CASSANDRA_CONTACT_POINTS": "a"})

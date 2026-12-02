@@ -12,10 +12,15 @@ NODE=(docker compose -f cluster/node.yml -f cluster/one-device.yml --env-file cl
 up() {
   local count=${1:-4}
   docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK"
-  # Node N's board is published on host port 8080 + N.
-  NODE_NUMBER=1 BOARD_HOST_PORT=8081 "${NODE[@]}" --profile seed up -d --build
+  # Node N's board is published on host port 8080 + N, and its node control on 8180 + N. Node 1
+  # runs the Ray head and seed, so its node control never stops it.
+  NODE_NUMBER=1 BOARD_HOST_PORT=8081 CONTROL_HOST_PORT=8181 \
+    CONTROL_PUBLIC_URL=http://127.0.0.1:8181 CONTROL_PROTECTED=true \
+    "${NODE[@]}" --profile seed --profile control up -d --build
   for ((n = 2; n <= count; n++)); do
-    NODE_NUMBER=$n BOARD_HOST_PORT=$((8080 + n)) "${NODE[@]}" up -d --wait
+    NODE_NUMBER=$n BOARD_HOST_PORT=$((8080 + n)) CONTROL_HOST_PORT=$((8180 + n)) \
+      CONTROL_PUBLIC_URL=http://127.0.0.1:$((8180 + n)) \
+      "${NODE[@]}" --profile control up -d --wait
   done
   # The schema init can time out while fewer than three nodes are up, and it is safe to repeat.
   NODE_NUMBER=1 "${NODE[@]}" --profile seed run --rm --no-deps cassandra-init

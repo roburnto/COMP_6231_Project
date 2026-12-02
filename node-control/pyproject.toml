@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bixi-node-control"
+version = "0.1.0"
+description = "Runs a fixed list of demo actions on one node's own containers, for the demo console."
+requires-python = ">=3.13"
+dependencies = [
+    "bixi-common==0.1.0",
+    "cassandra-driver==3.30.1",
+]
+
+[project.optional-dependencies]
+test = ["pytest==8.4.2"]
+
+[project.scripts]
+bixi-node-control = "bixi_node_control.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["B", "D", "E", "F", "I", "N", "UP", "W"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"

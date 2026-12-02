@@ -14,6 +14,7 @@
 #   jobs     the trip pipeline and the forecast training, run on demand from any node
 #   tools    snapshot replay, the consistency benchmark, the replay scorer and the model
 #            comparison, run on demand
+#   control  node-control, which runs the demo console's buttons on this node's own containers
 name: comp6231-bixi-node-${NODE_NUMBER:?set NODE_NUMBER}
 
 x-cluster-client: &cluster-client
@@ -239,6 +240,35 @@ services:
 
   # A local open model for the anomaly agent. Pull the weights once into the shared volume with
   # docker exec comp6231-bixi-local-llm-N ollama pull qwen2.5:3b
+  # Runs the demo console's buttons: a fixed list of actions on this node's own containers,
+  # through the Docker socket, for holders of CONTROL_TOKEN from .env. Opt in with the control
+  # profile, since the socket gives root on the machine.
+  node-control:
+    image: comp6231-bixi/node-control:0.1
+    build:
+      context: ..
+      dockerfile: node-control/Dockerfile
+    container_name: comp6231-bixi-node-control-${NODE_NUMBER}
+    restart: on-failure
+    profiles:
+      - control
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      <<: *cluster-client
+      NODE_NUMBER: ${NODE_NUMBER}
+      NODE_IP: ${NODE_IP:-}
+      RAY_ADDRESS: ${RAY_ADDRESS:-}
+      RESULTS_DIR: /results/demo
+      CONTROL_PUBLIC_URL: ${CONTROL_PUBLIC_URL:-}
+      CONTROL_PROTECTED: ${CONTROL_PROTECTED:-}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ../results/demo:/results/demo
+    mem_limit: 256m
+    <<: *hardened
+
   local-llm:
     image: ollama/ollama:0.40.18
     container_name: comp6231-bixi-local-llm-${NODE_NUMBER}

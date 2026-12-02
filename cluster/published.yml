@@ -31,6 +31,8 @@ services:
       # The dispatch board and the Ray dashboard
       - ${PUBLISH_ADDRESS:-0.0.0.0}:8080:8080
       - ${PUBLISH_ADDRESS:-0.0.0.0}:8265:8265
+      # Node control, for the demo console's buttons
+      - ${PUBLISH_ADDRESS:-0.0.0.0}:8095:8095
       # Ray: the head's GCS, then the worker, head and job port sets from node.yml
       - ${PUBLISH_ADDRESS:-0.0.0.0}:6379:6379
       - ${PUBLISH_ADDRESS:-0.0.0.0}:6380-6382:6380-6382
@@ -65,6 +67,9 @@ services:
     <<: *node-network
 
   dispatch-board:
+    <<: *node-network
+
+  node-control:
     <<: *node-network
 
   dispatch-agent:

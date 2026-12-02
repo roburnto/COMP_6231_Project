@@ -29,6 +29,9 @@ services:
     environment:
       LLM_URL: http://${NODE_IP}:11434
 
+  node-control:
+    network_mode: host
+
   local-llm:
     network_mode: host
 

@@ -69,6 +69,18 @@
   .key.b { color: var(--b); }
   .own { display: grid; grid-template-columns: 7em 1fr 4.5em; gap: 6px; align-items: center; }
   .own .bar { margin: 0; }
+  .controls { display: grid; gap: 4px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); }
+  .controls:empty { display: none; }
+  .ctl { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .ctl .who { min-width: 5.5em; font-weight: 600; }
+  .ctl .state { color: var(--muted); font-size: 12px; }
+  button.act { border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--fg);
+    cursor: pointer; }
+  button.act.danger { border-color: var(--down); color: var(--down); }
+  button.act:disabled { opacity: .45; cursor: not-allowed; }
+  .armbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  body.armed .strip { border-color: var(--down); box-shadow: 0 0 0 2px var(--down); }
+  #log { font-family: ui-monospace, monospace; font-size: 12px; max-height: 12em; overflow-y: auto; }
   #banner:empty { display: none; }
   #banner { background: var(--mark); color: var(--warn); border: 1px solid var(--warn);
     border-radius: 6px; padding: 6px 10px; margin-bottom: 12px; font-weight: 600; }
@@ -82,6 +94,12 @@
 <div class="strip" aria-live="polite">
   <strong>Ring</strong> <span id="strip-nodes" class="row"></span>
   <span class="level">Board reads at <span id="strip-level" class="level-badge">–</span></span>
+  <span class="armbar" style="flex-basis:100%">
+    <label><input type="checkbox" id="armed"> <strong>Demo mode</strong> (enables the buttons)</label>
+    <label>Token <input type="password" id="token" size="14" autocomplete="off" placeholder="CONTROL_TOKEN"></label>
+    <label><input type="checkbox" id="force"> Show the QUORUM failure (allow fewer than 2 nodes up)</label>
+    <span id="control-summary" class="note"></span>
+  </span>
 </div>
 <div id="banner"></div>
 
@@ -123,6 +141,7 @@
       <span class="big" id="ft-level">–</span><span>board level</span></div>
     <div id="ft-detail" class="note"></div>
     <div id="ft-writer" class="note"></div>
+    <div class="controls" id="ctl-cassandra"></div>
   </section>
 
   <section>
@@ -138,6 +157,8 @@
       <tbody id="train-results"></tbody>
     </table></div>
     <div id="ray" class="note" style="margin-top:8px"></div>
+    <div class="controls" id="ctl-training"></div>
+    <div class="controls" id="ctl-ray"></div>
   </section>
 
   <section>
@@ -147,6 +168,7 @@
     <div id="agents" class="row" style="margin-bottom:8px"></div>
     <div id="zones" class="zones"></div>
     <div id="agents-note" class="note" style="margin-top:6px"></div>
+    <div class="controls" id="ctl-agent"></div>
   </section>
 
   <section>
@@ -163,6 +185,14 @@
     <p class="claim">Run before the demo. The pipeline maps byte-range chunks of the trip files on the
       Ray workers, then merges the hourly counts.</p>
     <div id="pipeline" class="note">No load is running.</div>
+    <div class="controls" id="ctl-pipeline"></div>
+  </section>
+
+  <section>
+    <h2>Console log</h2>
+    <p class="claim">Every button press, as each node answered it. Each node also keeps its own log
+      in <code>results/demo/console-N.jsonl</code>.</p>
+    <div id="log" class="note">No actions yet.</div>
   </section>
 </div>
 
@@ -447,6 +477,119 @@
     }
   }
 
+  // Node control: each node announces its control URL, and the page polls each one's status.
+  const control = { status: {}, busy: false, log: [] };
+  function controlNodes() {
+    const nodes = (state.cluster && state.cluster.nodes) || [];
+    return nodes.filter(n => n.capabilities.control_url)
+      .map(n => ({ id: n.node_id, url: n.capabilities.control_url.replace(/\/$/, "") }))
+      .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+  }
+  async function pollControl() {
+    const nodes = controlNodes();
+    const next = {};
+    await Promise.all(nodes.map(async n => {
+      try {
+        const response = await fetch(n.url + "/status", { cache: "no-store" });
+        next[n.id] = { url: n.url, ...(await response.json()) };
+      } catch (error) {
+        next[n.id] = { url: n.url, unreachable: String(error) };
+      }
+    }));
+    control.status = next;
+    renderControls();
+  }
+  function storageGet(key) {
+    try { return localStorage.getItem(key) || ""; } catch (error) { return ""; }
+  }
+  function storageSet(key, value) {
+    try { localStorage.setItem(key, value); } catch (error) { /* Only a convenience. */ }
+  }
+  function addLog(line, bad) {
+    control.log.unshift({ line: `${new Date().toLocaleTimeString()} ${line}`, bad });
+    control.log = control.log.slice(0, 50);
+    const out = document.getElementById("log");
+    out.className = "";
+    out.replaceChildren(...control.log.map(e => el("div", e.line, e.bad ? "down" : "")));
+  }
+  async function act(nodeId, action) {
+    const node = control.status[nodeId];
+    const force = document.getElementById("force").checked && action.stops_cassandra;
+    const question = `${action.label} on ${nodeId}?` + (force ? "\nThis may stop QUORUM reads." : "");
+    if (!window.confirm(question)) return;
+    control.busy = true;
+    renderControls();
+    addLog(`${nodeId}: ${action.label}…`);
+    try {
+      const response = await fetch(`${node.url}/actions/${action.name}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Control-Token": document.getElementById("token").value },
+        body: JSON.stringify({ force }),
+      });
+      const result = await response.json();
+      const text = result.message || result.error || response.statusText;
+      addLog(`${nodeId}: ${text}` + (result.seconds !== undefined ? ` (${result.seconds} s)` : ""), !result.ok);
+    } catch (error) {
+      addLog(`${nodeId}: ${action.label} failed: ${error}`, true);
+    } finally {
+      control.busy = false;
+      pollControl();
+    }
+  }
+  function controlRows(targetId, names) {
+    const armed = document.getElementById("armed").checked;
+    const force = document.getElementById("force").checked;
+    const rows = [];
+    // Nodes on one machine share its job containers, so each job is offered once.
+    const seen = new Set();
+    for (const [nodeId, node] of Object.entries(control.status)) {
+      if (node.unreachable || node.error) {
+        if (names.some(name => name.startsWith("cassandra"))) {
+          rows.push(el("div", `${nodeId}: node control unreachable`, "ctl note"));
+        }
+        continue;
+      }
+      const actions = node.actions.filter(a => names.includes(a.name));
+      const present = actions.filter(a => (node.containers[a.container] || {}).exists
+        && !(a.job && seen.has(a.container)));
+      if (!present.length) continue;
+      for (const action of present) if (action.job) seen.add(action.container);
+      const line = el("div", null, "ctl");
+      line.append(el("span", nodeId, "who"));
+      const container = node.containers[present[0].container];
+      for (const action of present) {
+        const button = el("button", action.label, "act" + (action.operation === "start" ? "" : " danger"));
+        let refused = action.refused;
+        // The ring guard is the one refusal the force box lifts.
+        if (refused && force && action.stops_cassandra && refused.includes("QUORUM")) refused = null;
+        button.disabled = !armed || control.busy || Boolean(refused);
+        button.title = refused || (armed ? `Runs on ${nodeId}` : "Switch on Demo mode first");
+        button.addEventListener("click", () => act(nodeId, action));
+        line.append(button);
+      }
+      line.append(el("span", container.status + (container.exit_code && !container.running ? ` (exit ${container.exit_code})` : ""), "state"));
+      if (node.protected && names.some(name => name.startsWith("cassandra"))) {
+        line.append(el("span", "Ray head and seed: never stopped here", "state"));
+      }
+      rows.push(line);
+    }
+    document.getElementById(targetId).replaceChildren(...rows);
+  }
+  function renderControls() {
+    const count = Object.keys(control.status).length;
+    const reachable = Object.values(control.status).filter(n => !n.unreachable && !n.error).length;
+    const armed = document.getElementById("armed").checked;
+    document.body.classList.toggle("armed", armed);
+    document.getElementById("control-summary").textContent = count
+      ? `Node control on ${reachable} of ${count} nodes` + (armed ? " · armed" : "")
+      : "No node announces node control (start it with the control profile).";
+    controlRows("ctl-cassandra", ["cassandra-stop", "cassandra-start"]);
+    controlRows("ctl-training", ["training-run"]);
+    controlRows("ctl-ray", ["ray-worker-stop", "ray-worker-start"]);
+    controlRows("ctl-agent", ["agent-kill", "agent-start"]);
+    controlRows("ctl-pipeline", ["pipeline-run"]);
+  }
+
   function render() {
     showStrip();
     showShard();
@@ -505,6 +648,12 @@
   refresh();
   loadStations();
   setInterval(refresh, 2000);
+  const tokenInput = document.getElementById("token");
+  tokenInput.value = storageGet("bixi-control-token");
+  tokenInput.addEventListener("change", () => storageSet("bixi-control-token", tokenInput.value));
+  for (const id of ["armed", "force"]) document.getElementById(id).addEventListener("change", renderControls);
+  setTimeout(pollControl, 500);
+  setInterval(pollControl, 3000);
 </script>
 </body>
 </html>

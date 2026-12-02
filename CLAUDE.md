@@ -19,9 +19,10 @@ Raw data collection, the cluster setup, the trip pipeline, the live Cassandra wr
 |`pipeline/`|Ray jobs that clean the trip CSVs and load Cassandra|Service `trip-data-pipeline` in `cluster/node.yml`, profile `jobs`|
 |`forecasting/`|Distributed LightGBM training on Ray, writing `station_demand_forecast`|Service `demand-forecasting` in `cluster/node.yml`, profile `jobs`|
 |`dispatch-board/`|Page ranking stations at risk, reading at `QUORUM` with a fallback to `ONE`, the Cluster View at `/cluster`, the Agent View at `/agents` and the demo console at `/demo`. Runs on every node|Container `comp6231-bixi-dispatch-board-N`|
+|`node-control/`|Runs the demo console's buttons: a fixed list of actions on its own node's containers, through the Docker socket, for holders of `CONTROL_TOKEN`|Container `comp6231-bixi-node-control-N`, profile `control`|
 |`dispatch-agents/`|Agent containers and the optional local model (Task 5). Zone agents, contract net, the anomaly agent and the replay scorer built. One agent per node, and a model on any node with the `model` profile|Containers `comp6231-bixi-dispatch-agent-N` and `comp6231-bixi-local-llm-N`, and service `dispatch-replay-scorer`, profile `tools`|
 |`results/`|JSON run reports for the report. Per-request `*.jsonl` logs are not tracked|None|
-|`.github/workflows/images.yml`|Builds the node images when started by hand, and when run on `main` publishes them to `ghcr.io/roburnto/comp6231-bixi-{cassandra,ray,collector,board,agent}`, tagged with the commit, for the homelab's node 3|None|
+|`.github/workflows/images.yml`|Builds the node images when started by hand, and when run on `main` publishes them to `ghcr.io/roburnto/comp6231-bixi-{cassandra,ray,collector,board,agent,control}`, tagged with the commit, for the homelab's node 3|None|
 |`AGENTS.md`, `.claude/`|Rules for AI tools, plus shared Claude Code permissions, skills and a review agent|None|
 |`data/raw/gbfs/`|Collector output, not tracked by git|None|
 |`data/raw/trip_history/`|Trip CSVs for 2025 and 2026, placed by hand, not tracked by git|None|
@@ -83,7 +84,7 @@ Nothing is assigned to a specific member yet.
 
 ## Demo Plan
 
-The demo is on 14 December 2026. The presentation and demo are 5 minutes each, and the demo follows one rush-hour story. The demo console at `/demo` on every board shows each step below as one card, read-only, and the steps are run from the command line until controls are added (#33).
+The demo is on 14 December 2026. The presentation and demo are 5 minutes each, and the demo follows one rush-hour story. The demo console at `/demo` on every board shows each step below as one card, read-only, and with the `control` profile its buttons run the steps (#37).
 
 1. Cluster overview: `nodetool status` shows three healthy nodes, station updates stream in, the dispatch board ranks the stations at risk, and the agents post truck plans and contract-net awards beside it.
 2. Sharding: `nodetool getendpoints` shows which nodes hold a station-day, and that a different key maps to a different set of nodes.

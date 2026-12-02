@@ -1,0 +1,8 @@
+# Keep the build context to node-control and the shared package, so raw data and keys never enter it.
+**
+!common/pyproject.toml
+!common/src/**
+!node-control/pyproject.toml
+!node-control/src/**
+!node-control/tests/**
+**/__pycache__
