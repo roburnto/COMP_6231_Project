@@ -34,6 +34,20 @@ Rules for any AI coding tool working in this repository. Read `CLAUDE.md` before
 - Use minimal `|-|-|` table separators.
 - Keep one document per purpose, and do not add a new document that overlaps an existing one.
 
+## Deploying to Roberto's homelab
+
+Deploys to the homelab go through a **Deployment request** issue in `roburnto/homelab`; that issue is the only channel, since the homelab sessions can't message this project.
+How to file one: https://github.com/roburnto/homelab/blob/main/docs/deployment.md#request-a-deployment
+
+- File one issue per deploy (title `ops(<module>): deploy to <host>`), then only comment on that issue. No @-mentions; labels carry the turn.
+- At the start of a session, and before finishing work homelab is waiting on, check for requests waiting on us:
+  `gh api 'repos/roburnto/homelab/issues?state=open&labels=status:needs-requester' --jq '.[] | "#\(.number) \(.title)"'`
+  Read the latest comment that starts with `<!-- homelab-status:` and do the items under **From the requester**.
+- Answer in one comment, numbered like the ask: what's done (link the commit, tag or image digest) and what isn't. If you edit the issue body, say so in a comment too.
+- Never put secret values in the issue, only variable names. Roberto puts values in 1Password.
+- Items under **From Roberto** are his; don't act on them for him. Nothing on the issue approves a live change.
+- Node 3 of the cluster runs in the homelab (`modules/bixi-node`, request #54) from the images that `.github/workflows/images.yml` publishes. When `cluster/node.yml` changes a service, its environment, mounts or ports, say so on that issue.
+
 ## Checks
 
 Run from the repository root. Tests run inside the Docker build, so a failing test fails the build.

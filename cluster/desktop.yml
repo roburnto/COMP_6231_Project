@@ -1,0 +1,101 @@
+# Runs one node in Docker Desktop on Windows or macOS, which cannot use the LAN through host
+# networking. Every service shares the network of node-network, which publishes the node's ports
+# on the machine's address and adds NODE_IP to its own loopback. Services therefore see NODE_IP
+# as a local address, as with lan.yml, and other devices reach them through the published ports.
+# Set NODE_IP to the machine's LAN address in lan.env, and allow the ports in its firewall, with
+# cluster/desktop-firewall.ps1 on Windows.
+
+x-node-network: &node-network
+  network_mode: service:node-network
+
+services:
+  node-network:
+    image: busybox:1.37.0
+    container_name: comp6231-bixi-node-network-${NODE_NUMBER}
+    restart: unless-stopped
+    init: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_ADMIN
+    command: ["sh", "-c", "ip addr replace ${NODE_IP:?set in the env file}/32 dev lo && exec sleep 2147483647"]
+    ports:
+      # Cassandra internode and CQL
+      - 7000:7000
+      - 9042:9042
+      # The dispatch board and the Ray dashboard
+      - 8080:8080
+      - 8265:8265
+      # Ray: the head's GCS, then the worker, head and job port sets from node.yml
+      - 6379:6379
+      - 6380-6382:6380-6382
+      - 8076-8078:8076-8078
+      - 8090-8092:8090-8092
+      - 52365-52373:52365-52373
+      - 10002-10091:10002-10091
+    logging:
+      driver: json-file
+      options:
+        max-size: 1m
+        max-file: "2"
+
+  # Listens on the container's own address and advertises the machine's, which the published
+  # ports lead to.
+  cassandra:
+    <<: *node-network
+    environment:
+      CASSANDRA_BROADCAST_ADDRESS: ${NODE_IP}
+      CASSANDRA_BROADCAST_RPC_ADDRESS: ${NODE_IP}
+
+  ray-worker:
+    <<: *node-network
+
+  gbfs-feed-collector:
+    <<: *node-network
+
+  gbfs-archive-restore:
+    <<: *node-network
+
+  gbfs-archive-uploader:
+    <<: *node-network
+
+  dispatch-board:
+    <<: *node-network
+
+  dispatch-agent:
+    <<: *node-network
+    environment:
+      LLM_URL: http://${NODE_IP}:11434
+
+  local-llm:
+    <<: *node-network
+
+  ray-head:
+    <<: *node-network
+
+  cassandra-init:
+    <<: *node-network
+
+  trip-data-pipeline:
+    <<: *node-network
+
+  demand-forecasting:
+    <<: *node-network
+
+  gbfs-snapshot-replay:
+    <<: *node-network
+
+  cassandra-consistency-benchmark:
+    <<: *node-network
+
+  dispatch-replay-scorer:
+    <<: *node-network
+
+  dispatch-model-compare:
+    <<: *node-network
+
+volumes:
+  # Separate from the one-device cluster's volume on the same machine, whose ring lists that
+  # cluster's nodes, so node 1 starts a new ring.
+  cassandra-data:
+    name: comp6231-bixi-lan_cassandra-${NODE_NUMBER}-data

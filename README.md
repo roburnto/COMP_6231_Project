@@ -208,6 +208,25 @@ docker compose -f cluster/node.yml -f cluster/lan.yml --env-file cluster/lan.env
 docker compose -f cluster/node.yml -f cluster/lan.yml --env-file cluster/lan.env up -d --build
 ```
 
+### Node 1 in Docker Desktop
+
+Docker Desktop on Windows has no host networking to the LAN, so node 1 on the PC uses `cluster/desktop.yml` in place of `lan.yml`. A small `node-network` container publishes Cassandra (7000, 9042), the board (8080), Ray's GCS and dashboard (6379, 8265) and Ray's pinned ports, and every other service shares its network. It also adds `NODE_IP` to its loopback, because Ray binds some servers to the address it advertises. Node 1 keeps its own Cassandra volume, separate from the one-device cluster's.
+
+1. Copy `cluster/desktop.env.example` to `cluster/lan.env`. It sets node 1 at 192.168.0.147, the seed and Ray head.
+2. In an elevated PowerShell, allow the ports from the other nodes only. Run it again with the full list when a node joins, and with `-Remove` to delete the rules:
+
+   ```powershell
+   .\cluster\desktop-firewall.ps1 -RemoteAddress 192.168.0.210
+   ```
+
+3. Start node 1 with the seed profile, then the other nodes:
+
+   ```bash
+   docker compose -f cluster/node.yml -f cluster/desktop.yml --env-file cluster/lan.env --profile seed up -d --build
+   ```
+
+Ray's ports are pinned in `cluster/node.yml`: the worker uses 6380, 8076, 8090, 52365–52367 and 10002–10031, the head 6381, 8077, 8091, 52368–52370 and 10032–10061, and a job's driver 6382, 8078, 8092, 52371–52373 and 10062–10091, so run one job at a time per machine. Node 3 runs in the homelab from the images that `.github/workflows/images.yml` publishes to `ghcr.io/roburnto/comp6231-bixi-*`, tagged with the commit of `main` they were built from.
+
 The commands in the rest of this README use `$NODE` for one device. On a VM, use `docker compose -f cluster/node.yml -f cluster/lan.yml --env-file cluster/lan.env` instead.
 
 ## Loading the trip data

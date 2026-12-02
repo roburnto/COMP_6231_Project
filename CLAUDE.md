@@ -15,12 +15,13 @@ Raw data collection, the cluster setup, the trip pipeline, the live Cassandra wr
 |`progress/`|Progress report PDF. Its UML diagrams are PlantUML sources in `progress/diagrams/`, rendered to SVG and EPS beside them|Project `comp6231-bixi-progress`, containers `comp6231-bixi-progress-uml-renderer` and `comp6231-bixi-progress-latex-builder`|
 |`cassandra/schema.cql`|Keyspace and draft table definitions|None|
 |`common/`|Shared package for the collector, the board and the agents: Cassandra connection, request log, environment parsing, leases, `RoleLease`, `RoleRunner` and the node registry|None|
-|`cluster/node.yml`, `cluster/one-device.yml`, `cluster/lan.yml`, `cluster/one-device.sh`, `cluster/capture.sh`|The one node definition, run once per node, with an overlay for one device or for one node per VM across devices, a script that starts or stops the one-device cluster, and a script that records node state during an experiment. Profiles `seed`, `model`, `archive`, `jobs` and `tools`|Project `comp6231-bixi-node-N`, containers `comp6231-bixi-<service>-N`, plus `comp6231-bixi-ray-head`, network `comp6231-bixi-cluster`|
+|`cluster/node.yml`, `cluster/one-device.yml`, `cluster/lan.yml`, `cluster/desktop.yml`, `cluster/desktop-firewall.ps1`, `cluster/one-device.sh`, `cluster/capture.sh`|The one node definition, run once per node, with an overlay for one device, for one node per VM across devices, or for one node in Docker Desktop with its Windows Firewall rules, a script that starts or stops the one-device cluster, and a script that records node state during an experiment. Profiles `seed`, `model`, `archive`, `jobs` and `tools`|Project `comp6231-bixi-node-N`, containers `comp6231-bixi-<service>-N`, plus `comp6231-bixi-ray-head`, network `comp6231-bixi-cluster`|
 |`pipeline/`|Ray jobs that clean the trip CSVs and load Cassandra|Service `trip-data-pipeline` in `cluster/node.yml`, profile `jobs`|
 |`forecasting/`|Distributed LightGBM training on Ray, writing `station_demand_forecast`|Service `demand-forecasting` in `cluster/node.yml`, profile `jobs`|
 |`dispatch-board/`|Page ranking stations at risk, reading at `QUORUM` with a fallback to `ONE`, and the Cluster View at `/cluster`. Runs on every node|Container `comp6231-bixi-dispatch-board-N`|
 |`dispatch-agents/`|Agent containers and the optional local model (Task 5). Zone agents, contract net, the anomaly agent and the replay scorer built. One agent per node, and a model on any node with the `model` profile|Containers `comp6231-bixi-dispatch-agent-N` and `comp6231-bixi-local-llm-N`, and service `dispatch-replay-scorer`, profile `tools`|
 |`results/`|JSON run reports for the report. Per-request `*.jsonl` logs are not tracked|None|
+|`.github/workflows/images.yml`|Builds the node images on every pull request, and on `main` publishes them to `ghcr.io/roburnto/comp6231-bixi-{cassandra,ray,collector,board,agent}`, tagged with the commit, for the homelab's node 3|None|
 |`AGENTS.md`, `.claude/`|Rules for AI tools, plus shared Claude Code permissions, skills and a review agent|None|
 |`data/raw/gbfs/`|Collector output, not tracked by git|None|
 |`data/raw/trip_history/`|Trip CSVs for 2025 and 2026, placed by hand, not tracked by git|None|
@@ -287,6 +288,13 @@ The capture command, `cluster/capture.sh`, was built and checked on the one-devi
 - A fault-tolerance capture with four markers showed one node `DN` after the first stop and two after the second, with both `UN` again about 18 s after restart. It took 20 samples in 2 minutes, about 302 KB.
 - A join capture picked up the fifth node partway through, with `UJ` in 5 samples, 10 `netstats` samples in `JOINING` mode with the files streamed, and ownership falling from about 75% to 60%.
 - A sample takes about 5 s with four nodes, since each `nodetool` call starts a JVM, and about 8 s while nodes restart.
+
+On 2026-12-02 the plan became node 1 in Docker Desktop on the PC (192.168.0.147) and node 3 in a homelab VM on the Proxmox server (192.168.0.210, roburnto/homelab#54), with node 2 on the laptop later.
+
+- `cluster/desktop.yml` runs node 1 in Docker Desktop, which has no host networking to the LAN. Every service shares one container's network, which publishes the node's ports and adds `NODE_IP` to its loopback, so services see the PC's address as local, as with `lan.yml`.
+- Ray's ports are pinned in `cluster/node.yml`, one set each for the worker, the head and a job's driver, since they can share an address. `cluster/desktop-firewall.ps1` allows them on the PC from the other nodes only.
+- The images are published by `.github/workflows/images.yml`, so node 3 runs without building.
+- Checked only in a Linux stand-in for Docker Desktop's NAT, not on the PC: a node behind published ports and a node on its own address formed a two-node ring, both `UN`, and Ray moved 50 MB objects both ways and to drivers on either side. Ray's head binds its client server to `NODE_IP`, so it fails to start behind NAT unless that address is local, which is why the overlay adds it to the loopback.
 
 The run across devices and the fallback for a slow join are still to do.
 
