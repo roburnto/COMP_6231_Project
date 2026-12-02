@@ -35,6 +35,15 @@ Rules for any AI coding tool working in this repository. Read `CLAUDE.md` before
 - Use minimal `|-|-|` table separators.
 - Keep one document per purpose, and do not add a new document that overlaps an existing one.
 
+## Orchestration
+
+This repo's sessions follow Roberto's orchestration model: https://github.com/roburnto/homelab/blob/main/docs/orchestration.md
+
+- **One goal, one repo.** A session works one goal in this repo. Anything another repo needs (the homelab included) goes back to the coordinator of the Claude project, or, outside it, to a Deployment request issue in `roburnto/homelab`.
+- **Plan and build are separate.** A plan ask gets a plan and nothing else: no code, branch, commit or push. Build only when Roberto says "build" for that plan, or when his ask names the change itself. This repo's own rules on commits and pushes still apply on top.
+- **Asks for Roberto** go to the coordinator, which batches them. Check the decisions already recorded in this repo before asking.
+- Inside this repo, its own rules and agents decide how the work is done.
+
 ## Deploying to Roberto's homelab
 
 Deploys to the homelab go through a **Deployment request** issue in `roburnto/homelab`; that issue is the only channel, since the homelab sessions can't message this project.
