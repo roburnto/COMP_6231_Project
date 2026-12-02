@@ -215,7 +215,7 @@ Traffic between the laptop and home goes over the tailnet, directly or through a
 
 To start a node on the tailnet:
 
-1. Put the tag:comp6231 auth key in `.env` as `TS_AUTHKEY`. Make the node's env file from `cluster/lan.env.example`, with `NODE_IP=pending`, and set `CASSANDRA_SEEDS`, `CASSANDRA_CONTACT_POINTS` and `RAY_ADDRESS` to node 1's tailnet address.
+1. Put the node's tag:comp6231 auth key in `cluster/tailscale-<n>.env` as `TS_AUTHKEY`, or in `.env` when the machine runs one node. Keys are single-use and needed only for the first join. Make the node's env file from `cluster/lan.env.example`, with `NODE_IP=pending`, and set `CASSANDRA_SEEDS`, `CASSANDRA_CONTACT_POINTS` and `RAY_ADDRESS` to node 1's tailnet address.
 2. Join the tailnet, and read the node's address. It keeps the same address while its state volume exists:
 
    ```bash

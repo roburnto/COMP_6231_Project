@@ -4,7 +4,9 @@
 # as with host networking. Nodes reach each other wherever they are, with no published ports and
 # no firewall rules, and two nodes on one machine are two tailnet devices.
 #
-# The auth key is TS_AUTHKEY in .env, a tagged key for tag:comp6231. NODE_IP is the node's
+# The auth key is TS_AUTHKEY, a tagged key for tag:comp6231, from cluster/tailscale-<n>.env if that
+# file exists, otherwise from .env. Keys are single-use, so two nodes on one machine each need their
+# own file. The key is used only at the first join: the state volume keeps the identity. NODE_IP is the node's
 # tailnet address, known once its sidecar has joined: start node-tailscale first, read the
 # address with tailscale ip -4, put it in the env file, then start the rest.
 
@@ -22,6 +24,9 @@ services:
     restart: unless-stopped
     env_file:
       - path: ../.env
+        required: false
+      # A per-node key, which overrides the one in .env.
+      - path: tailscale-${NODE_NUMBER}.env
         required: false
     environment:
       TS_HOSTNAME: comp6231-node-${NODE_NUMBER}

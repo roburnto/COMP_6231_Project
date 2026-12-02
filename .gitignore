@@ -9,6 +9,7 @@ data/raw/trip_history/*
 
 # Per-machine cluster settings
 cluster/lan.env
+cluster/tailscale-*.env
 
 # Personal Claude Code settings and worktrees
 .claude/settings.local.json
