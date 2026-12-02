@@ -7,7 +7,7 @@
     Node 1 runs in Docker Desktop with cluster/published.yml, which publishes Cassandra, Ray and the
     board on the PC's address. This adds one inbound allow rule per port group, limited to the
     other nodes' addresses, in the group "COMP6231 BIXI cluster". Run it once in an elevated
-    PowerShell. Running it again replaces the rules, so add a node by running it with the new list.
+    PowerShell, through -ExecutionPolicy Bypass, since Windows blocks unsigned scripts by default. Running it again replaces the rules, so add a node by running it with the new list.
 
 .PARAMETER RemoteAddress
     Addresses of the other nodes. Default: node 3, the homelab VM. Add node 2 when it joins.
@@ -16,9 +16,9 @@
     Removes every rule in the group instead.
 
 .EXAMPLE
-    .\cluster\desktop-firewall.ps1
-    .\cluster\desktop-firewall.ps1 -RemoteAddress 192.168.0.210,<node2-lan-ip>
-    .\cluster\desktop-firewall.ps1 -Remove
+    powershell -ExecutionPolicy Bypass -File .\cluster\desktop-firewall.ps1
+    powershell -ExecutionPolicy Bypass -File .\cluster\desktop-firewall.ps1 -RemoteAddress 192.168.0.210,<node2-lan-ip>
+    powershell -ExecutionPolicy Bypass -File .\cluster\desktop-firewall.ps1 -Remove
 #>
 #Requires -RunAsAdministrator
 param(
