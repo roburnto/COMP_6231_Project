@@ -231,6 +231,8 @@ To start a node on the tailnet:
    docker compose -f cluster/node.yml -f cluster/tailnet.yml --env-file <node env file> up -d --build
    ```
 
+Node N's sidecar joins as `comp6231-node-N`, so from any device on the tailnet its board is at `http://comp6231-node-N.tailc5390c.ts.net:8080` (`/demo` for the demo console, `/cluster` for the ring), and node 1's Ray Dashboard at `http://comp6231-node-1.tailc5390c.ts.net:8265`. Use the MagicDNS name when sharing an address, and the tailnet IP only if the name does not resolve. Cassandra and Ray settings (`NODE_IP`, `CASSANDRA_SEEDS`, `RAY_ADDRESS`) keep the IP, since each service binds to it.
+
 To add a node live, start it the same way and follow its join with `nodetool status` (`UJ`, then `UN`) and `nodetool netstats`. It streams its share of the data, so rehearse and time it. To remove a node, run `nodetool decommission` in its Cassandra container, stop it with `docker compose ... down`, and delete its Cassandra volume, because Cassandra refuses to rejoin a decommissioned node that keeps its old data.
 
 On one LAN, use `published.yml` or `lan.yml` in place of `tailnet.yml`, with `NODE_IP` set to the LAN address and no sidecar step. On the PC, allow the ports from the other nodes with `cluster/desktop-firewall.ps1 -RemoteAddress <addresses>` in an elevated PowerShell.
