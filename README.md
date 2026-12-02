@@ -193,46 +193,48 @@ Across devices, run the capture on every VM, because `proxyhistograms`, `netstat
 
 ### Several devices
 
-A node is the same stack whatever it runs on: Docker Desktop on the PC, a Linux laptop, a VM or a homelab guest. Each node is `cluster/node.yml`, one network overlay and its own env file, and only the env file differs: `NODE_NUMBER`, `NODE_IP`, `PUBLISH_ADDRESS`, node 1's address and the memory sizes. Any node joins or leaves the same way.
+A node is the same stack whatever it runs on: Docker Desktop on the PC, a laptop, a VM or a homelab guest. Each node is `cluster/node.yml`, one network overlay and its own env file, and only the env file differs: `NODE_NUMBER`, `NODE_IP`, node 1's address and the memory sizes. Any node joins or leaves the same way.
 
 |Overlay|Use|
 |-|-|
-|`cluster/published.yml`|Any machine. Publishes the node's ports on its LAN address, so it works in Docker Desktop and lets two nodes share one machine|
-|`cluster/lan.yml`|A machine that gives the node host networking, such as a VM. The homelab's node 3 runs this way|
+|`cluster/tailnet.yml`|Nodes on different networks, such as a laptop at school and the PC at home. Each node joins the tailnet through its own Tailscale sidecar, so it has its own address on any machine, and two nodes on one machine are two tailnet devices. Used for the demo|
+|`cluster/published.yml`|Nodes on one LAN, on any machine. Publishes the node's ports on its LAN address, so it works in Docker Desktop. Set `PUBLISH_ADDRESS` to give a second node on a machine its own second address|
+|`cluster/lan.yml`|Nodes on one LAN with host networking, such as a VM|
 
-`cluster/published.yml` puts every service in the network of a small `node-network` container, which publishes Cassandra (7000, 9042), the board (8080), Ray's GCS and dashboard (6379, 8265) and Ray's pinned ports, and adds `NODE_IP` to its loopback, because Ray binds some servers to the address it advertises. Ray's ports are pinned in `cluster/node.yml`: the worker uses 6380, 8076, 8090, 52365–52367 and 10002–10031, the head 6381, 8077, 8091, 52368–52370 and 10032–10061, and a job's driver 6382, 8078, 8092, 52371–52373 and 10062–10091, so run one job at a time per machine. Cassandra needs the same storage port on every node, so each node needs its own address: a second node on a machine needs a second address on it, kept free on the router.
+Ray's ports are pinned in `cluster/node.yml`: the worker uses 6380, 8076, 8090, 52365–52367 and 10002–10031, the head 6381, 8077, 8091, 52368–52370 and 10032–10061, and a job's driver 6382, 8078, 8092, 52371–52373 and 10062–10091, so run one job at a time per node.
 
-The demo layout, with replication factor 3, starts with three nodes, so one can stop while `QUORUM` still holds, and a fourth joins live:
+The demo happens at school, with replication factor 3, so it starts with three nodes and one can stop while `QUORUM` holds. A fourth joins live:
 
-|Node|Runs on|Address|When|
-|-|-|-|-|
-|1|Docker Desktop on the PC, seed and Ray head|192.168.0.147|From the start|
-|2|The laptop|The laptop's address|From the start|
-|4|The laptop, as a second node|A second address on the laptop|From the start|
-|3|The homelab's `bixi-vm` on Proxmox (roburnto/homelab#54)|192.168.0.210|Joins live, for the scaling step|
+|Node|Runs on|When|
+|-|-|-|
+|1|Docker Desktop on the PC at home, seed and Ray head|From the start|
+|2 and 4|The laptop, at school|From the start|
+|3|The homelab's `bixi-vm` on Proxmox at home (roburnto/homelab#54)|Joins live, for the scaling step|
 
-A node needs about 3.5 GB with the small sizes in `cluster/lan.env.example`, and about 7 GB with node 1's sizes. Copy the trip CSVs to `data/raw/trip_history/` on every machine that runs a Ray worker.
+Traffic between the laptop and home goes over the tailnet, directly or through a Tailscale relay if the school network blocks direct connections, so expect higher latency than on one LAN. Load the trip data and train the forecasts before the demo, at home. A node needs about 3.5 GB with the small sizes in `cluster/lan.env.example`. Copy the trip CSVs to `data/raw/trip_history/` on every machine that runs a Ray worker.
 
-To start a node:
+To start a node on the tailnet:
 
-1. Make an env file from `cluster/lan.env.example`, or use `cluster/node1.env.example` for node 1, and set the node's values.
-2. For a second node on a Linux machine, add its address beside the machine's own. On the laptop, for example: `sudo ip addr add <second-ip>/24 dev <interface>`. It lasts until reboot.
-3. On the PC, allow the ports from the other nodes, in an elevated PowerShell. Run it again with the full list when a node is added, and with `-Remove` to delete the rules:
-
-   ```powershell
-   .\cluster\desktop-firewall.ps1 -RemoteAddress 192.168.0.210,<laptop-ip>,<second-ip>
-   ```
-
-4. Start node 1 with the seed profile, and each other node once the previous one shows `UN` in `nodetool status`:
+1. Put the tag:comp6231 auth key in `.env` as `TS_AUTHKEY`. Make the node's env file from `cluster/lan.env.example`, with `NODE_IP=pending`, and set `CASSANDRA_SEEDS`, `CASSANDRA_CONTACT_POINTS` and `RAY_ADDRESS` to node 1's tailnet address.
+2. Join the tailnet, and read the node's address. It keeps the same address while its state volume exists:
 
    ```bash
-   docker compose -f cluster/node.yml -f cluster/published.yml --env-file cluster/node1.env.example --profile seed up -d --build
-   docker compose -f cluster/node.yml -f cluster/published.yml --env-file <node env file> up -d --build
+   docker compose -f cluster/node.yml -f cluster/tailnet.yml --env-file <node env file> up -d node-tailscale
+   docker exec comp6231-bixi-tailscale-<n> tailscale ip -4
+   ```
+
+3. Set `NODE_IP` to that address, then start node 1 with the seed profile, and each other node once the previous one shows `UN` in `nodetool status`:
+
+   ```bash
+   docker compose -f cluster/node.yml -f cluster/tailnet.yml --env-file <node env file> --profile seed up -d --build
+   docker compose -f cluster/node.yml -f cluster/tailnet.yml --env-file <node env file> up -d --build
    ```
 
 To add a node live, start it the same way and follow its join with `nodetool status` (`UJ`, then `UN`) and `nodetool netstats`. It streams its share of the data, so rehearse and time it. To remove a node, run `nodetool decommission` in its Cassandra container, stop it with `docker compose ... down`, and delete its Cassandra volume, because Cassandra refuses to rejoin a decommissioned node that keeps its old data.
 
-The commands in the rest of this README use `$NODE` for one device. On the LAN, use `docker compose -f cluster/node.yml -f cluster/published.yml --env-file <node env file>` instead.
+On one LAN, use `published.yml` or `lan.yml` in place of `tailnet.yml`, with `NODE_IP` set to the LAN address and no sidecar step. On the PC, allow the ports from the other nodes with `cluster/desktop-firewall.ps1 -RemoteAddress <addresses>` in an elevated PowerShell.
+
+The commands in the rest of this README use `$NODE` for one device. Across devices, use `docker compose -f cluster/node.yml -f cluster/tailnet.yml --env-file <node env file>` instead.
 
 ## Loading the trip data
 
