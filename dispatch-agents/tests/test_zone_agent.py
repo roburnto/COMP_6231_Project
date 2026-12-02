@@ -1,6 +1,6 @@
 """Tests for ZoneAgent's cycle and its fallback from QUORUM to ONE."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime
 
 from bixi_common.domain.station import Station
@@ -29,12 +29,14 @@ class FakeSource:
     Attributes:
         failing: Consistency levels whose reads fail.
         bikes: Bikes reported at the empty station.
+        stations_listed: The stations the station scan returns.
     """
 
     def __init__(self) -> None:
         """Initialize a source where every level works."""
         self.failing: set[str] = set()
         self.bikes = 0
+        self.stations_listed = list(STATIONS)
 
     def stations(self, consistency: str) -> list[Station]:
         """Return the two stations.
@@ -50,7 +52,7 @@ class FakeSource:
         """
         if consistency in self.failing:
             raise ZoneReadError("scan failed", 1, 1)
-        return list(STATIONS)
+        return list(self.stations_listed)
 
     def read(
         self, stations: Sequence[Station], consistency: str, forecast_hour: datetime
@@ -157,6 +159,7 @@ def make_agent(
     sink: ListSink,
     report: AgentRunReport,
     tenders: RecordingTenders | None = None,
+    timer: Callable[[], float] = lambda: 0.0,
 ) -> ZoneAgent:
     """Wire an agent with fakes.
 
@@ -165,6 +168,7 @@ def make_agent(
         sink: The fake sink.
         report: The run report.
         tenders: The fake tender table, or None for a new one.
+        timer: Monotonic clock in seconds.
 
     Returns:
         The agent.
@@ -190,6 +194,7 @@ def make_agent(
         cycle_seconds=10,
         forecast_hour=None,
         clock=lambda: NOW,
+        timer=timer,
     )
 
 
@@ -246,3 +251,25 @@ def test_an_unreadable_zone_is_counted_and_drift_is_measured() -> None:
     assert report.drift == [1.0]
     data = report.to_dict(NOW)
     assert data["cycles"] == 3 and data["plans"] == 2
+
+
+def test_stations_are_read_again_until_found_and_then_every_hour() -> None:
+    """An empty station table is read again next cycle, and a loaded one after an hour."""
+    source = FakeSource()
+    source.stations_listed = []
+    sink = ListSink()
+    report = AgentRunReport("a", "one-device", NOW)
+    seconds = [0.0]
+    agent = make_agent(source, sink, report, timer=lambda: seconds[0])
+
+    assert agent.run_once()[0].at_risk == 0
+    source.stations_listed = list(STATIONS)
+    seconds[0] = 10.0
+    planned = agent.run_once()
+    assert planned[0].at_risk == 2
+
+    source.stations_listed = [STATIONS[0]]
+    seconds[0] = 1000.0
+    assert agent.run_once()[0].at_risk == 2
+    seconds[0] = 10.0 + 3600
+    assert agent.run_once()[0].at_risk == 1
