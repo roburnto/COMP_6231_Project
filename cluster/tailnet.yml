@@ -34,7 +34,19 @@ services:
       TS_USERSPACE: "false"
       TS_ACCEPT_DNS: "false"
       TS_EXTRA_ARGS: --advertise-tags=tag:comp6231
+      # A fixed UDP port, published below, so other nodes can reach this one directly instead of
+      # through a Tailscale relay. Docker Desktop's NAT hides the port Tailscale would pick.
+      TS_TAILSCALED_EXTRA_ARGS: --port=${TS_PORT:-4164${NODE_NUMBER}}
+      # The address and port other nodes should try, such as 192.168.0.147:41641 for node 1 on the
+      # PC: the machine's LAN address and the published port. Empty leaves it to Tailscale.
+      TS_DEBUG_PRETENDPOINT: ${TS_ENDPOINT:-}
       NODE_IP: ${NODE_IP:?set to the node's tailnet address, or pending before its first start}
+    ports:
+      - ${TS_PORT:-4164${NODE_NUMBER}}:${TS_PORT:-4164${NODE_NUMBER}}/udp
+    # Every node on one machine shares this network, so two nodes on the PC connect directly.
+    networks:
+      - default
+      - machine
     devices:
       - /dev/net/tun:/dev/net/tun
     cap_add:
@@ -118,3 +130,7 @@ volumes:
   # A tailnet node has its own address, so it starts its own ring, apart from the LAN volumes.
   cassandra-data:
     name: comp6231-bixi-tailnet_cassandra-${NODE_NUMBER}-data
+
+networks:
+  machine:
+    name: comp6231-bixi-machine

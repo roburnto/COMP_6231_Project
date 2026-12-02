@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-    Allows the cluster ports into node 1 on the Windows PC, from the other nodes only.
+    Allows the cluster ports into node 1 on the Windows PC, from the other nodes only, and the
+    Tailscale UDP ports that cluster/tailnet.yml publishes.
 
 .DESCRIPTION
     Node 1 runs in Docker Desktop with cluster/published.yml, which publishes Cassandra, Ray and the
@@ -53,4 +54,8 @@ foreach ($name in $rules.Keys) {
         -Action Allow -Protocol TCP -LocalPort ($rules[$name] -split ',') `
         -RemoteAddress $RemoteAddress -Profile Any | Out-Null
 }
-Write-Host "Allowed $($rules.Count) port groups from $($RemoteAddress -join ', ') in '$group'."
+# Tailscale's fixed UDP ports from cluster/tailnet.yml (41640 + node number), so nodes on the
+# tailnet connect directly instead of through a relay. Any address may try, as with Tailscale itself.
+New-NetFirewallRule -DisplayName "$group - Tailscale direct" -Group $group -Direction Inbound `
+    -Action Allow -Protocol UDP -LocalPort '41641-41649' -Profile Any | Out-Null
+Write-Host "Allowed $($rules.Count) port groups from $($RemoteAddress -join ', '), and Tailscale's UDP ports, in '$group'."
