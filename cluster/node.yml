@@ -6,7 +6,7 @@
 #   lan.yml         one node per VM with host networking, on the machine's real address
 #
 # Every node runs: a Cassandra node, a Ray worker, the GBFS collector (polling only while it
-# holds the collector role), the dispatch board and a dispatch agent.
+# holds the collector role), the dispatch board, a dispatch agent and a clock sync.
 # Profiles add more:
 #   seed     the Ray head and the schema, on the first node, like Cassandra's seeds
 #   model    a local LLM, on any node with about 4 GB to spare
