@@ -82,6 +82,7 @@ def _train(
             "checkpoint_every": settings.checkpoint_every,
             "progress_every": settings.progress_every,
             "threads": settings.cpus_per_worker,
+            "listen_port": settings.listen_port,
         },
         scaling_config=ScalingConfig(
             num_workers=settings.train_workers,

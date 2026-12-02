@@ -43,7 +43,7 @@ x-capped-logs: &capped-logs
 # Ray's ports are pinned, so firewalls and published ports can list them. Each Ray node on one
 # address needs its own set, since the head, the worker and a job's driver can share a machine:
 #   ray-worker  node manager 6380, object manager 8076, metrics 8090, agents 52365-52367,
-#               workers 10002-10031
+#               workers 10002-10029, then 10030-10031 for LightGBM training
 #   ray-head    6379 and the dashboard 8265, plus 6381, 8077, 8091, 52368-52370, 10032-10061
 #   jobs        6382, 8078, 8092, 52371-52373, 10062-10091, so run one job at a time per machine
 x-ray-node: &ray-node
@@ -120,6 +120,8 @@ services:
     cap_add:
       - SYS_TIME
 
+  # Ray's worker processes stop at 10029, leaving 10030-10031 for LightGBM's training workers
+  # (FORECAST_LISTEN_PORT), inside the ports the tailnet allows between nodes.
   ray-worker:
     <<: *ray-node
     container_name: comp6231-bixi-ray-worker-${NODE_NUMBER}
@@ -127,7 +129,7 @@ services:
     command:
       - sh
       - -c
-      - exec ray start --address="$$RAY_ADDRESS" $${NODE_IP:+--node-ip-address=$$NODE_IP} --num-cpus=${RAY_NODE_CPUS} --object-store-memory=${RAY_OBJECT_STORE_BYTES} --node-manager-port=6380 --object-manager-port=8076 --metrics-export-port=8090 --dashboard-agent-listen-port=52365 --dashboard-agent-grpc-port=52366 --runtime-env-agent-port=52367 --min-worker-port=10002 --max-worker-port=10031 --disable-usage-stats --block
+      - exec ray start --address="$$RAY_ADDRESS" $${NODE_IP:+--node-ip-address=$$NODE_IP} --num-cpus=${RAY_NODE_CPUS} --object-store-memory=${RAY_OBJECT_STORE_BYTES} --node-manager-port=6380 --object-manager-port=8076 --metrics-export-port=8090 --dashboard-agent-listen-port=52365 --dashboard-agent-grpc-port=52366 --runtime-env-agent-port=52367 --min-worker-port=10002 --max-worker-port=10029 --disable-usage-stats --block
 
   # Runs on every node. Only the node holding the collector role polls, and the others wait
   # on standby to take over if it stops.

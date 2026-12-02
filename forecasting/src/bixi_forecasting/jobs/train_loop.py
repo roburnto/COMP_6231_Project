@@ -13,6 +13,7 @@ from bixi_forecasting.jobs.checkpoint_callback import CheckpointCallback
 from bixi_forecasting.jobs.progress_callback import ProgressCallback
 from bixi_forecasting.services.feature_building import FEATURE_NAMES, STATION_FEATURE
 from bixi_forecasting.services.model_params import training_params
+from bixi_forecasting.services.network_ports import pin_listen_ports
 
 
 def train_per_worker(config: dict[str, Any]) -> None:
@@ -54,11 +55,14 @@ def train_per_worker(config: dict[str, Any]) -> None:
         store.report_rounds.remote(target, done)
     if done >= config["rounds"]:
         return
+    network = get_network_params()
+    if config["listen_port"]:
+        network = pin_listen_ports(network, rank, config["listen_port"])
     params = {
         **training_params(config["threads"]),
         "tree_learner": "data",
         "pre_partition": True,
-        **get_network_params(),
+        **network,
     }
     callbacks = []
     if rank == 0:
