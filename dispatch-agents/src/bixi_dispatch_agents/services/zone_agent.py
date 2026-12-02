@@ -23,6 +23,9 @@ from bixi_dispatch_agents.services.move_planner import MovePlanner
 
 logger = logging.getLogger(__name__)
 
+# Seconds between two reads of the station list.
+STATION_RELOAD_SECONDS = 3600
+
 LEVELS = ("QUORUM", "ONE")
 
 
@@ -71,6 +74,7 @@ class ZoneAgent:
         self._contract_net = contract_net
         self._zones: dict[str, tuple[Station, ...]] = {}
         self._stations: dict[str, Station] = {}
+        self._zones_loaded_at: float | None = None
         self._expected: dict[str, dict[str, float]] = {}
 
     def run_once(self) -> list[ZonePlan]:
@@ -203,22 +207,34 @@ class ZoneAgent:
         return None
 
     def _load_zones(self) -> bool:
-        """Read the stations once and group them into zones.
+        """Read the stations and group them into zones, again every hour.
+
+        A station table read while still empty, or a station list that changes with the
+        season, would otherwise leave the agent planning the old zones for good.
 
         Returns:
             Whether the zones are known.
         """
-        if self._zones:
+        fresh = (
+            self._zones_loaded_at is not None
+            and self._timer() - self._zones_loaded_at < STATION_RELOAD_SECONDS
+        )
+        if self._stations and fresh:
             return True
         for consistency in LEVELS:
             try:
                 stations = self._source.stations(consistency)
-                self._zones = self._zone_map.assign(stations)
-                self._stations = {station.station_id: station for station in stations}
-                return True
             except ZoneReadError as error:
                 logger.warning("Stations scan at %s failed: %s", consistency, error)
-        return False
+                continue
+            self._zones = self._zone_map.assign(stations)
+            self._stations = {station.station_id: station for station in stations}
+            self._zones_loaded_at = self._timer()
+            if not stations:
+                logger.warning("No stations to plan yet, reading them again next cycle")
+            return True
+        # A failed reread keeps planning the zones already known.
+        return bool(self._zones)
 
     def _expectation(self, reading: ZoneReading) -> dict[str, float]:
         """Predict each station's bikes at the next cycle from its forecast.
