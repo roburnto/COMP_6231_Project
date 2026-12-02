@@ -82,6 +82,9 @@ services:
     environment:
       LLM_URL: http://${NODE_IP}:11434
 
+  node-control:
+    <<: *tailnet
+
   local-llm:
     <<: *tailnet
 

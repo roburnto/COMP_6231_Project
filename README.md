@@ -374,6 +374,22 @@ Every board also serves a demo console at `/demo`, with one card per demo step i
 
 Each board announces its `NODE_IP` as `address` in `node_registry`, so the console names ring hosts by node. It finds the Ray dashboard on the host in `RAY_ADDRESS`, port `RAY_DASHBOARD_PORT` (8265). The training job writes its state to `node_registry` every `FORECAST_PROGRESS_SECONDS` (2 s), from rounds that rank 0 reports every `FORECAST_PROGRESS_EVERY` rounds (5), and the entry expires 5 minutes after the run ends.
 
+### Demo controls
+
+With the `control` profile, each node also runs `node-control` (port 8095), and the console shows buttons for that node in the cards: stop or start Cassandra, kill or start the agent, stop or start the Ray worker, train forecasts and load the trip data. It accepts only that fixed list, on its own node's containers, through the Docker socket. It never offers the collector, the Ray head or any volume.
+
+- Set the same `CONTROL_TOKEN` in `.env` on every machine, and type it once into the console. Without it every action is refused.
+- Buttons stay disabled until Demo mode is ticked, and each asks for confirmation. A refused button explains why when hovered.
+- The node that `RAY_ADDRESS` names runs the Ray head and seed, so its Cassandra and Ray worker are never stopped (`CONTROL_PROTECTED=true` forces this, as on one device).
+- Stopping Cassandra is refused if it would leave fewer than 2 nodes up, unless "Show the QUORUM failure" is ticked.
+- Only one action runs at a time on a node, and only one job at a time on a machine.
+- Each node finds the others through `control_url` in `node_registry`, from `NODE_IP` or `CONTROL_PUBLIC_URL`. The tailnet policy already lets Roberto's devices reach port 8095, while the other nodes cannot.
+- A node started with `CONTROL_ALLOW_LEAVE=true` (node 3, for the scaling step) also offers "Leave the ring", which needs its name typed: it runs `nodetool decommission`, empties Cassandra's state once its data has streamed away, and stops the container, so "Start Cassandra" then joins it afresh and streams its share back. It is refused unless every node is up and 3 would remain. Never on the Ray head's node.
+- Every request, done or refused, is appended to `results/demo/console-<n>.jsonl`, which also marks the events for the report's figures.
+- The job buttons start existing containers, so create them once on the machine that runs them, with the same files and env file as the node: `docker compose -f cluster/node.yml -f cluster/tailnet.yml --env-file <node env> --profile jobs create trip-data-pipeline demand-forecasting`. A finished job's container is started again for the next run.
+
+To start a node with its controls, add `--profile control` to its `up` command. `cluster/one-device.sh up` does this, with node 1's control on host port 8181, node 2's on 8182, and so on.
+
 ## Dispatch agents
 
 Each agent container claims a share of the nine zones (groups of arrondissements) in `agent_leases`. It uses lightweight transactions: `IF NOT EXISTS` to claim, and `IF holder = ?` to renew or release, each with a TTL. There is no coordinator. Each cycle an agent:
