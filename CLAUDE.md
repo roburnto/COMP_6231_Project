@@ -18,7 +18,7 @@ Raw data collection, the cluster setup, the trip pipeline, the live Cassandra wr
 |`cluster/node.yml`, `cluster/one-device.yml`, `cluster/lan.yml`, `cluster/published.yml`, `cluster/tailnet.yml`, `cluster/desktop-firewall.ps1`, `cluster/one-device.sh`, `cluster/capture.sh`|The one node definition, run once per node, with an overlay for one device, for one node on a LAN with host networking or behind published ports, or for one node on the tailnet through a Tailscale sidecar, with Windows Firewall rules for the PC on a LAN, a script that starts or stops the one-device cluster, and a script that records node state during an experiment. Profiles `seed`, `model`, `archive`, `jobs` and `tools`|Project `comp6231-bixi-node-N`, containers `comp6231-bixi-<service>-N`, plus `comp6231-bixi-ray-head`, network `comp6231-bixi-cluster`|
 |`pipeline/`|Ray jobs that clean the trip CSVs and load Cassandra|Service `trip-data-pipeline` in `cluster/node.yml`, profile `jobs`|
 |`forecasting/`|Distributed LightGBM training on Ray, writing `station_demand_forecast`|Service `demand-forecasting` in `cluster/node.yml`, profile `jobs`|
-|`dispatch-board/`|Page ranking stations at risk, reading at `QUORUM` with a fallback to `ONE`, and the Cluster View at `/cluster`. Runs on every node|Container `comp6231-bixi-dispatch-board-N`|
+|`dispatch-board/`|Page ranking stations at risk, reading at `QUORUM` with a fallback to `ONE`, the Cluster View at `/cluster`, the Agent View at `/agents` and the demo console at `/demo`. Runs on every node|Container `comp6231-bixi-dispatch-board-N`|
 |`dispatch-agents/`|Agent containers and the optional local model (Task 5). Zone agents, contract net, the anomaly agent and the replay scorer built. One agent per node, and a model on any node with the `model` profile|Containers `comp6231-bixi-dispatch-agent-N` and `comp6231-bixi-local-llm-N`, and service `dispatch-replay-scorer`, profile `tools`|
 |`results/`|JSON run reports for the report. Per-request `*.jsonl` logs are not tracked|None|
 |`.github/workflows/images.yml`|Builds the node images when started by hand, and when run on `main` publishes them to `ghcr.io/roburnto/comp6231-bixi-{cassandra,ray,collector,board,agent}`, tagged with the commit, for the homelab's node 3|None|
@@ -83,7 +83,7 @@ Nothing is assigned to a specific member yet.
 
 ## Demo Plan
 
-Not built yet. The presentation and demo are 5 minutes each, and the demo follows one rush-hour story.
+The demo is on 14 December 2026. The presentation and demo are 5 minutes each, and the demo follows one rush-hour story. The demo console at `/demo` on every board shows each step below as one card, read-only, and the steps are run from the command line until controls are added (#33).
 
 1. Cluster overview: `nodetool status` shows three healthy nodes, station updates stream in, the dispatch board ranks the stations at risk, and the agents post truck plans and contract-net awards beside it.
 2. Sharding: `nodetool getendpoints` shows which nodes hold a station-day, and that a different key maps to a different set of nodes.

@@ -182,6 +182,10 @@ services:
     environment:
       <<: *cluster-client
       RESULTS_DIR: /results/task-2
+      # The Ray dashboard on the head, for the demo console's training card.
+      RAY_ADDRESS: ${RAY_ADDRESS:-}
+      # Announced so the pages can name each ring host by its node.
+      NODE_IP: ${NODE_IP:-}
       BOARD_FORECAST_HOUR: ${BOARD_FORECAST_HOUR:-}
       BOARD_REFRESH_SECONDS: ${BOARD_REFRESH_SECONDS:-10}
       BOARD_TOP: ${BOARD_TOP:-25}

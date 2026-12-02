@@ -360,6 +360,20 @@ Every board also serves an Agent View at `/agents`, with its data at `/api/agent
 
 If the tender read fails, only the contract-net panel says so, and the rest still shows.
 
+Every board also serves a demo console at `/demo`, with one card per demo step in the demo's order, under a strip that always shows each node `UP` or `DOWN` and the board's consistency level. It is read-only and refreshes every 2 s from the other pages' data and `/api/ray`. Open it on a node the demo does not stop, such as node 4 on the laptop.
+
+|Card|What it shows|Source|
+|-|-|-|
+|1. Sharding|Two station-days' tokens and replicas, tagged A and B on the nodes|The driver's token map|
+|2. Quorum reads|This board's `QUORUM` and `ONE` reads in the last 60 s, succeeded and failed|The board's request log|
+|3. Fault tolerance|Nodes up, the board's level and stale marker, failed reads in its last refresh, and the live writer's rate|The driver, the board and `node_registry`|
+|4. Distributed training|The training run's stage, rounds done of the total, restarts from a checkpoint, each target's MAE against the weekday-and-hour average, and Ray's worker nodes alive or dead|The `training` entry in `node_registry`, and the Ray dashboard's `/api/v0/nodes`|
+|5. Agent failover|The nine zones coloured by holder, with their lease countdown|`zone:` leases|
+|6. Live scaling|Each node's effective ownership|The driver's token map|
+|Setup|The trip data load's chunk progress|The `pipeline` entry in `node_registry`|
+
+Each board announces its `NODE_IP` as `address` in `node_registry`, so the console names ring hosts by node. It finds the Ray dashboard on the host in `RAY_ADDRESS`, port `RAY_DASHBOARD_PORT` (8265). The training job writes its state to `node_registry` every `FORECAST_PROGRESS_SECONDS` (2 s), from rounds that rank 0 reports every `FORECAST_PROGRESS_EVERY` rounds (5), and the entry expires 5 minutes after the run ends.
+
 ## Dispatch agents
 
 Each agent container claims a share of the nine zones (groups of arrondissements) in `agent_leases`. It uses lightweight transactions: `IF NOT EXISTS` to claim, and `IF holder = ?` to renew or release, each with a TTL. There is no coordinator. Each cycle an agent:
