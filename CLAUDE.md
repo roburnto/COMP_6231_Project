@@ -300,7 +300,15 @@ On 2026-12-02 node 1 was started on the PC, alone, with `UN` in `nodetool status
 
 - `cluster/tailnet.yml` puts each node on the tailnet through its own Tailscale sidecar, tagged `tag:comp6231`, and every service shares the sidecar's network, so a node binds to its own tailnet address on any machine. Two nodes on one laptop are two tailnet devices. The tailnet policy lives in roburnto/homelab.
 - `desktop.yml` became `published.yml`, kept for nodes on one LAN.
-- Two nodes on one Linux host, each on its own address, formed a ring with both `UN` and both Ray workers joined, checked only in a cloud stand-in. The tailnet overlay is checked only by `docker compose config`, not on a tailnet yet.
+- Two nodes on one Linux host, each on its own address, formed a ring with both `UN` and both Ray workers joined, checked only in a cloud stand-in.
+
+Later on 2026-12-02 Roberto moved node 2 from the laptop to the PC, beside node 1, so the laptop runs only node 4. The tailnet was then checked on real devices, at home:
+
+- Node 1 moved from the LAN overlay to `tailnet.yml` on the PC, on a fresh Cassandra volume, at 100.78.168.35, with the Ray head and its worker.
+- Node 3 joined from `bixi-vm` at 100.95.72.118, then node 2 from the PC at 100.82.23.124 in about 70 s. `nodetool status` showed all three `UN`, and Ray had 4 nodes: the head and the three workers.
+- While node 2 joined, the agents' `QUORUM` lease scans timed out. Afterwards both agents read at `QUORUM` with no failures, and node 1's agent took a zone from node 2 in 17.3 s.
+- Each node's single-use auth key goes in `cluster/tailscale-<n>.env`, or `.env` for a machine's only node, and is used only at the first join.
+- Node 4 on the laptop has not joined yet, and no data is loaded on the new ring.
 
 The run across devices and the fallback for a slow join are still to do.
 

@@ -208,10 +208,11 @@ The demo happens at school, with replication factor 3, so it starts with three n
 |Node|Runs on|When|
 |-|-|-|
 |1|Docker Desktop on the PC at home, seed and Ray head|From the start|
-|2 and 4|The laptop, at school|From the start|
+|2|Docker Desktop on the PC at home, beside node 1|From the start|
+|4|The laptop, at school|From the start|
 |3|The homelab's `bixi-vm` on Proxmox at home (roburnto/homelab#54)|Joins live, for the scaling step|
 
-Traffic between the laptop and home goes over the tailnet, directly or through a Tailscale relay if the school network blocks direct connections, so expect higher latency than on one LAN. Load the trip data and train the forecasts before the demo, at home. A node needs about 3.5 GB with the small sizes in `cluster/lan.env.example`. Copy the trip CSVs to `data/raw/trip_history/` on every machine that runs a Ray worker.
+Traffic between the laptop and home goes over the tailnet, directly or through a Tailscale relay if the school network blocks direct connections, so expect higher latency than on one LAN. Load the trip data and train the forecasts before the demo, at home. Two of the three base nodes share the PC, so stopping one node is safe, but the PC or its internet link going down takes two replicas and `QUORUM` with it. A node needs about 3.5 GB with the small sizes in `cluster/lan.env.example`. Copy the trip CSVs to `data/raw/trip_history/` on every machine that runs a Ray worker.
 
 To start a node on the tailnet:
 
