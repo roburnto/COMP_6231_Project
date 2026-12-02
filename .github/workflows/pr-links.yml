@@ -1,10 +1,17 @@
+# Checks that a pull request links an issue. It runs only when started by hand
+# (Actions > pr-links > Run workflow, with the pull request's number), to save Actions minutes.
 name: pr-links
 
 on:
-  pull_request:
-    types: [opened, edited, reopened, synchronize]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+        type: number
 
-permissions: {}
+permissions:
+  pull-requests: read
 
 jobs:
   check:
@@ -12,8 +19,10 @@ jobs:
     steps:
       - name: Check the PR links an issue
         env:
-          BODY: ${{ github.event.pull_request.body }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
         run: |
+          BODY=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.body // ""')
           # Drop HTML comments, so the template's examples don't count.
           body=$(printf '%s' "$BODY" | perl -0pe 's/<!--.*?-->//gs')
           status=0
