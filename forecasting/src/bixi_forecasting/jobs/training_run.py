@@ -49,6 +49,21 @@ def _cpu_nodes() -> int:
     return sum(1 for node in ray.nodes() if node["Alive"] and node["Resources"].get("CPU", 0) > 0)
 
 
+def _worker_resources(settings: ForecastSettings) -> dict[str, float]:
+    """Build the resources each training worker reserves.
+
+    Args:
+        settings: The run's settings.
+
+    Returns:
+        The CPUs, and the memory when one is set, so nodes with less memory get no worker.
+    """
+    resources: dict[str, float] = {"CPU": settings.cpus_per_worker}
+    if settings.worker_memory_bytes:
+        resources["memory"] = settings.worker_memory_bytes
+    return resources
+
+
 def _train(
     settings: ForecastSettings,
     target: str,
@@ -83,10 +98,11 @@ def _train(
             "progress_every": settings.progress_every,
             "threads": settings.cpus_per_worker,
             "listen_port": settings.listen_port,
+            "listen_ports": settings.listen_ports,
         },
         scaling_config=ScalingConfig(
             num_workers=settings.train_workers,
-            resources_per_worker={"CPU": settings.cpus_per_worker},
+            resources_per_worker=_worker_resources(settings),
             # Spreading puts the workers on different nodes, so the data really is split.
             placement_strategy="SPREAD",
         ),
