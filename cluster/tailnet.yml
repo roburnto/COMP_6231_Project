@@ -79,11 +79,11 @@ services:
 
   dispatch-agent:
     <<: *tailnet
+    environment:
+      LLM_URL: http://${NODE_IP}:11434
 
   node-control:
     <<: *tailnet
-    environment:
-      LLM_URL: http://${NODE_IP}:11434
 
   local-llm:
     <<: *tailnet
