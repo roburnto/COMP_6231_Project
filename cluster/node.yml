@@ -1,6 +1,7 @@
 # The single definition of a node. Every machine runs this same stack, so scaling out means
 # starting one more copy with a new NODE_NUMBER. Combine it with one network overlay:
 #   one-device.yml  every node as a separate Compose project on one machine
+#   tailnet.yml     one node on any machine, on the tailnet through its own Tailscale sidecar
 #   published.yml   one node on any machine, behind ports published on its LAN address
 #   lan.yml         one node per VM with host networking, on the machine's real address
 #

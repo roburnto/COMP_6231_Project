@@ -1,0 +1,117 @@
+# Runs one node on the tailnet, on any machine with Docker: Docker Desktop on the PC, a laptop on
+# another network, or a VM. Each node gets its own Tailscale identity and address from a sidecar,
+# and every service shares the sidecar's network, so services bind to the node's tailnet address
+# as with host networking. Nodes reach each other wherever they are, with no published ports and
+# no firewall rules, and two nodes on one machine are two tailnet devices.
+#
+# The auth key is TS_AUTHKEY, a tagged key for tag:comp6231, from cluster/tailscale-<n>.env if that
+# file exists, otherwise from .env. Keys are single-use, so two nodes on one machine each need their
+# own file. The key is used only at the first join: the state volume keeps the identity. NODE_IP is the node's
+# tailnet address, known once its sidecar has joined: start node-tailscale first, read the
+# address with tailscale ip -4, put it in the env file, then start the rest.
+
+x-tailnet: &tailnet
+  network_mode: service:node-tailscale
+  depends_on:
+    node-tailscale:
+      condition: service_healthy
+
+services:
+  node-tailscale:
+    image: tailscale/tailscale:v1.90.6
+    container_name: comp6231-bixi-tailscale-${NODE_NUMBER}
+    hostname: comp6231-node-${NODE_NUMBER}
+    restart: unless-stopped
+    env_file:
+      - path: ../.env
+        required: false
+      # A per-node key, which overrides the one in .env.
+      - path: tailscale-${NODE_NUMBER}.env
+        required: false
+    environment:
+      TS_HOSTNAME: comp6231-node-${NODE_NUMBER}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "false"
+      TS_ACCEPT_DNS: "false"
+      TS_EXTRA_ARGS: --advertise-tags=tag:comp6231
+      NODE_IP: ${NODE_IP:?set to the node's tailnet address, or pending before its first start}
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+    # Healthy once the node's tailnet address is the one in the env file.
+    healthcheck:
+      test: ["CMD-SHELL", "tailscale ip -4 | grep -qx \"$$NODE_IP\""]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+    logging:
+      driver: json-file
+      options:
+        max-size: 1m
+        max-file: "2"
+
+  cassandra:
+    <<: *tailnet
+    restart: unless-stopped
+    environment:
+      CASSANDRA_LISTEN_ADDRESS: ${NODE_IP}
+      CASSANDRA_BROADCAST_ADDRESS: ${NODE_IP}
+      CASSANDRA_BROADCAST_RPC_ADDRESS: ${NODE_IP}
+
+  ray-worker:
+    <<: *tailnet
+
+  gbfs-feed-collector:
+    <<: *tailnet
+
+  gbfs-archive-restore:
+    <<: *tailnet
+
+  gbfs-archive-uploader:
+    <<: *tailnet
+
+  dispatch-board:
+    <<: *tailnet
+
+  dispatch-agent:
+    <<: *tailnet
+    environment:
+      LLM_URL: http://${NODE_IP}:11434
+
+  local-llm:
+    <<: *tailnet
+
+  ray-head:
+    <<: *tailnet
+
+  cassandra-init:
+    <<: *tailnet
+
+  trip-data-pipeline:
+    <<: *tailnet
+
+  demand-forecasting:
+    <<: *tailnet
+
+  gbfs-snapshot-replay:
+    <<: *tailnet
+
+  cassandra-consistency-benchmark:
+    <<: *tailnet
+
+  dispatch-replay-scorer:
+    <<: *tailnet
+
+  dispatch-model-compare:
+    <<: *tailnet
+
+volumes:
+  tailscale-state:
+    name: comp6231-bixi-tailscale-${NODE_NUMBER}-state
+  # A tailnet node has its own address, so it starts its own ring, apart from the LAN volumes.
+  cassandra-data:
+    name: comp6231-bixi-tailnet_cassandra-${NODE_NUMBER}-data
