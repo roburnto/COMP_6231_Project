@@ -201,7 +201,7 @@ A node is the same stack whatever it runs on: Docker Desktop on the PC, a laptop
 |`cluster/published.yml`|Nodes on one LAN, on any machine. Publishes the node's ports on its LAN address, so it works in Docker Desktop. Set `PUBLISH_ADDRESS` to give a second node on a machine its own second address|
 |`cluster/lan.yml`|Nodes on one LAN with host networking, such as a VM|
 
-Ray's ports are pinned in `cluster/node.yml`: the worker uses 6380, 8076, 8090, 52365–52367 and 10002–10031, the head 6381, 8077, 8091, 52368–52370 and 10032–10061, and a job's driver 6382, 8078, 8092, 52371–52373 and 10062–10091, so run one job at a time per node.
+Ray's ports are pinned in `cluster/node.yml`: the worker uses 6380, 8076, 8090, 52365–52367 and 10002–10029 (10030–10031 are left for LightGBM's training workers, `FORECAST_LISTEN_PORT`), the head 6381, 8077, 8091, 52368–52370 and 10032–10061, and a job's driver 6382, 8078, 8092, 52371–52373 and 10062–10091, so run one job at a time per node.
 
 The demo happens at school, with replication factor 3, so it starts with three nodes and one can stop while `QUORUM` holds. A fourth joins live:
 

@@ -45,6 +45,8 @@ class ForecastSettings:
         checkpoint_every: Rounds between checkpoints.
         progress_every: Rounds between progress reports for the demo console.
         progress_seconds: Seconds between progress writes to node_registry.
+        listen_port: First fixed port for LightGBM's workers to talk on, or 0 to let Ray
+            pick random ones.
         max_failures: Worker group failures tolerated before the run gives up.
         window_start: First forecast hour as Montreal local time, or None for now.
         window_hours: Hours to forecast for each station.
@@ -61,6 +63,7 @@ class ForecastSettings:
     checkpoint_every: int
     progress_every: int
     progress_seconds: int
+    listen_port: int
     max_failures: int
     window_start: datetime | None
     window_hours: int
@@ -107,6 +110,8 @@ class ForecastSettings:
             checkpoint_every=_positive_int(env, "FORECAST_CHECKPOINT_EVERY", 20),
             progress_every=_positive_int(env, "FORECAST_PROGRESS_EVERY", 5),
             progress_seconds=_positive_int(env, "FORECAST_PROGRESS_SECONDS", 2),
+            # Ports the tailnet allows, kept free of Ray's own worker range in node.yml.
+            listen_port=int(env.get("FORECAST_LISTEN_PORT", "10030")),
             max_failures=max_failures,
             window_start=datetime.fromisoformat(window_start) if window_start else None,
             window_hours=_positive_int(env, "FORECAST_WINDOW_HOURS", 24),
