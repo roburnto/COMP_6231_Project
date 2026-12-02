@@ -3,7 +3,7 @@
     Allows the cluster ports into node 1 on the Windows PC, from the other nodes only.
 
 .DESCRIPTION
-    Node 1 runs in Docker Desktop with cluster/desktop.yml, which publishes Cassandra, Ray and the
+    Node 1 runs in Docker Desktop with cluster/published.yml, which publishes Cassandra, Ray and the
     board on the PC's address. This adds one inbound allow rule per port group, limited to the
     other nodes' addresses, in the group "COMP6231 BIXI cluster". Run it once in an elevated
     PowerShell. Running it again replaces the rules, so add a node by running it with the new list.
@@ -34,7 +34,7 @@ if ($Remove) {
     return
 }
 
-# The same ports cluster/desktop.yml publishes. Ray's sets are pinned in cluster/node.yml.
+# The same ports cluster/published.yml publishes. Ray's sets are pinned in cluster/node.yml.
 $rules = [ordered]@{
     'Cassandra internode'     = '7000'
     'Cassandra CQL'           = '9042'

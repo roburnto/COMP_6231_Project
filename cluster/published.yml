@@ -1,9 +1,14 @@
-# Runs one node in Docker Desktop on Windows or macOS, which cannot use the LAN through host
-# networking. Every service shares the network of node-network, which publishes the node's ports
-# on the machine's address and adds NODE_IP to its own loopback. Services therefore see NODE_IP
+# Runs one node on the LAN behind published ports, on any machine with Docker: Docker Desktop on
+# Windows or macOS, which cannot use the LAN through host networking, a Linux laptop, or a VM.
+# A node is the same whatever it runs on, and only its env file differs. Every service shares the network of node-network, which
+# publishes the node's ports and adds NODE_IP to its own loopback. Services therefore see NODE_IP
 # as a local address, as with lan.yml, and other devices reach them through the published ports.
-# Set NODE_IP to the machine's LAN address in lan.env, and allow the ports in its firewall, with
-# cluster/desktop-firewall.ps1 on Windows.
+# Set NODE_IP to the machine's LAN address in the env file, and allow the ports in its firewall,
+# with cluster/desktop-firewall.ps1 on Windows.
+#
+# Cassandra needs the same storage port on every node, so two nodes on one machine need two
+# addresses. Give the machine a second address, run both nodes with this overlay, and set
+# PUBLISH_ADDRESS to each node's NODE_IP so each publishes only on its own address.
 
 x-node-network: &node-network
   network_mode: service:node-network
@@ -21,18 +26,18 @@ services:
     command: ["sh", "-c", "ip addr replace ${NODE_IP:?set in the env file}/32 dev lo && exec sleep 2147483647"]
     ports:
       # Cassandra internode and CQL
-      - 7000:7000
-      - 9042:9042
+      - ${PUBLISH_ADDRESS:-0.0.0.0}:7000:7000
+      - ${PUBLISH_ADDRESS:-0.0.0.0}:9042:9042
       # The dispatch board and the Ray dashboard
-      - 8080:8080
-      - 8265:8265
+      - ${PUBLISH_ADDRESS:-0.0.0.0}:8080:8080
+      - ${PUBLISH_ADDRESS:-0.0.0.0}:8265:8265
       # Ray: the head's GCS, then the worker, head and job port sets from node.yml
-      - 6379:6379
-      - 6380-6382:6380-6382
-      - 8076-8078:8076-8078
-      - 8090-8092:8090-8092
-      - 52365-52373:52365-52373
-      - 10002-10091:10002-10091
+      - ${PUBLISH_ADDRESS:-0.0.0.0}:6379:6379
+      - ${PUBLISH_ADDRESS:-0.0.0.0}:6380-6382:6380-6382
+      - ${PUBLISH_ADDRESS:-0.0.0.0}:8076-8078:8076-8078
+      - ${PUBLISH_ADDRESS:-0.0.0.0}:8090-8092:8090-8092
+      - ${PUBLISH_ADDRESS:-0.0.0.0}:52365-52373:52365-52373
+      - ${PUBLISH_ADDRESS:-0.0.0.0}:10002-10091:10002-10091
     logging:
       driver: json-file
       options:
