@@ -15,7 +15,7 @@ Raw data collection, the cluster setup, the trip pipeline, the live Cassandra wr
 |`progress/`|Progress report PDF. Its UML diagrams are PlantUML sources in `progress/diagrams/`, rendered to SVG and EPS beside them|Project `comp6231-bixi-progress`, containers `comp6231-bixi-progress-uml-renderer` and `comp6231-bixi-progress-latex-builder`|
 |`cassandra/schema.cql`|Keyspace and draft table definitions|None|
 |`common/`|Shared package for the collector, the board and the agents: Cassandra connection, request log, environment parsing, leases, `RoleLease`, `RoleRunner` and the node registry|None|
-|`cluster/node.yml`, `cluster/one-device.yml`, `cluster/lan.yml`, `cluster/desktop.yml`, `cluster/desktop-firewall.ps1`, `cluster/one-device.sh`, `cluster/capture.sh`|The one node definition, run once per node, with an overlay for one device, for one node per VM across devices, or for one node in Docker Desktop with its Windows Firewall rules, a script that starts or stops the one-device cluster, and a script that records node state during an experiment. Profiles `seed`, `model`, `archive`, `jobs` and `tools`|Project `comp6231-bixi-node-N`, containers `comp6231-bixi-<service>-N`, plus `comp6231-bixi-ray-head`, network `comp6231-bixi-cluster`|
+|`cluster/node.yml`, `cluster/one-device.yml`, `cluster/lan.yml`, `cluster/published.yml`, `cluster/desktop-firewall.ps1`, `cluster/one-device.sh`, `cluster/capture.sh`|The one node definition, run once per node, with an overlay for one device, or for one node on the LAN with host networking or behind published ports on any machine, with Windows Firewall rules for the PC, a script that starts or stops the one-device cluster, and a script that records node state during an experiment. Profiles `seed`, `model`, `archive`, `jobs` and `tools`|Project `comp6231-bixi-node-N`, containers `comp6231-bixi-<service>-N`, plus `comp6231-bixi-ray-head`, network `comp6231-bixi-cluster`|
 |`pipeline/`|Ray jobs that clean the trip CSVs and load Cassandra|Service `trip-data-pipeline` in `cluster/node.yml`, profile `jobs`|
 |`forecasting/`|Distributed LightGBM training on Ray, writing `station_demand_forecast`|Service `demand-forecasting` in `cluster/node.yml`, profile `jobs`|
 |`dispatch-board/`|Page ranking stations at risk, reading at `QUORUM` with a fallback to `ONE`, and the Cluster View at `/cluster`. Runs on every node|Container `comp6231-bixi-dispatch-board-N`|
@@ -30,7 +30,7 @@ Raw data collection, the cluster setup, the trip pipeline, the live Cassandra wr
 
 A live dispatch board that warns BIXI Montréal crews which stations are about to run out of bikes or docks. Live station status is the centre of the project, and trip history supports it. Agents running in light containers across the devices read the live state, forecasts and trip flows, plan truck moves and flag broken stations, with a language model, local or hosted, investigating anomalies.
 
-Stack: Apache Cassandra (replication factor 3) and Ray in Docker, inside bridged Ubuntu VMs, with a local open model served by Ollama, a hosted model through OpenRouter, or both, for the agents. The system is generic over N nodes. The experiment runs on three devices with one node each: a personal PC (Ryzen 7 5700X, 48 GB, NVMe SSD) and a personal laptop in VirtualBox VMs, and a Proxmox server (Ryzen 5 2400G, 5.7 GiB, hard disks) in a Proxmox VM. A fourth node, a second VM on the PC, joins during the demo.
+Stack: Apache Cassandra (replication factor 3) and Ray in Docker, with a local open model served by Ollama, a hosted model through OpenRouter, or both, for the agents. The system is generic over N nodes, and a node is the same whatever it runs on. The demo starts with three nodes: one in Docker Desktop on a personal PC (Ryzen 7 5700X, 48 GB, NVMe SSD), and two on a personal laptop (Ubuntu, 14 GiB), each on its own address. A fourth node, a Proxmox VM on a small server (Ryzen 5 2400G, hard disks), joins live during the demo.
 
 ## Decisions and Constraints
 
@@ -90,7 +90,7 @@ Not built yet. The presentation and demo are 5 minutes each, and the demo follow
 3. Quorum: the same query runs at `QUORUM`, with an explanation of why the read sees the latest write.
 4. Fault tolerance: stop one node, and the board keeps updating at `QUORUM`. Stop a second node and some `QUORUM` queries fail, so the board switches to `ONE` and marks its data as possibly stale, and the agents label their plans the same way. Stop a Ray worker during training, and the job still finishes. Kill an agent container, and its leases expire and another container claims its zones, so planning continues. Stop `local-llm`, and the anomaly agent falls back to rules.
 5. Recovery: restart the nodes, show them return to the cluster, and confirm the station updates written during the outage are present.
-6. Scaling: add the fourth node and follow its status and data streaming in `nodetool`.
+6. Scaling: the homelab's Proxmox VM joins live as the fourth node, and `nodetool` follows its status and data streaming.
 
 ## Registration Sheet Entries
 
@@ -291,10 +291,12 @@ The capture command, `cluster/capture.sh`, was built and checked on the one-devi
 
 On 2026-12-02 the plan became node 1 in Docker Desktop on the PC (192.168.0.147) and node 3 in a homelab VM on the Proxmox server (192.168.0.210, roburnto/homelab#54), with node 2 on the laptop later.
 
-- `cluster/desktop.yml` runs node 1 in Docker Desktop, which has no host networking to the LAN. Every service shares one container's network, which publishes the node's ports and adds `NODE_IP` to its loopback, so services see the PC's address as local, as with `lan.yml`.
+- `cluster/published.yml` (first named `desktop.yml`) runs node 1 in Docker Desktop, which has no host networking to the LAN. Every service shares one container's network, which publishes the node's ports and adds `NODE_IP` to its loopback, so services see the PC's address as local, as with `lan.yml`.
 - Ray's ports are pinned in `cluster/node.yml`, one set each for the worker, the head and a job's driver, since they can share an address. `cluster/desktop-firewall.ps1` allows them on the PC from the other nodes only.
 - The images are published by `.github/workflows/images.yml`, so node 3 runs without building.
 - Checked only in a Linux stand-in for Docker Desktop's NAT, not on the PC: a node behind published ports and a node on its own address formed a two-node ring, both `UN`, and Ray moved 50 MB objects both ways and to drivers on either side. Ray's head binds its client server to `NODE_IP`, so it fails to start behind NAT unless that address is local, which is why the overlay adds it to the loopback.
+
+On 2026-12-02 node 1 was started on the PC, alone, with `UN` in `nodetool status` and the Ray head with its worker. Roberto then chose the demo layout, with no Ubuntu VM: nodes 1, 2 and 4 from the start, on the PC and twice on the laptop, and the Proxmox VM joining live as node 3. A node is the same whatever it runs on, so `desktop.yml` became `published.yml`, which takes `PUBLISH_ADDRESS` so two nodes can share a machine on two addresses. Two nodes on one Linux host, each on its own address, formed a ring with both `UN` and both Ray workers joined, checked only in a cloud stand-in.
 
 The run across devices and the fallback for a slow join are still to do.
 
