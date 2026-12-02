@@ -6,7 +6,7 @@
 #   lan.yml         one node per VM with host networking, on the machine's real address
 #
 # Every node runs: a Cassandra node, a Ray worker, the GBFS collector (polling only while it
-# holds the collector role), the dispatch board, a dispatch agent and a clock sync.
+# holds the collector role), the dispatch board and a dispatch agent.
 # Profiles add more:
 #   seed     the Ray head and the schema, on the first node, like Cassandra's seeds
 #   model    a local LLM, on any node with about 4 GB to spare
@@ -15,6 +15,7 @@
 #   tools    snapshot replay, the consistency benchmark, the replay scorer and the model
 #            comparison, run on demand
 #   control  node-control, which runs the demo console's buttons on this node's own containers
+#   clock    time-sync, NTP for a Linux host with no clock sync of its own (not Docker Desktop)
 name: comp6231-bixi-node-${NODE_NUMBER:?set NODE_NUMBER}
 
 x-cluster-client: &cluster-client
@@ -77,7 +78,8 @@ x-rclone: &rclone
 
 services:
   cassandra:
-    image: cassandra:5.0.9
+    image: comp6231-bixi/cassandra:5.0.9-1
+    build: cassandra
     container_name: comp6231-bixi-cassandra-${NODE_NUMBER}
     environment:
       CASSANDRA_CLUSTER_NAME: comp6231-bixi
@@ -97,11 +99,11 @@ services:
       retries: 40
       start_period: 60s
 
-  # Keeps the clock of the kernel this node runs on in step with NTP, on any machine. Cassandra
-  # drops writes from a node whose clock is more than its 2 s write timeout behind. Healthy once
-  # the clock is synchronised and within 0.5 s. Nodes sharing a machine each run one, on the same
-  # servers, so they agree.
+  # Keeps the clock of the kernel this node runs on in step with NTP. Only for Linux hosts whose
+  # clock nothing else syncs: Docker Desktop copies its host's clock into its VM, so there the
+  # clock jumps back after every step. Healthy once synchronised and within 0.5 s.
   time-sync:
+    profiles: [clock]
     image: comp6231-bixi/time-sync:0.1
     build: time-sync
     container_name: comp6231-bixi-time-sync-${NODE_NUMBER}
