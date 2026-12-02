@@ -26,6 +26,8 @@ class BoardSettings:
         request_timeout_seconds: Client-side timeout for each read.
         forecast_hour: A fixed forecast hour in UTC, or None for the current hour.
         cluster_refresh_seconds: Time between Cluster View refreshes.
+        ray_dashboard_url: The Ray dashboard on the head named by RAY_ADDRESS, or None.
+        node_ip: This node's own address, announced so pages can name ring hosts, or None.
     """
 
     contact_points: tuple[str, ...]
@@ -40,6 +42,8 @@ class BoardSettings:
     request_timeout_seconds: int
     forecast_hour: datetime | None
     cluster_refresh_seconds: int = 2
+    ray_dashboard_url: str | None = None
+    node_ip: str | None = None
 
     @property
     def cassandra(self) -> CassandraConfig:
@@ -83,4 +87,26 @@ class BoardSettings:
             request_timeout_seconds=positive_int(env, "CASSANDRA_REQUEST_TIMEOUT_SECONDS", 5),
             forecast_hour=forecast_hour,
             cluster_refresh_seconds=positive_int(env, "CLUSTER_REFRESH_SECONDS", 2),
+            ray_dashboard_url=_dashboard_url(env),
+            node_ip=env.get("NODE_IP", "").strip() or None,
         )
+
+
+def _dashboard_url(env: Mapping[str, str]) -> str | None:
+    """Find the Ray dashboard on the head that RAY_ADDRESS names.
+
+    Args:
+        env: Environment variables to read from.
+
+    Returns:
+        The dashboard's base URL, or None if RAY_ADDRESS is unset or names no host.
+
+    Raises:
+        ValueError: If RAY_DASHBOARD_PORT is invalid.
+    """
+    address = env.get("RAY_ADDRESS", "").strip()
+    port = positive_int(env, "RAY_DASHBOARD_PORT", 8265)
+    host = address.split("://")[-1].rsplit(":", 1)[0]
+    if not host or host == "auto":
+        return None
+    return f"http://{host}:{port}"

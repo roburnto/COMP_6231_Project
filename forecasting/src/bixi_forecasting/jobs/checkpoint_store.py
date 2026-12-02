@@ -13,6 +13,7 @@ class CheckpointStore:
         """Start with no checkpoints."""
         self._models: dict[str, tuple[str, int]] = {}
         self._attempts: dict[str, int] = {}
+        self._rounds: dict[str, int] = {}
 
     def save(self, target: str, model: str, rounds: int) -> None:
         """Store a model unless a model with more rounds is already stored.
@@ -55,3 +56,25 @@ class CheckpointStore:
             The number of starts.
         """
         return self._attempts.get(target, 0)
+
+    def report_rounds(self, target: str, rounds: int) -> None:
+        """Note the rounds the training model holds now, for progress display.
+
+        Unlike checkpoints, this follows the model back down after a restart.
+
+        Args:
+            target: The target being trained.
+            rounds: Rounds the model holds, counting rounds resumed from a checkpoint.
+        """
+        self._rounds[target] = rounds
+
+    def progress(self, target: str) -> tuple[int, int]:
+        """Read the latest rounds and starts, without copying any model.
+
+        Args:
+            target: The target being trained.
+
+        Returns:
+            The rounds last reported and the number of worker group starts.
+        """
+        return self._rounds.get(target, 0), self._attempts.get(target, 0)

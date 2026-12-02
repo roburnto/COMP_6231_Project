@@ -17,10 +17,12 @@ from bixi_dispatch_board.adapters.board_http_server import BoardHttpServer
 from bixi_dispatch_board.adapters.cassandra_agent_source import CassandraAgentSource
 from bixi_dispatch_board.adapters.cassandra_board_source import CassandraBoardSource
 from bixi_dispatch_board.adapters.driver_cluster_source import DriverClusterSource
+from bixi_dispatch_board.adapters.ray_dashboard_source import RayDashboardSource
 from bixi_dispatch_board.adapters.tallying_request_log import TallyingRequestLog
 from bixi_dispatch_board.services.agent_refresher import AgentRefresher
 from bixi_dispatch_board.services.board_refresher import BoardRefresher
 from bixi_dispatch_board.services.cluster_refresher import ClusterRefresher
+from bixi_dispatch_board.services.ray_refresher import RayRefresher
 from bixi_dispatch_board.settings import BoardSettings
 
 logger = logging.getLogger(__name__)
@@ -34,6 +36,7 @@ def main() -> None:
     page = static.joinpath("board.html").read_bytes()
     cluster_page = static.joinpath("cluster.html").read_bytes()
     agents_page = static.joinpath("agents.html").read_bytes()
+    demo_page = static.joinpath("demo.html").read_bytes()
     roles = RoleSettings.from_env(os.environ)
     # Every node serves the board, so each node keeps its own request log.
     log_name = "dispatch-board" if roles.node_id is None else f"dispatch-board-{roles.node_id}"
@@ -51,6 +54,10 @@ def main() -> None:
         cluster_source, registry, request_log.counts, request_log.window_seconds
     )
     agent_refresher = AgentRefresher(CassandraAgentSource(session, reader))
+    dashboard = settings.ray_dashboard_url
+    ray_refresher = RayRefresher(
+        None if dashboard is None else RayDashboardSource(dashboard), dashboard
+    )
     server = BoardHttpServer(
         ("0.0.0.0", settings.port),
         refresher,
@@ -60,6 +67,8 @@ def main() -> None:
         cluster_page,
         agent_refresher,
         agents_page,
+        ray_refresher,
+        demo_page,
     )
     stop = threading.Event()
     workers = [
@@ -75,6 +84,11 @@ def main() -> None:
             target=agent_refresher.run,
             args=(stop, settings.cluster_refresh_seconds),
             name="agent-refresh",
+        ),
+        threading.Thread(
+            target=ray_refresher.run,
+            args=(stop, settings.cluster_refresh_seconds),
+            name="ray-refresh",
         ),
     ]
 
@@ -94,14 +108,18 @@ def main() -> None:
     for worker in workers:
         worker.start()
     # On a cluster node every node serves the board, and announces the port it serves on.
+    # Its address lets the pages name each host in the ring by its node.
     if roles.node_id is not None:
+        capabilities = {"board_port": str(settings.port)}
+        if settings.node_ip is not None:
+            capabilities["address"] = settings.node_ip
         RoleRunner(
             "dispatch-board",
             roles.node_id,
             registry,
             roles.interval_seconds,
             roles.ttl_seconds,
-            capabilities={"board_port": str(settings.port)},
+            capabilities=capabilities,
         ).start(stop)
     logger.info(
         "Serving the board on port %d (%s), forecast hour %s",

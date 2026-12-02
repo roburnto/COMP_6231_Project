@@ -12,10 +12,11 @@ logger = logging.getLogger(__name__)
 
 
 class BoardRequestHandler(BaseHTTPRequestHandler):
-    """Serves the board at "/", the Cluster View at "/cluster" and the Agent View at "/agents".
+    """Serves the board, the Cluster View, the Agent View and the demo console.
 
-    "/api/board", "/api/cluster" and "/api/agents" give each page's latest snapshot, and
-    "/api/cluster/replicas" the replicas of the station-day named by its "station_id" and
+    The pages are at "/", "/cluster", "/agents" and "/demo". "/api/board", "/api/cluster"
+    and "/api/agents" give each page's latest snapshot, "/api/ray" the Ray cluster's nodes,
+    and "/api/cluster/replicas" the replicas of the station-day named by its "station_id" and
     "day" query parameters.
     """
 
@@ -28,12 +29,16 @@ class BoardRequestHandler(BaseHTTPRequestHandler):
             self._send(HTTPStatus.OK, "text/html; charset=utf-8", self.server.cluster_page)
         elif url.path == "/agents":
             self._send(HTTPStatus.OK, "text/html; charset=utf-8", self.server.agents_page)
+        elif url.path == "/demo":
+            self._send(HTTPStatus.OK, "text/html; charset=utf-8", self.server.demo_page)
         elif url.path == "/api/board":
             self._send_snapshot(self.server.refresher.snapshot())
         elif url.path == "/api/cluster":
             self._send_snapshot(self.server.cluster_refresher.snapshot())
         elif url.path == "/api/agents":
             self._send_snapshot(self.server.agent_refresher.snapshot())
+        elif url.path == "/api/ray":
+            self._send_snapshot(self.server.ray_refresher.snapshot())
         elif url.path == "/api/cluster/replicas":
             self._send_replicas(parse_qs(url.query))
         else:

@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BIXI Demo Console</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --fg: #1d1d1b; --muted: #6b6b66; --line: #dcdcd6; --panel: #ffffff;
+    --down: #b3261e; --ok: #2e7d32; --warn: #8a5a00; --mark: #fff3c4; --bar: #1f5fbf;
+    --a: #1f5fbf; --b: #b8549a;
+    --n1: #1f77b4; --n2: #d62728; --n3: #2ca02c; --n4: #9467bd; --n5: #e6a700; --n6: #17becf;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161615; --fg: #ececea; --muted: #a0a09a; --line: #34342f; --panel: #1e1e1c;
+      --down: #ff8a80; --ok: #81c784; --warn: #ffcc80; --mark: #4a3f14; --bar: #82b1ff;
+      --a: #82b1ff; --b: #f48fb1;
+      --n1: #6baed6; --n2: #ff8a80; --n3: #81c784; --n4: #b39ddb; --n5: #ffd54f; --n6: #80deea; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg);
+    font: 14px/1.4 system-ui, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 0 0 2px; }
+  a { color: var(--bar); }
+  .note, .meta { color: var(--muted); }
+  .meta { margin-bottom: 12px; }
+  .strip { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px;
+    align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+    padding: 8px 12px; margin-bottom: 12px; }
+  .strip .level { margin-left: auto; }
+  .cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px;
+    min-width: 0; }
+  section .claim { color: var(--muted); margin: 0 0 10px; }
+  .step { display: inline-block; min-width: 22px; text-align: center; border-radius: 11px;
+    background: var(--fg); color: var(--bg); font-size: 12px; font-weight: 700; margin-right: 6px; }
+  .wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .up { color: var(--ok); font-weight: 600; }
+  .down { color: var(--down); font-weight: 600; }
+  .warn { color: var(--warn); font-weight: 600; }
+  .big { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line);
+    border-radius: 999px; padding: 2px 10px; font-weight: 600; }
+  .pill .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); }
+  .pill.off { opacity: .8; border-color: var(--down); color: var(--down); }
+  .pill.off .dot { background: var(--down); }
+  .pill .tag { font-size: 11px; font-weight: 700; color: var(--bg); border-radius: 3px; padding: 0 4px; }
+  .pill .tag.a { background: var(--a); }
+  .pill .tag.b { background: var(--b); }
+  .level-badge { font-weight: 700; padding: 2px 8px; border-radius: 4px; border: 1px solid var(--line); }
+  .level-badge.stale { background: var(--mark); color: var(--warn); border-color: var(--warn); }
+  .bar { height: 12px; background: var(--line); border-radius: 6px; overflow: hidden; margin: 6px 0; }
+  .bar div { height: 100%; background: var(--bar); width: 0; transition: width .5s; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: baseline; }
+  .zones { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
+  .zone { border: 1px solid var(--line); border-left: 6px solid var(--muted); border-radius: 4px;
+    padding: 4px 6px; }
+  .zone .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .zone.expiring { background: var(--mark); }
+  .zone.free { border-left-color: var(--down); }
+  form { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 4px 0; }
+  input, button { font: inherit; padding: 3px 6px; }
+  .key { font-weight: 700; }
+  .key.a { color: var(--a); }
+  .key.b { color: var(--b); }
+  .own { display: grid; grid-template-columns: 7em 1fr 4.5em; gap: 6px; align-items: center; }
+  .own .bar { margin: 0; }
+  #banner:empty { display: none; }
+  #banner { background: var(--mark); color: var(--warn); border: 1px solid var(--warn);
+    border-radius: 6px; padding: 6px 10px; margin-bottom: 12px; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>BIXI Demo Console</h1>
+<div class="meta"><span id="meta">Waiting for the first refresh…</span> ·
+  <a href="/">Dispatch board</a> · <a href="/cluster">Cluster View</a> · <a href="/agents">Agent View</a></div>
+
+<div class="strip" aria-live="polite">
+  <strong>Ring</strong> <span id="strip-nodes" class="row"></span>
+  <span class="level">Board reads at <span id="strip-level" class="level-badge">–</span></span>
+</div>
+<div id="banner"></div>
+
+<div class="cards">
+  <section>
+    <h2><span class="step">1</span>Sharding</h2>
+    <p class="claim">Each station-day hashes to a token, and its 3 replicas follow it around the ring,
+      like <code>nodetool getendpoints</code>. A different key lands on a different set.</p>
+    <form id="shard-form">
+      <span class="key a">A</span><input id="station-a" list="stations" size="8" placeholder="Station">
+      <span class="key b">B</span><input id="station-b" list="stations" size="8" placeholder="Station">
+      <input id="day" type="date">
+      <button>Find replicas</button>
+    </form>
+    <datalist id="stations"></datalist>
+    <div id="shard-ring" class="row" style="margin:8px 0"></div>
+    <div id="shard-out" class="note">Pick two stations to compare where they are stored.</div>
+  </section>
+
+  <section>
+    <h2><span class="step">2</span>Quorum reads</h2>
+    <p class="claim">Replication factor 3, so <code>QUORUM</code> waits for 2 of 3 replicas. Writes also
+      reach 2 of 3, and any 2 overlap the 2 that were written, so a read sees the latest write.</p>
+    <div class="row"><span class="big" id="q-ok">–</span><span>QUORUM reads succeeded</span>
+      <span class="big down" id="q-fail">–</span><span>failed</span></div>
+    <div class="note" id="q-window"></div>
+    <div class="wrap"><table>
+      <thead><tr><th>Level</th><th class="num">Succeeded</th><th class="num">Failed</th><th>Errors</th></tr></thead>
+      <tbody id="q-table"></tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2><span class="step">3</span>Fault tolerance</h2>
+    <p class="claim">With one node down every key still has 2 live replicas, so the board stays at
+      <code>QUORUM</code>. With two down some keys have one, so the board falls back to <code>ONE</code> and
+      marks its data as possibly stale. Restarted nodes catch up through hinted handoff.</p>
+    <div class="row"><span class="big" id="ft-up">–</span><span id="ft-up-label">nodes up</span>
+      <span class="big" id="ft-level">–</span><span>board level</span></div>
+    <div id="ft-detail" class="note"></div>
+    <div id="ft-writer" class="note"></div>
+  </section>
+
+  <section>
+    <h2><span class="step">4</span>Distributed training</h2>
+    <p class="claim">One LightGBM model per target, trained by every Ray worker on its own share of the
+      rows. A stopped worker fails the group, and Ray Train restarts it from the latest checkpoint.</p>
+    <div id="train-stage" class="row"><span class="note">No training run is reporting.</span></div>
+    <div class="bar"><div id="train-bar"></div></div>
+    <div id="train-detail" class="note"></div>
+    <div class="wrap"><table>
+      <thead><tr><th>Target</th><th class="num">MAE</th><th class="num">Average</th>
+        <th class="num">Starts</th><th class="num">Time</th></tr></thead>
+      <tbody id="train-results"></tbody>
+    </table></div>
+    <div id="ray" class="note" style="margin-top:8px"></div>
+  </section>
+
+  <section>
+    <h2><span class="step">5</span>Agent failover</h2>
+    <p class="claim">Each zone is a lease renewed every cycle. A dead agent stops renewing, its zones
+      count down to zero, and live agents claim them with a Paxos transaction.</p>
+    <div id="agents" class="row" style="margin-bottom:8px"></div>
+    <div id="zones" class="zones"></div>
+    <div id="agents-note" class="note" style="margin-top:6px"></div>
+  </section>
+
+  <section>
+    <h2><span class="step">6</span>Live scaling</h2>
+    <p class="claim">A new node takes tokens and streams its share of the data, and every node's share
+      falls, from about 75% with four nodes to 60% with five.</p>
+    <div class="row"><span class="big" id="sc-count">–</span><span>nodes in the ring</span></div>
+    <div id="sc-own" style="margin-top:8px"></div>
+    <div class="note" id="sc-note" style="margin-top:6px"></div>
+  </section>
+
+  <section>
+    <h2>Setup: trip data load</h2>
+    <p class="claim">Run before the demo. The pipeline maps byte-range chunks of the trip files on the
+      Ray workers, then merges the hourly counts.</p>
+    <div id="pipeline" class="note">No load is running.</div>
+  </section>
+</div>
+
+<script>
+  const NODE_COLOURS = 6;
+  const state = { cluster: null, agents: null, board: null, ray: null, shard: [null, null] };
+
+  function el(tag, text, className) {
+    const node = document.createElement(tag);
+    if (text !== undefined && text !== null) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  }
+  function row(...cells) {
+    const tr = document.createElement("tr");
+    tr.append(...cells);
+    return tr;
+  }
+  function td(text, className) { return el("td", text, className); }
+  function percent(value) {
+    return value === null || value === undefined ? "–" : (value * 100).toFixed(1) + "%";
+  }
+  function colour(nodeId) {
+    const n = Number(String(nodeId || "").replace(/\D/g, ""));
+    return n ? `var(--n${((n - 1) % NODE_COLOURS) + 1})` : "var(--muted)";
+  }
+  // Ring hosts are addresses. Each board announces its node's address, so hosts can be named.
+  function nodeNames() {
+    const names = {};
+    for (const n of (state.cluster && state.cluster.nodes) || []) {
+      if (n.capabilities.address) names[n.capabilities.address] = n.node_id;
+    }
+    return names;
+  }
+  function hostLabel(address, names) {
+    return names[address] ? `${names[address]} (${address})` : address;
+  }
+  function hostPill(host, names, tags) {
+    const pill = el("span", null, "pill" + (host.up ? "" : " off"));
+    pill.append(el("span", null, "dot"), names[host.address] || host.address);
+    for (const tag of tags || []) pill.append(el("span", tag, "tag " + tag.toLowerCase()));
+    pill.title = `${host.address}: ${host.up ? "UP" : host.up === null ? "unknown" : "DOWN"}`;
+    return pill;
+  }
+
+  function showStrip() {
+    const hosts = state.cluster ? state.cluster.hosts : [];
+    const names = nodeNames();
+    document.getElementById("strip-nodes").replaceChildren(...hosts.map(h => hostPill(h, names)));
+    const badge = document.getElementById("strip-level");
+    const board = state.board;
+    badge.textContent = board ? (board.consistency || "no level") + (board.stale ? " · stale" : "") : "–";
+    badge.className = "level-badge" + (board && board.stale ? " stale" : "");
+    document.getElementById("banner").textContent = board && board.stale
+      ? "The board is reading at ONE: its data may be out of date." + (board.error ? ` (${board.error})` : "")
+      : "";
+  }
+
+  function showShard() {
+    const hosts = state.cluster ? state.cluster.hosts : [];
+    const names = nodeNames();
+    const [a, b] = state.shard;
+    const inA = new Set(a ? a.replicas : []);
+    const inB = new Set(b ? b.replicas : []);
+    document.getElementById("shard-ring").replaceChildren(...hosts.map(h =>
+      hostPill(h, names, [inA.has(h.address) ? "A" : null, inB.has(h.address) ? "B" : null].filter(Boolean))));
+    const out = document.getElementById("shard-out");
+    const lines = [];
+    for (const [key, result] of [["A", a], ["B", b]]) {
+      if (!result) continue;
+      if (result.error) { lines.push(`${key}: ${result.error}`); continue; }
+      lines.push(`${key}: station ${result.station_id} on ${result.day}, token ${result.token}, ` +
+        `on ${result.replicas.map(r => names[r] || r).join(", ")}`);
+    }
+    if (a && b && !a.error && !b.error) {
+      const shared = a.replicas.filter(r => inB.has(r)).length;
+      lines.push(shared === a.replicas.length ? "Same replica set: try another station."
+        : `${a.replicas.length - shared} of ${a.replicas.length} replicas differ.`);
+    }
+    if (lines.length) {
+      out.className = "";
+      out.replaceChildren(...lines.map(line => el("div", line)));
+    }
+  }
+
+  async function lookup(event) {
+    if (event) event.preventDefault();
+    const day = document.getElementById("day").value;
+    const stations = [document.getElementById("station-a").value.trim(),
+      document.getElementById("station-b").value.trim()];
+    state.shard = await Promise.all(stations.map(async station => {
+      if (!station || !day) return null;
+      try {
+        const query = new URLSearchParams({ station_id: station, day });
+        const response = await fetch("/api/cluster/replicas?" + query, { cache: "no-store" });
+        const result = await response.json();
+        return response.ok ? result : { error: result.error };
+      } catch (error) {
+        return { error: String(error) };
+      }
+    }));
+    showShard();
+  }
+
+  function showQuorum() {
+    const view = state.cluster;
+    if (!view) return;
+    const quorum = view.requests.QUORUM || { successes: 0, failures: 0, errors: {} };
+    document.getElementById("q-ok").textContent = quorum.successes;
+    document.getElementById("q-fail").textContent = quorum.failures;
+    document.getElementById("q-window").textContent =
+      `This board's own reads in the last ${view.window_seconds} s.`;
+    const levels = Object.keys(view.requests).sort();
+    const body = document.getElementById("q-table");
+    if (!levels.length) { body.replaceChildren(row(td("No reads yet", "note"))); return; }
+    body.replaceChildren(...levels.map(level => {
+      const counts = view.requests[level];
+      const errors = Object.entries(counts.errors).map(([name, n]) => `${name} ×${n}`).join(", ");
+      return row(td(level), td(counts.successes, "num"),
+        td(counts.failures, counts.failures ? "num down" : "num"), td(errors || "–"));
+    }));
+  }
+
+  function showFaults() {
+    const hosts = state.cluster ? state.cluster.hosts : [];
+    const names = nodeNames();
+    const up = hosts.filter(h => h.up).length;
+    const down = hosts.filter(h => !h.up);
+    const upEl = document.getElementById("ft-up");
+    upEl.textContent = hosts.length ? `${up}/${hosts.length}` : "–";
+    upEl.className = "big" + (down.length >= 2 ? " down" : down.length ? " warn" : " up");
+    const board = state.board;
+    const level = document.getElementById("ft-level");
+    level.textContent = board ? board.consistency || "none" : "–";
+    level.className = "big" + (board && board.stale ? " warn" : " up");
+    const detail = [];
+    if (down.length) detail.push("Down: " + down.map(h => hostLabel(h.address, names)).join(", ") + ".");
+    if (board) detail.push(`Last board refresh: ${board.requests} reads, ${board.failed_requests} failed.`);
+    document.getElementById("ft-detail").textContent = detail.join(" ");
+    const nodes = (state.cluster && state.cluster.nodes) || [];
+    const writers = nodes.filter(n => "writes_per_second" in n.capabilities);
+    document.getElementById("ft-writer").textContent = writers.length
+      ? writers.map(n => `Live writer on ${n.node_id}: ${n.capabilities.writes_per_second} writes/s ` +
+        `at QUORUM, ${n.capabilities.write_failures} failed in 60 s.`).join(" ")
+      : state.cluster && state.cluster.nodes === null
+        ? "node_registry cannot be read at QUORUM, so the writer's rate is hidden."
+        : "No live writer is reporting.";
+  }
+
+  function showTraining() {
+    const nodes = (state.cluster && state.cluster.nodes) || [];
+    const run = nodes.find(n => n.node_id === "training");
+    const stage = document.getElementById("train-stage");
+    const bar = document.getElementById("train-bar");
+    const detail = document.getElementById("train-detail");
+    const results = document.getElementById("train-results");
+    if (!run) {
+      stage.replaceChildren(el("span", state.cluster && state.cluster.nodes === null
+        ? "node_registry cannot be read at QUORUM." : "No training run is reporting.", "note"));
+      bar.style.width = "0";
+      detail.textContent = "";
+      results.replaceChildren();
+    } else {
+      const c = run.capabilities;
+      const targets = (c.targets || "").split(",").filter(Boolean);
+      const total = Number(c.rounds_total || 0);
+      const done = Number(c.rounds_done || 0);
+      const index = Math.max(0, targets.indexOf(c.target));
+      const finished = c.stage === "done" || c.stage === "forecasting";
+      const share = !total || !targets.length ? 0
+        : finished ? 1 : (index + Math.min(done, total) / total) / targets.length;
+      bar.style.width = `${(100 * share).toFixed(1)}%`;
+      const big = el("span", c.stage, "big" + (c.stage === "failed" ? " down" : c.stage === "done" ? " up" : ""));
+      const parts = [big];
+      if (c.stage === "training") {
+        parts.push(el("span", `${c.target}: round ${done} of ${total}`));
+        const restarts = Math.max(0, Number(c.attempts || 0) - 1);
+        if (restarts) parts.push(el("span", `${restarts} restart${restarts > 1 ? "s" : ""} from a checkpoint`, "warn"));
+      }
+      stage.replaceChildren(...parts);
+      const info = [`${c.workers} workers`];
+      if (c.ray_nodes) info.push(`${c.ray_nodes} Ray worker nodes alive`);
+      if (c.stations) info.push(`${c.stations} stations`);
+      if (c.forecast_rows) info.push(`${c.forecast_rows} forecast rows written`);
+      if (c.elapsed_seconds) info.push(`${c.elapsed_seconds} s in all`);
+      if (c.error) info.push(c.error);
+      detail.textContent = info.join(" · ");
+      results.replaceChildren(...targets.filter(t => c[`${t}_mae`]).map(t => {
+        const better = Number(c[`${t}_mae`]) <= Number(c[`${t}_baseline_mae`]);
+        return row(td(t), td(c[`${t}_mae`], "num" + (better ? " up" : "")), td(c[`${t}_baseline_mae`], "num"),
+          td(c[`${t}_attempts`], "num"), td(`${c[`${t}_seconds`]} s`, "num"));
+      }));
+    }
+    const ray = state.ray;
+    const out = document.getElementById("ray");
+    if (!ray) { out.textContent = ""; return; }
+    out.replaceChildren();
+    if (ray.nodes === null) {
+      out.textContent = `Ray dashboard not reachable: ${ray.error}`;
+      return;
+    }
+    const workers = ray.nodes.filter(n => n.cpus > 0);
+    const head = ray.nodes.find(n => n.head && n.alive);
+    out.append(`Ray: ${ray.workers_alive} of ${workers.length} worker nodes alive` +
+      (head ? `, head on ${head.address}. ` : ", no live head. "));
+    const dead = workers.filter(n => !n.alive).map(n => n.address);
+    if (dead.length) out.append(el("span", `Dead: ${dead.join(", ")}. `, "down"));
+    if (ray.dashboard_url) {
+      const link = el("a", "Ray dashboard");
+      link.href = ray.dashboard_url;
+      link.target = "_blank";
+      out.append(link);
+    }
+  }
+
+  function showAgents() {
+    const view = state.agents;
+    const zonesEl = document.getElementById("zones");
+    const note = document.getElementById("agents-note");
+    if (!view) return;
+    document.getElementById("agents").replaceChildren(...view.agents.map(a => {
+      const pill = el("span", null, "pill");
+      pill.style.borderColor = colour(a.agent);
+      const dot = el("span", null, "dot");
+      dot.style.background = colour(a.agent);
+      pill.append(dot, a.agent);
+      return pill;
+    }));
+    zonesEl.replaceChildren(...view.zones.map(z => {
+      const box = el("div", null, "zone" + (z.holder ? "" : " free") + (z.ttl !== null && z.ttl < 20 ? " expiring" : ""));
+      box.style.borderLeftColor = z.holder ? colour(z.holder) : "";
+      box.append(el("div", z.zone, "name"), el("div", z.holder ? `${z.holder} · ${z.ttl} s` : "unclaimed", "note"));
+      box.title = z.zone;
+      return box;
+    }));
+    const held = new Set(view.zones.map(z => z.holder)).size;
+    const parts = [`${view.zones.length} zones held by ${held} agents, read at ${view.consistency || "no level"}.`];
+    if (view.stale) parts.push("Possibly stale.");
+    parts.push("A healthy lease is renewed back to 30 s every cycle; one counting down has lost its agent.");
+    note.textContent = parts.join(" ");
+  }
+
+  function showScaling() {
+    const hosts = state.cluster ? state.cluster.hosts : [];
+    const names = nodeNames();
+    document.getElementById("sc-count").textContent = hosts.length || "–";
+    document.getElementById("sc-own").replaceChildren(...hosts.map(h => {
+      const line = el("div", null, "own");
+      const bar = el("div", null, "bar");
+      const fill = el("div");
+      fill.style.width = h.ownership === null ? "0" : `${(100 * h.ownership).toFixed(1)}%`;
+      if (names[h.address]) fill.style.background = colour(names[h.address]);
+      bar.append(fill);
+      line.append(el("span", names[h.address] || h.address, h.up ? "" : "down"), bar,
+        el("span", percent(h.ownership), "num"));
+      return line;
+    }));
+    const tokens = hosts.reduce((sum, h) => sum + h.tokens, 0);
+    document.getElementById("sc-note").textContent = hosts.length
+      ? `${tokens} tokens in the ring. Effective ownership counts replicas, so with replication factor 3 ` +
+        `the shares add up to 300%. A joining node appears once it finishes streaming.`
+      : "";
+  }
+
+  function showPipeline() {
+    const nodes = (state.cluster && state.cluster.nodes) || [];
+    const run = nodes.find(n => n.node_id === "pipeline");
+    const out = document.getElementById("pipeline");
+    if (run && run.capabilities.chunks_total) {
+      const done = Number(run.capabilities.chunks_done);
+      const total = Number(run.capabilities.chunks_total);
+      out.className = "";
+      const bar = el("div", null, "bar");
+      const fill = el("div");
+      fill.style.width = `${(100 * done / total).toFixed(1)}%`;
+      bar.append(fill);
+      out.replaceChildren(bar, done === total ? `${done} of ${total} chunks mapped, merging counts`
+        : `${done} of ${total} chunks done`);
+    } else {
+      out.className = "note";
+      out.textContent = "No load is running.";
+    }
+  }
+
+  function render() {
+    showStrip();
+    showShard();
+    showQuorum();
+    showFaults();
+    showTraining();
+    showAgents();
+    showScaling();
+    showPipeline();
+  }
+
+  async function load(path) {
+    const response = await fetch(path, { cache: "no-store" });
+    if (!response.ok) return null;
+    return response.json();
+  }
+
+  async function refresh() {
+    const meta = document.getElementById("meta");
+    const results = await Promise.allSettled(
+      ["/api/cluster", "/api/agents", "/api/board", "/api/ray"].map(load));
+    const [cluster, agents, board, ray] = results.map(r => r.status === "fulfilled" ? r.value : null);
+    state.cluster = cluster || state.cluster;
+    state.agents = agents || state.agents;
+    state.board = board || state.board;
+    state.ray = ray || state.ray;
+    const failed = results.filter(r => r.status === "rejected").length;
+    meta.textContent = failed === results.length
+      ? "This board is unreachable. Open another node's board."
+      : `Refreshed at ${new Date().toLocaleTimeString()} from this node's board`;
+    render();
+  }
+
+  async function loadStations() {
+    try {
+      const board = await load("/api/board");
+      if (!board) return;
+      document.getElementById("stations").replaceChildren(...board.rows.map(r => {
+        const option = document.createElement("option");
+        option.value = r.station_id;
+        option.label = r.name;
+        return option;
+      }));
+      const a = document.getElementById("station-a");
+      const b = document.getElementById("station-b");
+      if (!a.value && board.rows.length) a.value = board.rows[0].station_id;
+      if (!b.value && board.rows.length > 1) b.value = board.rows[board.rows.length - 1].station_id;
+      lookup();
+    } catch (error) { /* The list is only a convenience. */ }
+  }
+
+  // Today in Montreal, since station-days use the local day.
+  document.getElementById("day").value =
+    new Intl.DateTimeFormat("en-CA", { timeZone: "America/Montreal" }).format(new Date());
+  document.getElementById("shard-form").addEventListener("submit", lookup);
+  refresh();
+  loadStations();
+  setInterval(refresh, 2000);
+</script>
+</body>
+</html>

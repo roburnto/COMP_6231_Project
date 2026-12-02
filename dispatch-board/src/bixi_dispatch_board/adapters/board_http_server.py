@@ -7,10 +7,11 @@ from bixi_dispatch_board.ports.cluster_source import ClusterSource
 from bixi_dispatch_board.services.agent_refresher import AgentRefresher
 from bixi_dispatch_board.services.board_refresher import BoardRefresher
 from bixi_dispatch_board.services.cluster_refresher import ClusterRefresher
+from bixi_dispatch_board.services.ray_refresher import RayRefresher
 
 
 class BoardHttpServer(ThreadingHTTPServer):
-    """Serves the board, the Cluster View and the Agent View, each from its own refresher.
+    """Serves the board, the Cluster View, the Agent View and the demo console.
 
     Attributes:
         refresher: Source of the latest board snapshot.
@@ -20,6 +21,8 @@ class BoardHttpServer(ThreadingHTTPServer):
         cluster_page: The Cluster View page, as bytes.
         agent_refresher: Source of the latest agent snapshot.
         agents_page: The Agent View page, as bytes.
+        ray_refresher: Source of the latest Ray nodes.
+        demo_page: The demo console page, as bytes.
     """
 
     daemon_threads = True
@@ -34,6 +37,8 @@ class BoardHttpServer(ThreadingHTTPServer):
         cluster_page: bytes,
         agent_refresher: AgentRefresher,
         agents_page: bytes,
+        ray_refresher: RayRefresher,
+        demo_page: bytes,
     ) -> None:
         """Bind the server.
 
@@ -46,6 +51,8 @@ class BoardHttpServer(ThreadingHTTPServer):
             cluster_page: The Cluster View page.
             agent_refresher: Source of the latest agent snapshot.
             agents_page: The Agent View page.
+            ray_refresher: Source of the latest Ray nodes.
+            demo_page: The demo console page.
         """
         super().__init__(address, BoardRequestHandler)
         self.refresher = refresher
@@ -55,3 +62,5 @@ class BoardHttpServer(ThreadingHTTPServer):
         self.cluster_page = cluster_page
         self.agent_refresher = agent_refresher
         self.agents_page = agents_page
+        self.ray_refresher = ray_refresher
+        self.demo_page = demo_page

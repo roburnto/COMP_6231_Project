@@ -1,6 +1,7 @@
 """Coordinating a full training and forecasting run from the driver."""
 
 import logging
+import threading
 import time
 from datetime import datetime
 
@@ -15,6 +16,7 @@ from ray.util.scheduling_strategies import NodeAffinitySchedulingStrategy
 import bixi_forecasting
 from bixi_forecasting.adapters.cassandra_forecast_writer import CassandraForecastWriter
 from bixi_forecasting.adapters.cassandra_history_reader import CassandraHistoryReader
+from bixi_forecasting.adapters.cassandra_progress_reporter import CassandraProgressReporter
 from bixi_forecasting.adapters.cassandra_session import open_session
 from bixi_forecasting.domain.accuracy import Accuracy
 from bixi_forecasting.domain.group_result import GroupResult
@@ -32,6 +34,7 @@ from bixi_forecasting.services.forecast_building import (
     forecast_features,
     forecast_rows,
 )
+from bixi_forecasting.services.training_progress import TrainingProgress
 from bixi_forecasting.settings import ForecastSettings
 
 logger = logging.getLogger(__name__)
@@ -52,6 +55,7 @@ def _train(
     shards: list[list[ray.ObjectRef]],
     store: ActorHandle,
     started_at: datetime,
+    progress: TrainingProgress,
 ) -> tuple[lgb.Booster, float, int]:
     """Train one shared model across the Ray Train workers.
 
@@ -61,6 +65,8 @@ def _train(
         shards: For each worker rank, references to its parts of the training rows.
         store: The checkpoint store actor.
         started_at: When the run started, used to name the Ray Train run.
+        progress: Where the rounds done, the restarts and the Ray nodes alive are published
+            while training runs.
 
     Returns:
         The final model, the training time in seconds, and how often the group started.
@@ -74,6 +80,7 @@ def _train(
             "store": store,
             "rounds": settings.boost_rounds,
             "checkpoint_every": settings.checkpoint_every,
+            "progress_every": settings.progress_every,
             "threads": settings.cpus_per_worker,
         },
         scaling_config=ScalingConfig(
@@ -88,11 +95,46 @@ def _train(
             failure_config=FailureConfig(max_failures=settings.max_failures),
         ),
     )
+    progress.start_target(target)
+    stop = threading.Event()
+    watcher = threading.Thread(
+        target=_watch, args=(target, store, progress, stop, settings.progress_seconds)
+    )
+    watcher.start()
     began = time.monotonic()
-    trainer.fit()
+    try:
+        trainer.fit()
+    finally:
+        stop.set()
+        watcher.join()
     seconds = time.monotonic() - began
     text, _ = ray.get(store.latest.remote(target))
     return lgb.Booster(model_str=text), seconds, ray.get(store.attempts.remote(target))
+
+
+def _watch(
+    target: str,
+    store: ActorHandle,
+    progress: TrainingProgress,
+    stop: threading.Event,
+    interval_seconds: int,
+) -> None:
+    """Publish the rounds done, the worker group starts and the Ray nodes alive until stopped.
+
+    Args:
+        target: The target being trained.
+        store: The checkpoint store actor, which holds the rounds reported by rank 0.
+        progress: Where the state is published.
+        stop: Set when training ends.
+        interval_seconds: Time between two publications.
+    """
+    while not stop.wait(interval_seconds):
+        try:
+            rounds, attempts = ray.get(store.progress.remote(target), timeout=interval_seconds)
+            progress.update(rounds_done=rounds, attempts=attempts, ray_nodes=_cpu_nodes())
+        # Progress is only for display, so a failed poll is logged and tried again.
+        except Exception as error:
+            logger.warning("Could not read training progress: %s", error)
 
 
 def _evaluate(
@@ -130,11 +172,45 @@ def _evaluate(
 
 
 def run_training(settings: ForecastSettings, now: datetime) -> TrainingReport:
+    """Read, train, evaluate and forecast across the Ray cluster, publishing progress.
+
+    Args:
+        settings: The run's settings.
+        now: The current moment in UTC, used for the default forecast window.
+
+    Returns:
+        The run's report.
+    """
+    with open_session(settings.cassandra) as session:
+        progress = TrainingProgress(
+            CassandraProgressReporter(session),
+            TARGETS,
+            settings.boost_rounds,
+            settings.train_workers,
+            now,
+        )
+        progress.update()
+        try:
+            report = _run(settings, now, progress)
+        except BaseException as error:
+            progress.update(stage="failed", error=f"{type(error).__name__}: {error}"[:200])
+            raise
+        progress.update(
+            stage="done",
+            target=None,
+            forecast_rows=report.forecast_rows,
+            elapsed_seconds=round(report.elapsed_seconds, 1),
+        )
+        return report
+
+
+def _run(settings: ForecastSettings, now: datetime, progress: TrainingProgress) -> TrainingReport:
     """Read, train, evaluate and forecast across the Ray cluster.
 
     Args:
         settings: The run's settings.
         now: The current moment in UTC, used for the default forecast window.
+        progress: Where each stage is published.
 
     Returns:
         The run's report.
@@ -155,6 +231,7 @@ def run_training(settings: ForecastSettings, now: datetime) -> TrainingReport:
     # Sending the package with the job means workers never need an image rebuild for code changes.
     ray.init(runtime_env={"py_modules": [bixi_forecasting]})
     ray_nodes = _cpu_nodes()
+    progress.update(stations=len(stations), ray_nodes=ray_nodes)
     parts = settings.train_workers
     logger.info("Reading %d stations in %d tasks", len(stations), len(groups))
     read_began = time.monotonic()
@@ -190,9 +267,10 @@ def run_training(settings: ForecastSettings, now: datetime) -> TrainingReport:
     predictions: dict[str, np.ndarray] = {}
     for target in TARGETS:
         logger.info("Training %s with %d workers", target, parts)
-        booster, seconds, attempts = _train(settings, target, shards, store, now)
+        booster, seconds, attempts = _train(settings, target, shards, store, now, progress)
         result = _evaluate(target, booster, test, test_stored, seconds, attempts)
         logger.info("%s: %s", target, result.to_dict())
+        progress.finish_target(result)
         target_results.append(result)
         # Forecasts use whichever model did better on the test period.
         if result.winner == LIGHTGBM:
@@ -200,6 +278,7 @@ def run_training(settings: ForecastSettings, now: datetime) -> TrainingReport:
         else:
             predictions[target] = window_features[:, AVERAGE_COLUMNS[TARGETS.index(target)]]
 
+    progress.update(stage="forecasting")
     rows = forecast_rows(window, stations, predictions["departures"], predictions["arrivals"])
     with open_session(settings.cassandra) as session:
         writer: ForecastWriter = CassandraForecastWriter(session, settings.cassandra.concurrency)

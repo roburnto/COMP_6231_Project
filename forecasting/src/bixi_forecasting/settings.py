@@ -43,6 +43,8 @@ class ForecastSettings:
         cpus_per_worker: CPUs each training worker reserves and uses.
         boost_rounds: Trees in each model.
         checkpoint_every: Rounds between checkpoints.
+        progress_every: Rounds between progress reports for the demo console.
+        progress_seconds: Seconds between progress writes to node_registry.
         max_failures: Worker group failures tolerated before the run gives up.
         window_start: First forecast hour as Montreal local time, or None for now.
         window_hours: Hours to forecast for each station.
@@ -57,6 +59,8 @@ class ForecastSettings:
     cpus_per_worker: int
     boost_rounds: int
     checkpoint_every: int
+    progress_every: int
+    progress_seconds: int
     max_failures: int
     window_start: datetime | None
     window_hours: int
@@ -101,6 +105,8 @@ class ForecastSettings:
             cpus_per_worker=_positive_int(env, "FORECAST_CPUS_PER_WORKER", 1),
             boost_rounds=_positive_int(env, "FORECAST_BOOST_ROUNDS", 200),
             checkpoint_every=_positive_int(env, "FORECAST_CHECKPOINT_EVERY", 20),
+            progress_every=_positive_int(env, "FORECAST_PROGRESS_EVERY", 5),
+            progress_seconds=_positive_int(env, "FORECAST_PROGRESS_SECONDS", 2),
             max_failures=max_failures,
             window_start=datetime.fromisoformat(window_start) if window_start else None,
             window_hours=_positive_int(env, "FORECAST_WINDOW_HOURS", 24),
