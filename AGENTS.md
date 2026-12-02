@@ -11,6 +11,7 @@ Rules for any AI coding tool working in this repository. Read `CLAUDE.md` before
 - Ask before stopping `gbfs-feed-collector` or `gbfs-archive-uploader`, and before deleting Docker volumes. Volumes hold loaded data, and a stopped collector leaves a permanent gap in the recording.
 - Only one machine runs the collector at a time.
 - Do not assign tasks to named team members.
+- Every pull request links an issue: `Closes #n`, or `Refs #n` for the task's tracking issue listed in the Git rule of `CLAUDE.md`.
 - Everything must be able to run across multiple laptops. Paid services are allowed, with keys only in `.env`.
 - Implement only what the rubric, the proposal and the tasks in `CLAUDE.md` require, with no extra features.
 
@@ -46,6 +47,7 @@ How to file one: https://github.com/roburnto/homelab/blob/main/docs/deployment.m
 - Answer in one comment, numbered like the ask: what's done (link the commit, tag or image digest) and what isn't. If you edit the issue body, say so in a comment too.
 - Never put secret values in the issue, only variable names. Roberto puts values in 1Password.
 - Items under **From Roberto** are his; don't act on them for him. Nothing on the issue approves a live change.
+- Link both ways. A pull request here for a homelab request says `Related: roburnto/homelab#<n>`, and a comment on the request links the commit or pull request back. Always write the full `owner/repo#n`, since GitHub doesn't link a bare repo name.
 - Node 3 of the cluster runs in the homelab (`modules/bixi-node`, request #54) from the images that `.github/workflows/images.yml` publishes. When `cluster/node.yml` changes a service, its environment, mounts or ports, say so on that issue.
 
 ## Checks

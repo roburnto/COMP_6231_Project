@@ -182,7 +182,7 @@ Checked on 2026-11-09 against the live feeds and the full 2026 archive. The sche
 |Raw data|`data/raw/` is read-only input, in the format in `data/README.md`|
 |Local development|Use the one-device cluster, with real replication. Insert a small sample of rows until another task's real data arrives|
 |Cluster access|Read only `CASSANDRA_CONTACT_POINTS`, `RAY_ADDRESS` and `TRIP_DATA_DIR`, and never hard-code node addresses|
-|Git|One branch per task, and a different member reviews each pull request|
+|Git|One branch per task, and a different member reviews each pull request. Each pull request links an issue, `Closes #n` or the task's tracking issue with `Refs #n` (Task 1 #16, Task 2 #17, Task 3 #18, Task 4 #19, Task 5 #20, shared report and docs #21), and work the homelab depends on links it as `Related: roburnto/homelab#n`. The `pr-links` check enforces the link|
 |Results|Every run or experiment command writes one JSON report, like `LoadReport.to_dict` in `pipeline/`, to `results/<task>/<experiment>-<timestamp>.json`, stating whether it ran on one device or across devices (`BIXI_DEPLOYMENT=laptops`). Long-running services (writer, board, agents) append one JSON line per request to `results/<task>/<service>.jsonl` with time, operation, consistency level, success and latency. No Prometheus or Grafana. `results/` is tracked in git|
 
 ### Task 1: Data and Sharding
