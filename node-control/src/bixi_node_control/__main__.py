@@ -36,7 +36,7 @@ def main() -> None:
     registry = CassandraNodeRegistry(session, reader)
     controller = NodeController(
         settings.node_id,
-        actions_for(settings.node_number),
+        actions_for(settings.node_number, settings.allow_leave and not settings.protected),
         DockerEngine(settings.docker_socket),
         DriverRingView(session),
         JsonlAuditLog(settings.results_dir / f"console-{settings.node_number}.jsonl"),

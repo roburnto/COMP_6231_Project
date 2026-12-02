@@ -178,6 +178,7 @@
     <div class="row"><span class="big" id="sc-count">–</span><span>nodes in the ring</span></div>
     <div id="sc-own" style="margin-top:8px"></div>
     <div class="note" id="sc-note" style="margin-top:6px"></div>
+    <div class="controls" id="ctl-scaling"></div>
   </section>
 
   <section>
@@ -515,8 +516,15 @@
   async function act(nodeId, action) {
     const node = control.status[nodeId];
     const force = document.getElementById("force").checked && action.stops_cassandra;
-    const question = `${action.label} on ${nodeId}?` + (force ? "\nThis may stop QUORUM reads." : "");
-    if (!window.confirm(question)) return;
+    let typed = "";
+    if (action.confirm) {
+      typed = window.prompt(`${action.label}: ${nodeId} decommissions, streams its data to the ` +
+        `other nodes, empties its state and stops. Type ${action.confirm} to go ahead.`) || "";
+      if (typed.trim() !== action.confirm) return;
+    } else {
+      const question = `${action.label} on ${nodeId}?` + (force ? "\nThis may stop QUORUM reads." : "");
+      if (!window.confirm(question)) return;
+    }
     control.busy = true;
     renderControls();
     addLog(`${nodeId}: ${action.label}…`);
@@ -524,7 +532,7 @@
       const response = await fetch(`${node.url}/actions/${action.name}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Control-Token": document.getElementById("token").value },
-        body: JSON.stringify({ force }),
+        body: JSON.stringify({ force, confirm: typed }),
       });
       const result = await response.json();
       const text = result.message || result.error || response.statusText;
@@ -536,7 +544,7 @@
       pollControl();
     }
   }
-  function controlRows(targetId, names) {
+  function controlRows(targetId, names, onlyWith) {
     const armed = document.getElementById("armed").checked;
     const force = document.getElementById("force").checked;
     const rows = [];
@@ -549,6 +557,7 @@
         }
         continue;
       }
+      if (onlyWith && !node.actions.some(a => a.name === onlyWith)) continue;
       const actions = node.actions.filter(a => names.includes(a.name));
       const present = actions.filter(a => (node.containers[a.container] || {}).exists
         && !(a.job && seen.has(a.container)));
@@ -588,6 +597,7 @@
     controlRows("ctl-ray", ["ray-worker-stop", "ray-worker-start"]);
     controlRows("ctl-agent", ["agent-kill", "agent-start"]);
     controlRows("ctl-pipeline", ["pipeline-run"]);
+    controlRows("ctl-scaling", ["cassandra-start", "node-leave"], "node-leave");
   }
 
   function render() {

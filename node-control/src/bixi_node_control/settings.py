@@ -19,6 +19,7 @@ class ControlSettings:
         port: Port the service listens on.
         public_url: The URL a browser uses to reach it, announced in node_registry, or None.
         protected: Whether this node runs the Ray head and seed.
+        allow_leave: Whether this node may leave the ring from the console, for live scaling.
         contact_points: Nodes used to discover the cluster.
         local_dc: Name of the data centre.
         keyspace: Keyspace holding node_registry.
@@ -32,6 +33,7 @@ class ControlSettings:
     port: int
     public_url: str | None
     protected: bool
+    allow_leave: bool
     contact_points: tuple[str, ...]
     local_dc: str
     keyspace: str
@@ -88,6 +90,7 @@ class ControlSettings:
             public_url=public_url,
             protected=protected == "true"
             or (protected == "" and bool(node_ip) and ray_host == node_ip),
+            allow_leave=env.get("CONTROL_ALLOW_LEAVE", "").strip().lower() == "true",
             contact_points=points,
             local_dc=env.get("CASSANDRA_LOCAL_DC", "dc1"),
             keyspace=env.get("CASSANDRA_KEYSPACE", "bixi"),

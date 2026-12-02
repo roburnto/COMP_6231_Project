@@ -263,6 +263,8 @@ services:
       RESULTS_DIR: /results/demo
       CONTROL_PUBLIC_URL: ${CONTROL_PUBLIC_URL:-}
       CONTROL_PROTECTED: ${CONTROL_PROTECTED:-}
+      # true on the node that leaves and rejoins live in the scaling step
+      CONTROL_ALLOW_LEAVE: ${CONTROL_ALLOW_LEAVE:-false}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ../results/demo:/results/demo

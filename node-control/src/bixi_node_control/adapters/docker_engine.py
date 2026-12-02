@@ -1,6 +1,7 @@
 """Containers acted on through the Docker Engine API on the local socket."""
 
 import json
+import struct
 from collections.abc import Callable
 from http.client import HTTPConnection
 from typing import Any
@@ -17,16 +18,17 @@ class DockerEngine:
         self,
         socket_path: str = "/var/run/docker.sock",
         timeout_seconds: float = 90.0,
-        connect: Callable[[], HTTPConnection] | None = None,
+        connect: Callable[[float], HTTPConnection] | None = None,
     ) -> None:
         """Remember how to reach Docker.
 
         Args:
             socket_path: Path of Docker's socket.
             timeout_seconds: Time allowed for one request, longer than a graceful stop.
-            connect: Opens a connection, replaced in tests.
+            connect: Opens a connection with a timeout, replaced in tests.
         """
-        self._connect = connect or (lambda: UnixHttpConnection(socket_path, timeout_seconds))
+        self._timeout = timeout_seconds
+        self._connect = connect or (lambda timeout: UnixHttpConnection(socket_path, timeout))
 
     def state(self, name: str) -> ContainerState:
         """Read a container's state.
@@ -73,6 +75,34 @@ class DockerEngine:
         """
         self._act("POST", f"/containers/{quote(name)}/stop?t={int(timeout_seconds)}", name)
 
+    def exec(self, name: str, command: list[str], timeout_seconds: int) -> tuple[int, str]:
+        """Run a command inside a running container and wait for it.
+
+        Args:
+            name: The container's name.
+            command: The command and its arguments.
+            timeout_seconds: Time allowed.
+
+        Returns:
+            The exit code and the last 1,000 characters of its output.
+
+        Raises:
+            RuntimeError: If Docker refuses the request.
+        """
+        spec = {"Cmd": command, "AttachStdout": True, "AttachStderr": True}
+        status, body = self._request("POST", f"/containers/{quote(name)}/exec", spec)
+        self._check(status, body, name)
+        exec_id = json.loads(body)["Id"]
+        status, body = self._request(
+            "POST", f"/exec/{exec_id}/start", {"Detach": False, "Tty": False}, timeout_seconds
+        )
+        self._check(status, body, name)
+        output = _demultiplex(body)
+        status, body = self._request("GET", f"/exec/{exec_id}/json")
+        self._check(status, body, name)
+        code = json.loads(body).get("ExitCode")
+        return (-1 if code is None else int(code)), output[-1000:]
+
     def kill(self, name: str) -> None:
         """Kill a running container at once, as a crash would.
 
@@ -94,19 +124,31 @@ class DockerEngine:
         if status != 304:
             self._check(status, body, name)
 
-    def _request(self, method: str, path: str) -> tuple[int, bytes]:
+    def _request(
+        self,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None = None,
+        timeout_seconds: float | None = None,
+    ) -> tuple[int, bytes]:
         """Send one request.
 
         Args:
             method: The HTTP method.
             path: The API path.
+            body: A JSON body, or None.
+            timeout_seconds: Time allowed, or None for the default.
 
         Returns:
             The status and the body.
         """
-        connection = self._connect()
+        connection = self._connect(timeout_seconds or self._timeout)
+        payload = b"" if body is None else json.dumps(body).encode()
+        headers = {"Content-Length": str(len(payload))}
+        if body is not None:
+            headers["Content-Type"] = "application/json"
         try:
-            connection.request(method, path, headers={"Content-Length": "0"})
+            connection.request(method, path, body=payload, headers=headers)
             response = connection.getresponse()
             return response.status, response.read()
         finally:
@@ -131,3 +173,23 @@ class DockerEngine:
             except ValueError:
                 pass
             raise RuntimeError(f"Docker refused {name}: {message}")
+
+
+def _demultiplex(stream: bytes) -> str:
+    """Join the stdout and stderr frames of an exec without a terminal.
+
+    Args:
+        stream: Docker's multiplexed stream: frames of an 8-byte header and a payload.
+
+    Returns:
+        The output as text.
+    """
+    parts = []
+    offset = 0
+    while offset + 8 <= len(stream):
+        (size,) = struct.unpack(">I", stream[offset + 4 : offset + 8])
+        parts.append(stream[offset + 8 : offset + 8 + size])
+        offset += 8 + size
+    if offset < len(stream):
+        parts.append(stream[offset:])
+    return b"".join(parts).decode(errors="replace")

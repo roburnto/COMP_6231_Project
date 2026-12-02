@@ -384,6 +384,7 @@ With the `control` profile, each node also runs `node-control` (port 8095), and 
 - Stopping Cassandra is refused if it would leave fewer than 2 nodes up, unless "Show the QUORUM failure" is ticked.
 - Only one action runs at a time on a node, and only one job at a time on a machine.
 - Each node finds the others through `control_url` in `node_registry`, from `NODE_IP` or `CONTROL_PUBLIC_URL`. The tailnet policy already lets Roberto's devices reach port 8095, while the other nodes cannot.
+- A node started with `CONTROL_ALLOW_LEAVE=true` (node 3, for the scaling step) also offers "Leave the ring", which needs its name typed: it runs `nodetool decommission`, empties Cassandra's state once its data has streamed away, and stops the container, so "Start Cassandra" then joins it afresh and streams its share back. It is refused unless every node is up and 3 would remain. Never on the Ray head's node.
 - Every request, done or refused, is appended to `results/demo/console-<n>.jsonl`, which also marks the events for the report's figures.
 - The job buttons start existing containers, so create them once on the machine that runs them, with the same files and env file as the node: `docker compose -f cluster/node.yml -f cluster/tailnet.yml --env-file <node env> --profile jobs create trip-data-pipeline demand-forecasting`. A finished job's container is started again for the next run.
 

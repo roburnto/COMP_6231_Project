@@ -40,6 +40,19 @@ class ContainerEngine(Protocol):
         """
         ...
 
+    def exec(self, name: str, command: list[str], timeout_seconds: int) -> tuple[int, str]:
+        """Run a command inside a running container and wait for it.
+
+        Args:
+            name: The container's name.
+            command: The command and its arguments.
+            timeout_seconds: Time allowed.
+
+        Returns:
+            The exit code and the end of its output.
+        """
+        ...
+
     def kill(self, name: str) -> None:
         """Kill a running container at once, as a crash would.
 

@@ -87,6 +87,24 @@ class FakeEngine:
         self.calls.append(("kill", name))
         self.running[name] = False
 
+    def exec(self, name: str, command: list[str], timeout_seconds: int) -> tuple[int, str]:
+        """Run a command, failing a decommission when told to.
+
+        Args:
+            name: The container.
+            command: The command.
+            timeout_seconds: Ignored.
+
+        Returns:
+            The exit code and output.
+        """
+        self.calls.append(("exec " + " ".join(command), name))
+        if command[0] == "nodetool" and self.decommission_fails:
+            return 1, "error: Not enough live nodes"
+        return 0, ""
+
+    decommission_fails = False
+
 
 class FakeRing:
     """A ring with a fixed number of nodes up.
@@ -136,28 +154,35 @@ class ListAudit:
 
 
 def _controller(
-    engine: FakeEngine, up: int = 4, protected: bool = False
+    engine: FakeEngine, up: int = 4, protected: bool = False, total: int = 4
 ) -> tuple[NodeController, ListAudit]:
-    """Build node 2's controller.
+    """Build node 2's controller, which may leave the ring.
 
     Args:
         engine: The containers.
         up: Cassandra nodes up.
         protected: Whether the node runs the Ray head.
+        total: Cassandra nodes in the ring.
 
     Returns:
         The controller and its audit log.
     """
     audit = ListAudit()
     controller = NodeController(
-        "node-2", actions_for("2"), engine, FakeRing(up), audit, protected, clock=lambda: NOW
+        "node-2",
+        actions_for("2", allow_leave=True),
+        engine,
+        FakeRing(up, total),
+        audit,
+        protected,
+        clock=lambda: NOW,
     )
     return controller, audit
 
 
 def test_actions_only_name_this_nodes_containers_and_the_jobs() -> None:
     """No action reaches the collector, the Ray head or another node."""
-    containers = {action.container for action in actions_for("2")}
+    containers = {action.container for action in actions_for("2", allow_leave=True)}
 
     assert containers == {
         CASSANDRA,
@@ -290,12 +315,13 @@ class FakeConnection:
         self.sent = sent
         self._last: tuple[str, str] | None = None
 
-    def request(self, method: str, path: str, headers: dict[str, str]) -> None:
+    def request(self, method: str, path: str, body: bytes, headers: dict[str, str]) -> None:
         """Record a request.
 
         Args:
             method: The method.
             path: The path.
+            body: Ignored.
             headers: Ignored.
         """
         self._last = (method, path)
@@ -324,7 +350,7 @@ def test_docker_engine_reads_state_and_accepts_already_done() -> None:
         ("POST", f"/containers/{CASSANDRA}/stop?t=60"): FakeResponse(304, {}),
         ("POST", f"/containers/{AGENT}/kill"): FakeResponse(409, {"message": "is not running"}),
     }
-    engine = DockerEngine(connect=lambda: FakeConnection(answers, sent))
+    engine = DockerEngine(connect=lambda timeout: FakeConnection(answers, sent))
 
     state = engine.state(CASSANDRA)
     engine.stop(CASSANDRA, 60)
@@ -439,3 +465,49 @@ def test_settings_protect_the_ray_head_and_announce_the_node_address() -> None:
     assert local.protected and local.public_url == "http://127.0.0.1:8181"
     with pytest.raises(ValueError):
         ControlSettings.from_env({"CASSANDRA_CONTACT_POINTS": "a"})
+
+
+def test_leave_decommissions_empties_and_stops_after_the_typed_confirmation() -> None:
+    """Leaving needs the node's name typed, then decommissions, empties the state and stops."""
+    engine = FakeEngine({CASSANDRA: True})
+    controller, _ = _controller(engine)
+
+    unconfirmed = controller.run("node-leave")
+    left = controller.run("node-leave", confirm="node-2")
+
+    assert "Type node-2" in unconfirmed.message
+    assert left.ok
+    assert engine.calls[0] == ("exec nodetool decommission", CASSANDRA)
+    assert engine.calls[1][0].startswith("exec sh -c rm -rf /var/lib/cassandra/data")
+    assert engine.calls[2] == ("stop", CASSANDRA)
+
+
+def test_leave_needs_every_node_up_and_three_left() -> None:
+    """A decommission with a node down, or down to two nodes, is refused before it starts."""
+    engine = FakeEngine({CASSANDRA: True})
+
+    down, _ = _controller(engine, up=3)
+    small, _ = _controller(engine, up=3, total=3)
+
+    assert "needs them all" in down.run("node-leave", confirm="node-2").message
+    assert "fewer than 3" in small.run("node-leave", confirm="node-2").message
+    assert engine.calls == []
+
+
+def test_failed_decommission_keeps_the_data() -> None:
+    """If nodetool fails, nothing is emptied or stopped."""
+    engine = FakeEngine({CASSANDRA: True})
+    engine.decommission_fails = True
+    controller, _ = _controller(engine)
+
+    result = controller.run("node-leave", confirm="node-2")
+
+    assert not result.ok
+    assert "Not enough live nodes" in result.message
+    assert engine.calls == [("exec nodetool decommission", CASSANDRA)]
+
+
+def test_leave_is_offered_only_when_allowed() -> None:
+    """Only a node started with CONTROL_ALLOW_LEAVE offers to leave the ring."""
+    assert "node-leave" not in {action.name for action in actions_for("3")}
+    assert "node-leave" in {action.name for action in actions_for("3", allow_leave=True)}

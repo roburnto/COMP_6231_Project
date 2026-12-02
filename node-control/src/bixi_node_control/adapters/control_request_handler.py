@@ -47,8 +47,10 @@ class ControlRequestHandler(BaseHTTPRequestHandler):
         if not hmac.compare_digest(given.encode(), token.encode()):
             self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "Wrong or missing token"})
             return
-        force = bool(self._body().get("force"))
-        result = self.server.controller.run(path.removeprefix("/actions/"), force)
+        body = self._body()
+        force = bool(body.get("force"))
+        confirm = str(body.get("confirm") or "")
+        result = self.server.controller.run(path.removeprefix("/actions/"), force, confirm)
         status = HTTPStatus.OK if result.ok else HTTPStatus.CONFLICT
         self._send_json(status, result.to_dict())
 

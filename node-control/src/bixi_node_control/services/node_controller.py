@@ -6,7 +6,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from bixi_node_control.domain.action import KILL, START, STOP, Action
+from bixi_node_control.domain.action import KILL, LEAVE, START, STOP, Action
 from bixi_node_control.domain.action_result import ActionResult
 from bixi_node_control.ports.audit_log import AuditLog
 from bixi_node_control.ports.container_engine import ContainerEngine
@@ -14,16 +14,25 @@ from bixi_node_control.ports.ring_view import RingView
 
 # QUORUM with replication factor 3 needs 2 replicas, so the ring guard keeps 2 nodes up.
 MIN_NODES_UP = 2
+# Decommissioning streams this node's data to the others, which must still hold 3 replicas.
+MIN_NODES_AFTER_LEAVE = 3
 STOP_TIMEOUT_SECONDS = 60
+DECOMMISSION_TIMEOUT_SECONDS = 1800
+# Emptied after a decommission, so the next start bootstraps afresh instead of being refused.
+CASSANDRA_STATE = (
+    "/var/lib/cassandra/data /var/lib/cassandra/commitlog "
+    "/var/lib/cassandra/saved_caches /var/lib/cassandra/hints"
+)
 PIPELINE = "comp6231-bixi-trip-data-pipeline"
 TRAINING = "comp6231-bixi-demand-forecasting"
 
 
-def actions_for(node_number: str) -> tuple[Action, ...]:
+def actions_for(node_number: str, allow_leave: bool = False) -> tuple[Action, ...]:
     """List the actions a node offers, on its own containers only.
 
     Args:
         node_number: The node's number, as in its container names.
+        allow_leave: Whether the node may leave the ring, for the live scaling step.
 
     Returns:
         The actions, in the order the console shows them.
@@ -31,6 +40,16 @@ def actions_for(node_number: str) -> tuple[Action, ...]:
     cassandra = f"comp6231-bixi-cassandra-{node_number}"
     worker = f"comp6231-bixi-ray-worker-{node_number}"
     agent = f"comp6231-bixi-dispatch-agent-{node_number}"
+    leave = (
+        Action(
+            "node-leave",
+            "Leave the ring",
+            cassandra,
+            LEAVE,
+            stops_cassandra=True,
+            confirm=f"node-{node_number}",
+        ),
+    )
     return (
         Action("cassandra-stop", "Stop Cassandra", cassandra, STOP, stops_cassandra=True),
         Action("cassandra-start", "Start Cassandra", cassandra, START),
@@ -40,7 +59,7 @@ def actions_for(node_number: str) -> tuple[Action, ...]:
         Action("ray-worker-start", "Start Ray worker", worker, START),
         Action("pipeline-run", "Load trip data", PIPELINE, START, job=True),
         Action("training-run", "Train forecasts", TRAINING, START, job=True),
-    )
+    ) + (leave if allow_leave else ())
 
 
 class NodeController:
@@ -109,12 +128,13 @@ class NodeController:
             "error": error,
         }
 
-    def run(self, name: str, force: bool = False) -> ActionResult:
+    def run(self, name: str, force: bool = False, confirm: str = "") -> ActionResult:
         """Run one action unless a guard refuses it.
 
         Args:
             name: The action's name.
             force: Whether to stop Cassandra even below two nodes up, to show QUORUM failing.
+            confirm: The text the person typed, for actions that ask for one.
 
         Returns:
             What happened. It is also written to the audit log.
@@ -129,7 +149,11 @@ class NodeController:
             result = ActionResult(at, self._node_id, name, False, "Another action is running")
         else:
             try:
-                result = self._run(action, force, at)
+                if action.confirm is not None and confirm.strip() != action.confirm:
+                    message = f"Type {action.confirm} to confirm"
+                    result = ActionResult(at, self._node_id, name, False, message)
+                else:
+                    result = self._run(action, force, at)
             finally:
                 self._lock.release()
         result = ActionResult(
@@ -159,6 +183,8 @@ class NodeController:
         if refusal is not None:
             return ActionResult(at, self._node_id, action.name, False, refusal, force)
         try:
+            if action.operation == LEAVE:
+                return self._leave(action, at)
             if action.operation == STOP:
                 self._engine.stop(action.container, STOP_TIMEOUT_SECONDS)
             elif action.operation == KILL:
@@ -171,6 +197,32 @@ class NodeController:
         return ActionResult(
             at, self._node_id, action.name, True, f"{verb} {action.container}", force
         )
+
+    def _leave(self, action: Action, at: datetime) -> ActionResult:
+        """Decommission Cassandra, empty its state and stop it.
+
+        Args:
+            action: The leave action.
+            at: When the request arrived.
+
+        Returns:
+            What happened.
+        """
+        code, output = self._engine.exec(
+            action.container, ["nodetool", "decommission"], DECOMMISSION_TIMEOUT_SECONDS
+        )
+        if code != 0:
+            message = f"nodetool decommission failed ({code}): {output.strip()[-300:]}"
+            return ActionResult(at, self._node_id, action.name, False, message)
+        code, output = self._engine.exec(
+            action.container, ["sh", "-c", f"rm -rf {CASSANDRA_STATE}"], STOP_TIMEOUT_SECONDS
+        )
+        if code != 0:
+            message = f"Decommissioned, but emptying its state failed ({code}): {output.strip()}"
+            return ActionResult(at, self._node_id, action.name, False, message)
+        self._engine.stop(action.container, STOP_TIMEOUT_SECONDS)
+        message = f"Decommissioned and stopped {action.container}. Start it to join afresh"
+        return ActionResult(at, self._node_id, action.name, True, message)
 
     def _refusal(self, action: Action, force: bool) -> str | None:
         """Find the reason an action may not run now.
@@ -207,6 +259,13 @@ class NodeController:
                         return f"{other} is running, and only one job runs at a time"
                 except (OSError, RuntimeError) as failure:
                     return f"Docker: {failure}"
+        if action.operation == LEAVE:
+            up, total = self._ring.counts()
+            if up < total:
+                return f"Only {up} of {total} nodes are up, and a decommission needs them all"
+            if total - 1 < MIN_NODES_AFTER_LEAVE:
+                return f"Leaving would leave {total - 1} nodes, fewer than 3 replicas need"
+            return None
         if action.stops_cassandra and not force:
             up, _total = self._ring.counts()
             if up - 1 < MIN_NODES_UP:

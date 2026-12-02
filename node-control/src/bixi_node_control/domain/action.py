@@ -6,6 +6,7 @@ from typing import Any
 STOP = "stop"
 START = "start"
 KILL = "kill"
+LEAVE = "leave"
 
 
 @dataclass(frozen=True)
@@ -16,9 +17,11 @@ class Action:
         name: The action's name in requests, such as "cassandra-stop".
         label: The button's text.
         container: The container acted on.
-        operation: STOP, START or KILL.
+        operation: STOP, START, KILL or LEAVE, which decommissions Cassandra, empties its data
+            and stops it, so its next start joins the ring afresh.
         stops_cassandra: Whether it takes this node's Cassandra down, so the ring guard applies.
         job: Whether it starts a batch job, of which only one may run at a time.
+        confirm: Text the console must send back, typed by the person, or None.
     """
 
     name: str
@@ -27,6 +30,7 @@ class Action:
     operation: str
     stops_cassandra: bool = False
     job: bool = False
+    confirm: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the action to JSON-compatible values.
@@ -41,4 +45,5 @@ class Action:
             "operation": self.operation,
             "stops_cassandra": self.stops_cassandra,
             "job": self.job,
+            "confirm": self.confirm,
         }
