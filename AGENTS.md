@@ -10,7 +10,7 @@ Rules for any AI coding tool working in this repository. Read `CLAUDE.md` before
 - Treat `data/raw/` as read-only input.
 - Ask before stopping `gbfs-feed-collector` or `gbfs-archive-uploader`, and before deleting Docker volumes. Volumes hold loaded data, and a stopped collector leaves a permanent gap in the recording.
 - Only one machine runs the collector at a time.
-- The `images` workflow, which builds the node images, runs only when started by hand, to save Roberto's Actions minutes. Never give it `push`, `pull_request` or `schedule` triggers, and never start it unless Roberto asks.
+- GitHub Actions workflows run only when started by hand, to save Roberto's Actions minutes. Never add `push`, `pull_request` or `schedule` triggers, and never start a workflow unless Roberto asks.
 - Do not assign tasks to named team members.
 - Every pull request links an issue: `Closes #n`, or `Refs #n` for the task's tracking issue listed in the Git rule of `CLAUDE.md`.
 - Everything must be able to run across multiple laptops. Paid services are allowed, with keys only in `.env`.
