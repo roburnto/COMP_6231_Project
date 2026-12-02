@@ -1,12 +1,11 @@
-# Builds the node images and, on main, publishes them to GHCR tagged with the commit they were
-# built from, so a node outside this repo (the homelab's node 3) runs without building.
+# Builds the node images and, when run on main, publishes them to GHCR tagged with the commit
+# they were built from, so a node outside this repo (the homelab's node 3) runs without building.
 # The Docker builds run each component's tests, so a failing test fails the workflow.
+# It runs only when started by hand (Actions > images > Run workflow), to save Actions minutes.
+# Run it on a branch to build and test without publishing.
 name: images
 
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -19,7 +18,7 @@ concurrency:
 
 env:
   REGISTRY: ghcr.io/roburnto
-  PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+  PUBLISH: ${{ github.ref == 'refs/heads/main' }}
 
 jobs:
   build:
@@ -65,6 +64,7 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+          # A cache outage only slows the build down, rather than failing it.
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }},ignore-error=true
       - if: env.PUBLISH == 'true'
         run: echo "| comp6231-bixi-${{ matrix.name }} | \`${{ github.sha }}\` | \`${{ steps.build.outputs.digest }}\` |" >> "$GITHUB_STEP_SUMMARY"

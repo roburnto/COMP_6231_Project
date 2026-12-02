@@ -21,7 +21,7 @@ Raw data collection, the cluster setup, the trip pipeline, the live Cassandra wr
 |`dispatch-board/`|Page ranking stations at risk, reading at `QUORUM` with a fallback to `ONE`, and the Cluster View at `/cluster`. Runs on every node|Container `comp6231-bixi-dispatch-board-N`|
 |`dispatch-agents/`|Agent containers and the optional local model (Task 5). Zone agents, contract net, the anomaly agent and the replay scorer built. One agent per node, and a model on any node with the `model` profile|Containers `comp6231-bixi-dispatch-agent-N` and `comp6231-bixi-local-llm-N`, and service `dispatch-replay-scorer`, profile `tools`|
 |`results/`|JSON run reports for the report. Per-request `*.jsonl` logs are not tracked|None|
-|`.github/workflows/images.yml`|Builds the node images on every pull request, and on `main` publishes them to `ghcr.io/roburnto/comp6231-bixi-{cassandra,ray,collector,board,agent}`, tagged with the commit, for the homelab's node 3|None|
+|`.github/workflows/images.yml`|Builds the node images when started by hand, and when run on `main` publishes them to `ghcr.io/roburnto/comp6231-bixi-{cassandra,ray,collector,board,agent}`, tagged with the commit, for the homelab's node 3|None|
 |`AGENTS.md`, `.claude/`|Rules for AI tools, plus shared Claude Code permissions, skills and a review agent|None|
 |`data/raw/gbfs/`|Collector output, not tracked by git|None|
 |`data/raw/trip_history/`|Trip CSVs for 2025 and 2026, placed by hand, not tracked by git|None|
@@ -182,7 +182,7 @@ Checked on 2026-11-09 against the live feeds and the full 2026 archive. The sche
 |Raw data|`data/raw/` is read-only input, in the format in `data/README.md`|
 |Local development|Use the one-device cluster, with real replication. Insert a small sample of rows until another task's real data arrives|
 |Cluster access|Read only `CASSANDRA_CONTACT_POINTS`, `RAY_ADDRESS` and `TRIP_DATA_DIR`, and never hard-code node addresses|
-|Git|One branch per task, and a different member reviews each pull request. Each pull request links an issue, `Closes #n` or the task's tracking issue with `Refs #n` (Task 1 #16, Task 2 #17, Task 3 #18, Task 4 #19, Task 5 #20, shared report and docs #21), and work the homelab depends on links it as `Related: roburnto/homelab#n`. The `pr-links` check enforces the link|
+|Git|One branch per task, and a different member reviews each pull request. Each pull request links an issue, `Closes #n` or the task's tracking issue with `Refs #n` (Task 1 #16, Task 2 #17, Task 3 #18, Task 4 #19, Task 5 #20, shared report and docs #21), and work the homelab depends on links it as `Related: roburnto/homelab#n`. The `pr-links` workflow checks the link when started by hand with the pull request's number|
 |Results|Every run or experiment command writes one JSON report, like `LoadReport.to_dict` in `pipeline/`, to `results/<task>/<experiment>-<timestamp>.json`, stating whether it ran on one device or across devices (`BIXI_DEPLOYMENT=laptops`). Long-running services (writer, board, agents) append one JSON line per request to `results/<task>/<service>.jsonl` with time, operation, consistency level, success and latency. No Prometheus or Grafana. `results/` is tracked in git|
 
 ### Task 1: Data and Sharding
