@@ -45,6 +45,9 @@ jobs:
           - name: control
             context: .
             file: node-control/Dockerfile
+          - name: time-sync
+            context: cluster/time-sync
+            file: cluster/time-sync/Dockerfile
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3

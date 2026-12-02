@@ -6,7 +6,7 @@
 #   lan.yml         one node per VM with host networking, on the machine's real address
 #
 # Every node runs: a Cassandra node, a Ray worker, the GBFS collector (polling only while it
-# holds the collector role), the dispatch board and a dispatch agent.
+# holds the collector role), the dispatch board, a dispatch agent and a clock sync.
 # Profiles add more:
 #   seed     the Ray head and the schema, on the first node, like Cassandra's seeds
 #   model    a local LLM, on any node with about 4 GB to spare
@@ -96,6 +96,27 @@ services:
       timeout: 15s
       retries: 40
       start_period: 60s
+
+  # Keeps the clock of the kernel this node runs on in step with NTP, on any machine. Cassandra
+  # drops writes from a node whose clock is more than its 2 s write timeout behind. Healthy once
+  # the clock is synchronised and within 0.5 s. Nodes sharing a machine each run one, on the same
+  # servers, so they agree.
+  time-sync:
+    image: comp6231-bixi/time-sync:0.1
+    build: time-sync
+    container_name: comp6231-bixi-time-sync-${NODE_NUMBER}
+    restart: unless-stopped
+    environment:
+      TIME_SYNC_ARGS: ${TIME_SYNC_ARGS:-}
+    tmpfs:
+      - /var/lib/chrony:mode=0750
+      - /run/chrony:mode=0750
+    mem_limit: 32m
+    logging: *capped-logs
+    <<: *hardened
+    # Setting the clock is the one privilege it needs.
+    cap_add:
+      - SYS_TIME
 
   ray-worker:
     <<: *ray-node
