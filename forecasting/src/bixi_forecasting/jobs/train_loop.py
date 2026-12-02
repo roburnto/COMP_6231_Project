@@ -57,7 +57,10 @@ def train_per_worker(config: dict[str, Any]) -> None:
         return
     network = get_network_params()
     if config["listen_port"]:
-        network = pin_listen_ports(network, rank, config["listen_port"])
+        slot = ray.get(store.port_slot.remote(str(network["machines"])))
+        network = pin_listen_ports(
+            network, rank, config["listen_port"], config["listen_ports"], slot
+        )
     params = {
         **training_params(config["threads"]),
         "tree_learner": "data",

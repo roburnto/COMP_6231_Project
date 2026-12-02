@@ -14,6 +14,8 @@ class CheckpointStore:
         self._models: dict[str, tuple[str, int]] = {}
         self._attempts: dict[str, int] = {}
         self._rounds: dict[str, int] = {}
+        self._groups = 0
+        self._machines = ""
 
     def save(self, target: str, model: str, rounds: int) -> None:
         """Store a model unless a model with more rounds is already stored.
@@ -78,3 +80,22 @@ class CheckpointStore:
             The rounds last reported and the number of worker group starts.
         """
         return self._rounds.get(target, 0), self._attempts.get(target, 0)
+
+    def port_slot(self, machines: str) -> int:
+        """Number the worker group that holds these machines, for its listen ports.
+
+        Ray picks new random ports for every worker group it starts, so the machines
+        string is the same for every worker of one group and differs from the group
+        before. The count runs across targets, so the next target also moves on.
+
+        Args:
+            machines: The group's "address:port" list from Ray.
+
+        Returns:
+            The group's number, counted from 0.
+        """
+        if machines != self._machines:
+            if self._machines:
+                self._groups += 1
+            self._machines = machines
+        return self._groups

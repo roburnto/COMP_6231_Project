@@ -295,6 +295,8 @@ Each run writes a report to `results/task-3/training-<time>.json`. Pass settings
 |`FORECAST_TRAIN_WORKERS`|`4`|Ray workers that train the model|
 |`FORECAST_TEST_START`, `FORECAST_TEST_END`|`2026-08-01`, `2026-09-01`|Held-out month for accuracy|
 |`FORECAST_MAX_FAILURES`|`3`|Worker failures tolerated before training gives up|
+|`FORECAST_LISTEN_PORT`, `FORECAST_LISTEN_PORTS`|`10030`, `2`|Ports LightGBM's workers talk on. A restarted worker group moves to the next port, since the failed group's port can stay bound for a while|
+|`FORECAST_WORKER_MEMORY_BYTES`|`0`|Memory each training worker reserves from Ray. A node whose Ray worker has less, such as a 1 GB node, gets no training worker|
 
 ## Writing station status to Cassandra
 
