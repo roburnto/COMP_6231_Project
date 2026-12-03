@@ -140,13 +140,13 @@ Keys are chosen so that one query reads one partition. History is partitioned by
 
 \subsection{Horizontal Scaling}
 
-Every node is started from one definition, so scaling out means starting one more copy of it. Figure~\ref{fig:scaling} shows a join and a leave. A new Cassandra node takes token ranges from the others and streams the data for them, and each node's share of the data falls. A new agent finds unclaimed zones and suspects and takes its share of them. A node leaves by decommissioning: it streams its ranges back to the remaining nodes before it stops, and its agent's leases expire and pass to the others. Neither a join nor a leave stops the service. The board and the agents keep reading throughout, since the ring changes ownership range by range.
+Every node is started from one definition, so scaling out means starting one more copy of it. Figure~\ref{fig:scaling} shows a join and a leave. A new Cassandra node learns the ring by gossip, takes token ranges from the others and streams the data for them, and each node's share of the data falls from $3/N$ to $3/(N+1)$. A node leaves by decommissioning: it streams its ranges to their new owners before it stops. The agents scale separately from the storage. Each agent aims for a fair share of the zones, the number of zones divided by the live agents, so when an agent starts the others release zones for it, and when an agent stops its leases expire and the others claim them, each claim a lightweight transaction. Neither a join nor a leave stops the service. The board and the agents keep reading throughout, since the ring changes ownership range by range.
 
 \begin{figure}
   \centering
-  \includegraphics[width=\columnwidth,height=0.33\textheight,keepaspectratio]{build/diagrams/scaling.pdf}
-  \caption{UML sequence diagram of a node joining and later leaving the ring, and of the agents following it.}
-  \Description{A new node gossips with the seed, takes tokens, receives streamed data, becomes normal, and its agent takes zone leases; on leave it decommissions, streams its ranges away, and its leases pass to other agents.}
+  \includegraphics[width=\columnwidth]{build/diagrams/scaling.pdf}
+  \caption{UML sequence diagram of a node joining and later leaving the ring, and of the agents rebalancing zones when an agent is added or removed.}
+  \Description{A new node gossips with the existing nodes, takes tokens, receives streamed data and becomes normal; on leave it decommissions and streams its ranges to new owners. Agents compute a fair share of zones and release or claim zones by lightweight transaction.}
   \label{fig:scaling}
 \end{figure}
 
@@ -154,29 +154,27 @@ Every node is started from one definition, so scaling out means starting one mor
 
 Every keyspace has a replication factor of 3. Writes and reads use \texttt{QUORUM}: a write succeeds once 2 of the 3 replicas acknowledge it, and a read asks 2 replicas and returns the newest value. Because $2 + 2 > 3$, every quorum read overlaps the last quorum write in at least one replica~\cite{gifford1979quorum}, so the board and the agents always see the latest state. Figure~\ref{fig:write} follows one write with one replica down: the coordinator stores a hint for the missing replica and replays it when that replica returns. A read, in Figure~\ref{fig:read}, fetches the row from one replica and only a hash from another. If they disagree, the newest write wins and is copied to the stale replica.
 
-\begin{figure*}
+\begin{figure}
   \centering
-  \begin{minipage}[t]{0.49\textwidth}
-    \centering
-    \includegraphics[width=\linewidth,height=0.4\textheight,keepaspectratio]{build/diagrams/replication-write.pdf}
-    \caption{UML sequence diagram of one \texttt{QUORUM} write. The coordinator hashes the key to its 3 replicas, answers after 2 acknowledgements, and later replays a hint to the replica that was down.}
-    \Description{The collector writes to a coordinator, which hashes the key to three replicas, gets two acknowledgements, answers success, and later replays a hint to the replica that was down.}
-    \label{fig:write}
-  \end{minipage}\hfill
-  \begin{minipage}[t]{0.49\textwidth}
-    \centering
-    \includegraphics[width=\linewidth,height=0.4\textheight,keepaspectratio]{build/diagrams/replication-read.pdf}
-    \caption{UML sequence diagram of one \texttt{QUORUM} read, with read repair when the two replicas disagree.}
-    \Description{A reader asks a coordinator, which sends a full read to one replica and a digest read to another, and repairs the stale replica if the digests differ.}
-    \label{fig:read}
-  \end{minipage}
-\end{figure*}
+  \includegraphics[width=\columnwidth]{build/diagrams/replication-write.pdf}
+  \caption{UML sequence diagram of one \texttt{QUORUM} write. The coordinator hashes the key to its 3 replicas, answers after 2 acknowledgements, and later replays a hint to the replica that was down.}
+  \Description{A writer sends a row to a coordinator, which hashes the key to three replicas, gets two acknowledgements, answers success, and later replays a hint to the replica that was down.}
+  \label{fig:write}
+\end{figure}
+
+\begin{figure}
+  \centering
+  \includegraphics[width=\columnwidth]{build/diagrams/replication-read.pdf}
+  \caption{UML sequence diagram of one \texttt{QUORUM} read, with read repair when the two replicas disagree.}
+  \Description{A reader asks a coordinator, which sends a full read to one replica and a digest read to another, and repairs the stale replica if the digests differ.}
+  \label{fig:read}
+\end{figure}
 
 Because the agents' memory is ordinary replicated tables, every agent sees the same plans, trades and leases. The agents coordinate through it in two ways. Leases on zones, suspects and the collector role are Cassandra lightweight transactions, which run Paxos~\cite{lamport2001paxos} among the replicas, so two agents can never hold the same lease. Figure~\ref{fig:lease} shows a lease being claimed, renewed and taken over. Trades between zones follow the contract-net protocol~\cite{smith1980contractnet}: a zone that is still short posts a call, agents holding other zones bid, and the poster awards one bid, again with a lightweight transaction, so two agents can never both win.
 
 \begin{figure}
   \centering
-  \includegraphics[width=\columnwidth,height=0.5\textheight,keepaspectratio]{build/diagrams/lease-failover.pdf}
+  \includegraphics[width=\columnwidth]{build/diagrams/lease-failover.pdf}
   \caption{UML sequence diagram of a lease, here the collector role, claimed by one lightweight transaction whose Paxos steps each need a quorum of replicas, renewed every cycle, and taken over by a standby after its holder stops. The agents' zone and suspect leases work the same way.}
   \Description{Node A claims the collector role through Paxos, node B's claim is refused, node A polls and renews until it stops, and after the lease expires node B claims the role and resumes polling after the last stored snapshot.}
   \label{fig:lease}
@@ -211,7 +209,7 @@ The demonstration follows one rush-hour story and lasts five minutes, after a fi
 
 \textbf{Step 1: Sharding.} The presenter asks where two stations' data for today is stored. The console shows the token ranges and the three replica nodes of each key, read from the cluster's own metadata, and the two keys land on different sets of nodes. It also shows the zones spread over the agents.
 
-\textbf{Step 2: Horizontal scaling.} The ring now has five nodes, and every node's share of the data has fallen from about 75\% to about 60\%. Node~3's agent holds zones of its own. The presenter then asks node~3 to leave. While it streams its ranges back, the next step runs, and afterwards the shares grow back and node~3's zones pass to the other agents, with no downtime either way.
+\textbf{Step 2: Horizontal scaling.} The ring now has five nodes, and every node's share of the data has fallen from about 75\% to about 60\%. The agents have spread the zones evenly over themselves. The presenter then asks node~3 to leave. While it streams its ranges to the other nodes, the next step runs, and afterwards the shares grow back, with no downtime either way.
 
 \textbf{Step 3: Replication.} The console shows the replication factor and the live count of quorum reads per minute, with none failing, while node~3 is leaving. The presenter explains why a quorum read sees the latest write, using the agents' shared plans and trades as the example.
 
