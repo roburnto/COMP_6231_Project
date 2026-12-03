@@ -2,7 +2,7 @@
 
 import uuid
 from collections.abc import Sequence
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
@@ -62,6 +62,29 @@ def tender(bidder: str, **values: Any) -> SimpleNamespace:
     return SimpleNamespace(tender_id=CALL, bidder=bidder, **({c: None for c in columns} | values))
 
 
+def ai_row(agent: str, calls: int, p50: float, p95: float, age_s: int) -> SimpleNamespace:
+    """Build an agent_ai_metrics row.
+
+    Args:
+        agent: The agent.
+        calls: Its calls today, and half that many asks with one fallback.
+        p50: Median latency.
+        p95: 95th percentile latency.
+        age_s: Seconds since it was written.
+
+    Returns:
+        The row.
+    """
+    updated = NOW.replace(tzinfo=None) - timedelta(seconds=age_s)
+    return SimpleNamespace(
+        agent=agent, updated_at=updated, model="gemini via openrouter.ai", consistency="QUORUM",
+        calls=calls, failures=1, asks=calls // 2, fallbacks=1, prompt_tokens=1000 * calls,
+        completion_tokens=100 * calls, cost_usd=0.01 * calls, calls_last_minute=calls // 10,
+        tokens_last_minute=500, p50_ms=p50, p95_ms=p95, breaker_open=False,
+        calls_by_task={"anomaly": calls}, fallback_reasons={"timeout": 1},
+    )  # fmt: skip
+
+
 class FakeReader:
     """Answers scans and per-zone plan reads, failing at chosen levels.
 
@@ -101,6 +124,8 @@ class FakeReader:
                 lease("suspect:2026-12-01:660", "node-1", 41),
                 lease("suspect:2026-12-01:166", "node-2", 30000),
             ]
+        if "agent_ai_metrics" in statement:
+            return [ai_row("node-2", 20, 30.0, 900.0, 0), ai_row("node-1", 10, 50.0, 400.0, 600)]
         if "station_anomalies" in statement:
             return [
                 SimpleNamespace(
@@ -233,3 +258,30 @@ def test_a_failed_tender_read_leaves_out_only_the_trades() -> None:
 
     assert view["tenders"] == [] and view["tenders_error"] == "the tender read failed"
     assert len(view["zones"]) == 2 and view["consistency"] == "QUORUM" and not view["stale"]
+
+
+def test_ai_metrics_per_agent_and_totals() -> None:
+    """Each agent's AI row shows, and the totals add the day but count only live agents' minute."""
+    view = CassandraAgentSource(FakeSession(), FakeReader()).read("QUORUM", DAY, NOW).to_dict()
+
+    ai = view["ai"]
+    assert [(a["agent"], a["reporting"]) for a in ai["agents"]] == [
+        ("node-1", False),
+        ("node-2", True),
+    ]
+    assert ai["agents"][1]["fallback_rate"] == 0.1
+    totals = ai["totals"]
+    assert (totals["calls"], totals["asks"], totals["fallbacks"]) == (30, 15, 2)
+    assert totals["cost_usd"] == 0.3 and totals["calls_last_minute"] == 2
+    assert totals["p95_ms_worst"] == 900.0 and totals["agents_reporting"] == 1
+    assert totals["fallback_reasons"] == {"timeout": 2}
+
+
+def test_ai_endpoint_gives_only_the_metrics_with_the_read_level() -> None:
+    """/api/ai's body is the metrics beside the snapshot's time, level and stale marker."""
+    snapshot = CassandraAgentSource(FakeSession(), FakeReader()).read("ONE", DAY, NOW)
+
+    body = snapshot.ai_dict()
+
+    assert set(body) == {"generated_at", "consistency", "stale", "error", "ai"}
+    assert body["consistency"] == "ONE" and body["stale"]

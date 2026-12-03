@@ -94,3 +94,19 @@ def test_failures_raise_model_unavailable(answer: Any) -> None:
     """Refusals, rate limits, timeouts and replies without a message all mean no model."""
     with pytest.raises(ModelUnavailableError):
         _model(FakeOpener(answer)).chat([{"role": "user", "content": "hi"}], [])
+
+
+def test_openrouter_is_asked_for_the_cost_which_is_read_back() -> None:
+    """OpenRouter gets usage accounting, and the reported cost reaches the reply."""
+    opener = FakeOpener(
+        {**REPLY, "usage": {"prompt_tokens": 1, "completion_tokens": 1, "cost": 0.0003}}
+    )
+    other = FakeOpener(REPLY)
+
+    reply = OpenAiChatModel("https://openrouter.ai/api/v1", "m", "k", 30, urlopen=opener).chat(
+        [{"role": "user", "content": "hi"}], []
+    )
+    plain = _model(other).chat([{"role": "user", "content": "hi"}], [])
+
+    assert opener.requests[0][1]["usage"] == {"include": True} and reply.cost_usd == 0.0003
+    assert "usage" not in other.requests[0][1] and plain.cost_usd is None

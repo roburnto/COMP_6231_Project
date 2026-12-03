@@ -42,6 +42,12 @@ class BoardRequestHandler(BaseHTTPRequestHandler):
             self._send_snapshot(self.server.cluster_refresher.snapshot())
         elif url.path == "/api/agents":
             self._send_snapshot(self.server.agent_refresher.snapshot())
+        elif url.path == "/api/ai":
+            snapshot = self.server.agent_refresher.snapshot()
+            if snapshot is None:
+                self._send_snapshot(None)
+            else:
+                self._send_json(HTTPStatus.OK, snapshot.ai_dict())
         elif url.path == "/api/ray":
             self._send_snapshot(self.server.ray_refresher.snapshot())
         elif url.path == "/api/stations":

@@ -218,6 +218,27 @@ def main() -> None:
         settings.ai_metrics_seconds,
     ).start(stop)
     logger.info("AI reviews and trades use %s", asker.label or "the rules only (no key set)")
+    contract_net = ContractNet(
+        CassandraTenderStore(session, reader, settings.tender_ttl_seconds),
+        report,
+        settings.truck_capacity,
+        settings.max_move_m,
+        settings.calls_per_zone,
+        settings.cycle_seconds,
+        settings.tender_ttl_seconds,
+    )
+    zone_source = CassandraZoneSource(session, reader)
+    agent = ZoneAgent(
+        zone_source,
+        leases,
+        planner,
+        CassandraPlanSink(session, reader),
+        contract_net,
+        zone_map,
+        report,
+        settings.cycle_seconds,
+        settings.forecast_hour,
+    )
     roles = RoleSettings.from_env(os.environ)
     registry = CassandraNodeRegistry(session, reader)
     node_id = roles.node_id or settings.agent_id

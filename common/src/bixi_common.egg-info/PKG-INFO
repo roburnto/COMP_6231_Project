@@ -1,0 +1,8 @@
+Metadata-Version: 2.4
+Name: bixi-common
+Version: 0.1.0
+Summary: Shared Cassandra connection, request logging and environment parsing for the BIXI services.
+Requires-Python: >=3.13
+Requires-Dist: cassandra-driver==3.30.1
+Provides-Extra: test
+Requires-Dist: pytest==8.4.2; extra == "test"
