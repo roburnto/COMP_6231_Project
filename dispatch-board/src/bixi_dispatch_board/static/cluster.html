@@ -1,95 +1,101 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-bs-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BIXI Cluster View</title>
+<link rel="stylesheet" href="/assets/tabler.min.css">
+<link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/app.js"></script>
 <style>
-  :root {
-    --bg: #f7f7f5; --fg: #1d1d1b; --muted: #6b6b66; --line: #dcdcd6; --panel: #ffffff;
-    --down: #b3261e; --ok: #2e7d32; --mark: #fff3c4; --bar: #1f5fbf;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #161615; --fg: #ececea; --muted: #a0a09a; --line: #34342f; --panel: #1e1e1c;
-      --down: #ff8a80; --ok: #81c784; --mark: #4a3f14; --bar: #82b1ff; }
-  }
-  body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg);
-    font: 14px/1.4 system-ui, sans-serif; }
-  h1 { font-size: 20px; margin: 0 0 4px; }
-  h2 { font-size: 15px; margin: 0 0 8px; }
-  a { color: var(--bar); }
-  .meta, .note { color: var(--muted); }
-  .meta { margin-bottom: 12px; }
-  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
-  section { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px; }
-  .wrap { overflow-x: auto; }
-  table { border-collapse: collapse; width: 100%; }
-  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
-  .up { color: var(--ok); font-weight: 600; }
-  .down { color: var(--down); font-weight: 600; }
-  tr.replica td { background: var(--mark); }
-  .big { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .bar { height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; margin: 6px 0; }
-  .bar div { height: 100%; background: var(--bar); width: 0; }
-  form { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-  input, button { font: inherit; padding: 4px 6px; }
+  tr.replica td { background: color-mix(in srgb, var(--bx-a) 16%, transparent); }
+  .own { display: grid; grid-template-columns: 1fr 4.5em; gap: 8px; align-items: center; min-width: 140px; }
 </style>
 </head>
 <body>
-<main>
-<h1>BIXI Cluster View</h1>
-<div class="meta"><span id="meta">Waiting for the first refresh…</span> · <a href="/">Dispatch board</a> · <a href="/agents">Agent View</a></div>
-<div class="grid">
-  <section>
-    <h2>Cassandra ring <span class="note" id="ring-summary"></span></h2>
-    <div class="wrap" tabindex="0"><table>
-      <thead><tr><th>Address</th><th>State</th><th>Rack</th>
-        <th class="num">Tokens</th><th class="num">Owns (effective)</th></tr></thead>
-      <tbody id="hosts"></tbody>
-    </table></div>
-    <p class="note">As the driver sees it. A joining node appears once it finishes streaming,
-      and every node's share drops.</p>
-  </section>
-  <section>
-    <h2>Replicas of a station-day</h2>
-    <form id="replica-form">
-      <input id="station" list="stations" placeholder="Station ID" required size="12">
-      <datalist id="stations"></datalist>
-      <input id="day" type="date" required aria-label="Day">
-      <button>Find replicas</button>
-    </form>
-    <div id="replicas" class="note">The nodes holding a partition of station_status_history,
-      like nodetool getendpoints. They are highlighted in the ring.</div>
-  </section>
-  <section>
-    <h2>This board's reads <span class="note" id="window"></span></h2>
-    <div class="wrap" tabindex="0"><table>
-      <thead><tr><th>Level</th><th class="num">Succeeded</th><th class="num">Failed</th><th>Errors</th></tr></thead>
-      <tbody id="requests"></tbody>
-    </table></div>
-  </section>
-  <section>
-    <h2>Live writer</h2>
-    <div id="writer" class="note">No live writer is reporting.</div>
-    <h2 style="margin-top:12px">Trip pipeline</h2>
-    <div id="pipeline" class="note">No load is running.</div>
-  </section>
-  <section style="grid-column: 1 / -1">
-    <h2>Nodes and roles <span class="note">(node_registry)</span></h2>
-    <div class="wrap" tabindex="0"><table>
-      <thead><tr><th>Node</th><th>Roles</th><th>Offers</th><th class="num">Last seen</th></tr></thead>
-      <tbody id="nodes"></tbody>
-    </table></div>
-  </section>
+<header id="shell"></header>
+<main class="page-body mt-3">
+<div class="container-xl">
+  <div class="mb-3">
+    <h1 class="page-title m-0">Cluster</h1>
+    <div class="page-pretitle-plain" id="meta">Waiting for the first refresh…</div>
+  </div>
+  <div class="row row-cards">
+    <div class="col-lg-7">
+      <section class="card h-100" aria-labelledby="h-ring">
+        <div class="card-header"><h2 class="card-title m-0" id="h-ring">Cassandra ring</h2>
+          <span class="ms-auto bx-label" id="ring-summary"></span></div>
+        <div class="table-responsive" tabindex="0">
+          <table class="table table-vcenter card-table">
+            <thead><tr><th>Node</th><th>State</th><th class="num">Tokens</th><th>Owns, counting replicas</th></tr></thead>
+            <tbody id="hosts"></tbody>
+          </table>
+        </div>
+        <div class="card-footer bx-label">As the driver sees it. A joining node appears once it finishes
+          streaming, and every node's share drops.</div>
+      </section>
+    </div>
+    <div class="col-lg-5">
+      <section class="card h-100" aria-labelledby="h-rep">
+        <div class="card-header"><h2 class="card-title m-0" id="h-rep">Where a station-day is stored</h2></div>
+        <div class="card-body">
+          <form id="replica-form" class="d-flex flex-wrap gap-2 mb-3">
+            <input id="station" list="stations" class="form-control" style="width:9em" placeholder="Station ID"
+              aria-label="Station ID" required>
+            <datalist id="stations"></datalist>
+            <input id="day" type="date" class="form-control" style="width:auto" required aria-label="Day">
+            <button class="btn btn-primary">Find replicas</button>
+          </form>
+          <div id="replicas" class="bx-label">The nodes holding one partition of station_status_history,
+            like <code>nodetool getendpoints</code>. They are highlighted in the ring.</div>
+        </div>
+      </section>
+    </div>
+    <div class="col-lg-6">
+      <section class="card h-100" aria-labelledby="h-reads">
+        <div class="card-header"><h2 class="card-title m-0" id="h-reads">This board's reads</h2>
+          <span class="ms-auto bx-label" id="window"></span></div>
+        <div class="table-responsive" tabindex="0">
+          <table class="table table-vcenter card-table">
+            <thead><tr><th>Level</th><th class="num">Succeeded</th><th class="num">Failed</th><th>Errors</th></tr></thead>
+            <tbody id="requests"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+    <div class="col-lg-6">
+      <section class="card h-100" aria-labelledby="h-writer">
+        <div class="card-header"><h2 class="card-title m-0" id="h-writer">Live writer and trip load</h2></div>
+        <div class="card-body">
+          <div id="writer" class="bx-label mb-3">No live writer is reporting.</div>
+          <div class="bx-label mb-1">Trip pipeline</div>
+          <div id="pipeline" class="bx-label">No load is running.</div>
+        </div>
+      </section>
+    </div>
+    <div class="col-12">
+      <section class="card" aria-labelledby="h-nodes">
+        <div class="card-header"><h2 class="card-title m-0" id="h-nodes">Nodes and their roles</h2>
+          <span class="ms-auto bx-label">From node_registry</span></div>
+        <div class="table-responsive" tabindex="0">
+          <table class="table table-vcenter card-table">
+            <thead><tr><th>Node</th><th>Roles</th><th>Offers</th><th class="num">Last seen</th></tr></thead>
+            <tbody id="nodes"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </div>
 </div>
 </main>
 <script>
+  const { el, nodeMark, colour } = App;
+  App.shell("/cluster");
   let replicaSet = new Set();
-  function cell(text, className) {
-    const td = document.createElement("td");
-    td.textContent = text;
-    if (className) td.className = className;
+  let names = {};
+  function cell(content, className) {
+    const td = el("td", null, className);
+    if (content instanceof Node) td.append(content); else td.textContent = content;
     return td;
   }
   function row(...cells) {
@@ -104,52 +110,63 @@
     const up = hosts.filter(h => h.up).length;
     document.getElementById("ring-summary").textContent = `${up} of ${hosts.length} up`;
     document.getElementById("hosts").replaceChildren(...hosts.map(h => {
-      const state = h.up === null ? "unknown" : h.up ? "UP" : "DOWN";
-      const tr = row(cell(h.address), cell(state, h.up ? "up" : "down"), cell(h.rack || "–"),
-        cell(h.tokens, "num"), cell(percent(h.ownership), "num"));
+      const name = names[h.address];
+      const who = el("div", null, "d-flex flex-column align-items-start");
+      who.append(nodeMark(name || h.address, { down: h.up === false }));
+      if (name) who.append(el("span", h.address, "bx-label small mt-1"));
+      const state = h.up === null ? "Unknown" : h.up ? "Up" : "Down";
+      const own = el("div", null, "own");
+      const bar = el("div", null, "bx-bar" + (h.up === false ? " off" : ""));
+      const fill = el("div");
+      fill.style.width = h.ownership === null ? "0" : `${(100 * h.ownership).toFixed(1)}%`;
+      if (name) fill.style.background = colour(name);
+      bar.append(fill);
+      own.append(bar, el("span", percent(h.ownership), "num"));
+      const tr = row(cell(who), cell(state, h.up ? "text-up fw-bold" : "text-down fw-bold"),
+        cell(h.tokens, "num"), cell(own));
       if (replicaSet.has(h.address)) tr.className = "replica";
       return tr;
     }));
   }
   function showRequests(requests, window) {
-    document.getElementById("window").textContent = `(last ${window} s)`;
+    document.getElementById("window").textContent = `Last ${window} s`;
     const levels = Object.keys(requests).sort();
     const body = document.getElementById("requests");
-    if (!levels.length) { body.replaceChildren(row(cell("No reads yet", "note"))); return; }
+    if (!levels.length) { body.replaceChildren(row(cell("No reads yet", "bx-label"))); return; }
     body.replaceChildren(...levels.map(level => {
       const counts = requests[level];
       const errors = Object.entries(counts.errors).map(([name, n]) => `${name} ×${n}`).join(", ");
-      return row(cell(level), cell(counts.successes, "num"),
-        cell(counts.failures, counts.failures ? "num down" : "num"), cell(errors || "–"));
+      return row(cell(level, "fw-semibold"), cell(counts.successes, "num"),
+        cell(counts.failures, counts.failures ? "num text-down fw-bold" : "num"), cell(errors || "–"));
     }));
   }
   function showNodes(nodes, now) {
     const body = document.getElementById("nodes");
     if (nodes === null) {
-      body.replaceChildren(row(cell("node_registry could not be read at QUORUM", "down")));
+      body.replaceChildren(row(cell("node_registry can't be read at QUORUM while two nodes are down.", "text-down")));
       return;
     }
-    const real = nodes.filter(n => n.node_id !== "pipeline");
+    const real = nodes.filter(n => n.node_id !== "pipeline" && n.node_id !== "training");
+    names = {};
+    for (const n of real) if (n.capabilities.address) names[n.capabilities.address] = n.node_id;
     body.replaceChildren(...real.map(n => {
       const offers = Object.entries(n.capabilities).map(([k, v]) => `${k}=${v}`).join(", ");
       const age = n.seen_at ? Math.max(0, Math.round((now - new Date(n.seen_at)) / 1000)) + " s ago" : "–";
-      return row(cell(n.node_id), cell(n.roles.join(", ")), cell(offers || "–"), cell(age, "num"));
+      return row(cell(nodeMark(n.node_id)), cell(n.roles.join(", ")), cell(offers || "–", "bx-label small text-wrap"),
+        cell(age, "num"));
     }));
     const writers = real.filter(n => "writes_per_second" in n.capabilities);
     const writer = document.getElementById("writer");
     if (writers.length) {
-      writer.className = "";
+      writer.className = "mb-3";
       writer.replaceChildren(...writers.map(n => {
-        const div = document.createElement("div");
-        const big = document.createElement("span");
-        big.className = "big";
-        big.textContent = n.capabilities.writes_per_second;
-        div.append(big, ` writes/s at QUORUM from ${n.node_id}, ` +
-          `${n.capabilities.write_failures} failed (last 60 s window)`);
+        const div = el("div");
+        div.append(el("span", n.capabilities.writes_per_second, "bx-figure-sm me-2"),
+          `writes per second at QUORUM from ${n.node_id}, ${n.capabilities.write_failures} failed in the last minute`);
         return div;
       }));
     } else {
-      writer.className = "note";
+      writer.className = "bx-label mb-3";
       writer.textContent = "No live writer is reporting.";
     }
     const run = nodes.find(n => n.node_id === "pipeline");
@@ -158,12 +175,14 @@
       const done = Number(run.capabilities.chunks_done);
       const total = Number(run.capabilities.chunks_total);
       pipeline.className = "";
-      pipeline.innerHTML = '<div class="bar"><div></div></div>';
-      pipeline.querySelector(".bar div").style.width = `${(100 * done / total).toFixed(1)}%`;
-      pipeline.append(done === total ? `${done} of ${total} chunks mapped, merging counts`
+      const bar = el("div", null, "bx-bar mb-2");
+      const fill = el("div");
+      fill.style.width = `${(100 * done / total).toFixed(1)}%`;
+      bar.append(fill);
+      pipeline.replaceChildren(bar, done === total ? `${done} of ${total} chunks mapped, merging counts`
         : `${done} of ${total} chunks done`);
     } else {
-      pipeline.className = "note";
+      pipeline.className = "bx-label";
       pipeline.textContent = "No load is running.";
     }
   }
@@ -174,10 +193,10 @@
       const view = await response.json();
       if (!response.ok) { meta.textContent = view.error; return; }
       const now = new Date(view.generated_at);
-      meta.textContent = `Refreshed at ${now.toLocaleTimeString()}`;
+      meta.textContent = `The ring, this board's reads and each node's roles, refreshed at ${now.toLocaleTimeString()}.`;
+      showNodes(view.nodes, now);
       showHosts(view.hosts);
       showRequests(view.requests, view.window_seconds);
-      showNodes(view.nodes, now);
     } catch (error) {
       meta.textContent = "Cluster View unreachable: " + error;
     }
@@ -187,6 +206,7 @@
       const response = await fetch("/api/board", { cache: "no-store" });
       if (!response.ok) return;
       const board = await response.json();
+      App.setLevel(board.consistency, board.stale);
       document.getElementById("stations").replaceChildren(...board.rows.map(r => {
         const option = document.createElement("option");
         option.value = r.station_id;
@@ -203,11 +223,13 @@
     const query = new URLSearchParams({ station_id: station, day });
     const response = await fetch("/api/cluster/replicas?" + query, { cache: "no-store" });
     const result = await response.json();
-    if (!response.ok) { out.className = "down"; out.textContent = result.error; return; }
+    if (!response.ok) { out.className = "text-down"; out.textContent = result.error; return; }
     replicaSet = new Set(result.replicas);
     out.className = "";
-    out.textContent = `Station ${result.station_id} on ${result.day}: token ${result.token}, ` +
-      `stored on ${result.replicas.join(", ")}`;
+    out.replaceChildren(el("div", `Station ${result.station_id} on ${result.day} is stored on:`, "mb-2"));
+    const marks = el("div", null, "d-flex flex-wrap gap-2");
+    marks.append(...result.replicas.map(r => nodeMark(names[r] || r)));
+    out.append(marks, el("div", `Token ${result.token}`, "bx-label small mt-2"));
     refresh();
   }
   // Today in Montreal, since station-days use the local day.
@@ -217,6 +239,7 @@
   refresh();
   loadStations();
   setInterval(refresh, 2000);
+  setInterval(loadStations, 10000);
 </script>
 </body>
 </html>

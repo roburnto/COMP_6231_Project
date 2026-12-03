@@ -1,0 +1,135 @@
+/* BIXI dispatch theme on top of Tabler: a night-slate control room by default, a daylight theme on request. */
+@font-face { font-family: "IBM Plex Sans"; font-weight: 400; font-display: swap; src: url(plex-sans-400.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 500; font-display: swap; src: url(plex-sans-500.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 600; font-display: swap; src: url(plex-sans-600.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 700; font-display: swap; src: url(plex-sans-700.woff2) format("woff2"); }
+
+:root, [data-bs-theme="light"] {
+  --tblr-font-sans-serif: "IBM Plex Sans", system-ui, sans-serif;
+  --tblr-body-bg: #eef1f5;
+  --tblr-bg-surface: #ffffff;
+  --tblr-bg-surface-secondary: #f5f7fa;
+  --tblr-border-color: #d5dbe3;
+  --tblr-body-color: #142033;
+  --tblr-secondary-color: #56647a;
+  --tblr-primary: #1f5fbf;
+  --tblr-primary-rgb: 31, 95, 191;
+  --bx-up: #11845b;
+  --bx-warn: #9a6200;
+  --bx-down: #c4261d;
+  --bx-a: #1f5fbf;
+  --bx-b: #a8327f;
+  --bx-track: #c9d1dc;
+  --n1: #1f6fb4; --n2: #c4261d; --n3: #1d8a3a; --n4: #7b4fb3; --n5: #a86b00; --n6: #0f7f8c;
+}
+[data-bs-theme="dark"] {
+  --tblr-body-bg: #0f1722;
+  --tblr-bg-surface: #172130;
+  --tblr-bg-surface-secondary: #1d2939;
+  --tblr-bg-surface-tertiary: #1d2939;
+  --tblr-border-color: #2b3a50;
+  --tblr-border-color-translucent: #2b3a50;
+  --tblr-body-color: #e8edf4;
+  --tblr-emphasis-color: #ffffff;
+  --tblr-secondary-color: #9aa8bc;
+  --tblr-primary: #6aa7ff;
+  --tblr-primary-rgb: 106, 167, 255;
+  --bx-up: #3fcf95;
+  --bx-warn: #f5b93f;
+  --bx-down: #ff6b63;
+  --bx-a: #6aa7ff;
+  --bx-b: #f28ac8;
+  --bx-track: #2b3a50;
+  --n1: #5aa9f0; --n2: #ff7a70; --n3: #5fd27f; --n4: #b796f0; --n5: #f5c451; --n6: #4fd3e0;
+}
+
+body { font-feature-settings: "tnum" 1; letter-spacing: 0; }
+body.present { zoom: 1.25; }
+a { color: var(--tblr-primary); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.text-up { color: var(--bx-up) !important; }
+.text-warn { color: var(--bx-warn) !important; }
+.text-down { color: var(--bx-down) !important; }
+
+/* Shared header. */
+.bx-nav { border-bottom: 1px solid var(--tblr-border-color); background: var(--tblr-bg-surface); }
+.bx-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.05rem;
+  color: var(--tblr-body-color); text-decoration: none; }
+.bx-brand:hover { text-decoration: none; }
+.bx-nav .nav-link { font-weight: 500; color: var(--tblr-secondary-color); border-radius: 6px; padding: 6px 12px; }
+.bx-nav .nav-link:hover { color: var(--tblr-body-color); }
+.bx-nav .nav-link.active { color: var(--tblr-body-color); background: var(--tblr-bg-surface-secondary); }
+.bx-level { font-weight: 700; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--tblr-border-color);
+  white-space: nowrap; }
+.bx-level.ok { color: var(--bx-up); border-color: var(--bx-up); }
+.bx-level.stale { color: #1c1300; background: var(--bx-warn); border-color: var(--bx-warn); }
+.bx-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bx-tools .btn { padding: 4px 10px; }
+
+/* Page headings. */
+.page-title { font-size: 1.5rem; font-weight: 700; }
+.page-pretitle-plain { color: var(--tblr-secondary-color); margin-top: 2px; }
+
+/* Status dots and node marks. */
+.bx-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.bx-node { display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px 3px 8px; border-radius: 999px;
+  border: 1px solid var(--tblr-border-color); background: var(--tblr-bg-surface); font-weight: 600; white-space: nowrap; }
+.bx-node.off { border-color: var(--bx-down); color: var(--bx-down); }
+.bx-node.off .bx-dot { background: transparent !important; box-shadow: inset 0 0 0 2px var(--bx-down); }
+.bx-tag { font-size: .72rem; font-weight: 700; border-radius: 4px; padding: 0 5px; line-height: 1.5; color: #fff; }
+.bx-tag.a { background: var(--bx-a); color: var(--tblr-bg-surface); }
+.bx-tag.b { background: var(--bx-b); color: var(--tblr-bg-surface); }
+.bx-tag.down { background: var(--bx-down); color: var(--tblr-bg-surface); }
+
+/* Figures. */
+.bx-figure { font-size: 2.6rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.bx-figure-sm { font-size: 1.6rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.bx-label { color: var(--tblr-secondary-color); font-weight: 500; }
+.bx-claim { color: var(--tblr-secondary-color); margin-bottom: 12px; max-width: 70ch; }
+
+/* Step numbers mark the order of the demo script. */
+.bx-step { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--tblr-body-color); color: var(--tblr-bg-surface); font-weight: 700; margin-right: 10px; flex: none; }
+
+/* Bars. */
+.bx-bar { height: 10px; border-radius: 5px; background: var(--bx-track); overflow: hidden; }
+.bx-bar > div { height: 100%; background: var(--tblr-primary); width: 0; transition: width .5s; }
+.bx-bar.off > div { background: var(--tblr-secondary-color) !important; opacity: .55; }
+@media (prefers-reduced-motion: reduce) { .bx-bar > div { transition: none; } }
+
+/* Zone leases. */
+.bx-zones { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.bx-zone { border: 1px solid var(--tblr-border-color); border-left: 5px solid var(--tblr-secondary-color);
+  border-radius: 6px; padding: 6px 8px; background: var(--tblr-bg-surface); }
+.bx-zone .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bx-zone .who { color: var(--tblr-secondary-color); font-size: .85rem; }
+.bx-zone.expiring { background: color-mix(in srgb, var(--bx-warn) 18%, var(--tblr-bg-surface)); }
+.bx-zone.expiring .who { color: var(--tblr-body-color); }
+.bx-zone.free { border-left-color: var(--bx-down); border-style: dashed; border-left-style: solid; }
+
+/* Control rows in a card's footer. */
+.bx-controls { display: grid; gap: 6px; }
+.bx-controls:empty { display: none; }
+.card-footer:not(:has(.bx-controls:not(:empty))):has(.bx-controls) { display: none; }
+.bx-ctl { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.bx-ctl .who { min-width: 4.5em; font-weight: 600; }
+.bx-ctl .state { color: var(--tblr-secondary-color); font-size: .85rem; }
+.btn.bx-danger { color: var(--bx-down); border-color: var(--bx-down); }
+.btn.bx-danger:hover:not(:disabled) { background: var(--bx-down); color: var(--tblr-bg-surface); }
+body.armed .bx-armbar { box-shadow: 0 0 0 2px var(--bx-down); }
+
+/* The token ring on the demo console. */
+.bx-ring { width: 100%; max-width: 400px; height: auto; display: block; margin: 0 auto; }
+.bx-ring .track { fill: none; stroke: var(--bx-track); stroke-width: 10; }
+.bx-ring .node-label { fill: var(--tblr-body-color); font-weight: 600; font-size: 13px; }
+.bx-ring .center-big { fill: var(--tblr-body-color); font-weight: 700; font-size: 40px; }
+.bx-ring .center-small { fill: var(--tblr-secondary-color); font-size: 13px; }
+.bx-ring .key-label { font-weight: 700; font-size: 13px; }
+
+.bx-log { font-family: var(--tblr-font-monospace); font-size: .82rem; max-height: 14em; overflow-y: auto; }
+.table td.num, .table th.num { text-align: right; }
+.table thead th, .table th { text-transform: none !important; letter-spacing: 0 !important; font-size: .82rem; font-weight: 600; color: var(--tblr-secondary-color); }
+.card-title { font-weight: 600; }
+:focus-visible { outline: 2px solid var(--tblr-primary); outline-offset: 2px; }
+.btn[aria-pressed="true"] { background: var(--tblr-primary); border-color: var(--tblr-primary); color: var(--tblr-bg-surface); }
+a:not(.nav-link):not(.bx-brand):not(.btn) { text-decoration: underline; text-underline-offset: 2px; }

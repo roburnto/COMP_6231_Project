@@ -17,7 +17,8 @@ class BoardRequestHandler(BaseHTTPRequestHandler):
     The pages are at "/", "/cluster", "/agents" and "/demo". "/api/board", "/api/cluster"
     and "/api/agents" give each page's latest snapshot, "/api/ray" the Ray cluster's nodes,
     and "/api/cluster/replicas" the replicas of the station-day named by its "station_id" and
-    "day" query parameters.
+    "day" query parameters. "/assets/<name>" serves the stylesheet, script and fonts the pages
+    load, which ship in the image, so the pages work with no internet.
     """
 
     def do_GET(self) -> None:  # noqa: N802
@@ -41,6 +42,8 @@ class BoardRequestHandler(BaseHTTPRequestHandler):
             self._send_snapshot(self.server.ray_refresher.snapshot())
         elif url.path == "/api/cluster/replicas":
             self._send_replicas(parse_qs(url.query))
+        elif url.path.startswith("/assets/"):
+            self._send_asset(url.path.removeprefix("/assets/"))
         else:
             self._send(HTTPStatus.NOT_FOUND, "text/plain; charset=utf-8", b"Not found\n")
 
@@ -64,6 +67,19 @@ class BoardRequestHandler(BaseHTTPRequestHandler):
             )
         else:
             self._send_json(HTTPStatus.OK, snapshot.to_dict())
+
+    def _send_asset(self, name: str) -> None:
+        """Send one asset, which may be cached, since it changes only with the image.
+
+        Args:
+            name: The asset's file name.
+        """
+        asset = self.server.assets.get(name)
+        if asset is None:
+            self._send(HTTPStatus.NOT_FOUND, "text/plain; charset=utf-8", b"Not found\n")
+            return
+        media_type, body = asset
+        self._send(HTTPStatus.OK, media_type, body, cache="max-age=3600")
 
     def _send_replicas(self, query: dict[str, list[str]]) -> None:
         """Send the replicas of one station-day.
@@ -99,17 +115,20 @@ class BoardRequestHandler(BaseHTTPRequestHandler):
         """
         self._send(status, "application/json", json.dumps(value).encode())
 
-    def _send(self, status: HTTPStatus, content_type: str, body: bytes) -> None:
+    def _send(
+        self, status: HTTPStatus, content_type: str, body: bytes, cache: str = "no-store"
+    ) -> None:
         """Write a complete response.
 
         Args:
             status: The HTTP status.
             content_type: The body's media type.
             body: The response body.
+            cache: The Cache-Control value.
         """
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
         self.end_headers()
         self.wfile.write(body)
