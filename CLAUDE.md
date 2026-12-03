@@ -112,8 +112,8 @@ The demo is on 14 December 2026. The presentation and demo are 5 minutes each. T
 2. The agents at work: the map with the stations at risk and the agents' truck moves, then the model's reasons and the trades between zones.
 3. Sharding: two station-days land on different sets of 3 nodes.
 4. Horizontal scaling: node 3 joined and every share fell. Press Leave, which streams its data back out in about 100 s, and the shares grow back.
-5. Replication: `QUORUM` reads succeed while node 3 leaves, with why a read sees the latest write.
-6. Fault tolerance: stop one node, and the board keeps updating at `QUORUM`. Stop a second node and some `QUORUM` queries fail, so the board switches to `ONE` and marks its data as possibly stale, and the agents label their plans the same way. Kill an agent container, and another claims its zones. Restart everything and confirm the station updates written during the outage are present.
+5. Replication: `QUORUM` reads and their failures, counted live while node 3 leaves, with why a read sees the latest write. No run has checked yet that none fail during a leave.
+6. Fault tolerance: stop one node, and the board keeps updating at `QUORUM`. With that one node down, kill an agent container, and another claims its zones. Claims need `QUORUM`, so this comes before the second stop. Stop a second node and some `QUORUM` queries fail, so the board switches to `ONE` and marks its data as possibly stale, and the agents label their plans the same way. Restart the second node, then the first, then the agent, and confirm the station updates written during the outage are present.
 
 No node is stopped while another joins or leaves, since that can fail the streaming, and node control refuses it. Ray's worker kill during training is reported from `results/task-3/`, not shown live.
 
