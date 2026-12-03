@@ -1,6 +1,5 @@
 """Answers the demo console's requests to one node."""
 
-import hmac
 import json
 import logging
 from http import HTTPStatus
@@ -10,14 +9,13 @@ from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
 
-TOKEN_HEADER = "X-Control-Token"
-
 
 class ControlRequestHandler(BaseHTTPRequestHandler):
-    """Serves "/status" to anyone, and runs "POST /actions/<name>" for holders of the token.
+    """Serves "/status" and runs "POST /actions/<name>" for anyone who can reach the port.
 
-    The console is served by a board on another node, so every answer allows any origin, and
-    the shared token, not the origin, decides who may act.
+    The console is served by a board on another node, so every answer allows any origin. There
+    is no token: the tailnet policy, which lets only the owner's devices reach this port, is the
+    only guard, so the port must never be published on a LAN or public address.
     """
 
     def do_OPTIONS(self) -> None:  # noqa: N802
@@ -32,20 +30,10 @@ class ControlRequestHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
 
     def do_POST(self) -> None:  # noqa: N802
-        """Run an action if the token matches."""
+        """Run an action."""
         path = urlsplit(self.path).path
         if not path.startswith("/actions/"):
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
-            return
-        token = self.server.token
-        given = self.headers.get(TOKEN_HEADER, "")
-        if not token:
-            self._send_json(
-                HTTPStatus.FORBIDDEN, {"error": "CONTROL_TOKEN is not set on this node"}
-            )
-            return
-        if not hmac.compare_digest(given.encode(), token.encode()):
-            self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "Wrong or missing token"})
             return
         body = self._body()
         force = bool(body.get("force"))
@@ -98,7 +86,7 @@ class ControlRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", f"Content-Type, {TOKEN_HEADER}")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header("Access-Control-Max-Age", "600")
         self.end_headers()
         self.wfile.write(body)

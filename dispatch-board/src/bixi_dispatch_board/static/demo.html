@@ -51,11 +51,6 @@
                 <input class="form-check-input" type="checkbox" id="armed">
                 <span class="form-check-label fw-bold">Demo mode</span>
               </label>
-              <label class="d-flex align-items-center gap-2 m-0">
-                <span>Control token</span>
-                <input type="password" id="token" class="form-control form-control-sm" style="width:12em"
-                  autocomplete="off" placeholder="CONTROL_TOKEN">
-              </label>
               <label class="form-check form-switch m-0">
                 <input class="form-check-input" type="checkbox" id="force">
                 <span class="form-check-label">Allow fewer than 2 nodes up, to show QUORUM failing</span>
@@ -217,6 +212,7 @@
   </div>
 </div>
 </main>
+
 
 <script>
   const { el, colour, nodeMark, storageGet, storageSet } = App;
@@ -396,8 +392,11 @@
   async function lookup(event) {
     if (event) event.preventDefault();
     const day = document.getElementById("day").value;
-    const stations = [document.getElementById("station-a").value.trim(),
-      document.getElementById("station-b").value.trim()];
+    // An empty field uses its suggested station.
+    const stations = ["station-a", "station-b"].map(id => {
+      const input = document.getElementById(id);
+      return input.value.trim() || (input.placeholder === "Station" ? "" : input.placeholder);
+    });
     state.shard = await Promise.all(stations.map(async station => {
       if (!station || !day) return null;
       try {
@@ -603,6 +602,12 @@
       .map(n => ({ id: n.node_id, url: n.capabilities.control_url.replace(/\/$/, "") }))
       .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
   }
+  // Right after a button press the page follows the nodes closely until their containers settle.
+  let followUntil = 0;
+  async function controlLoop() {
+    await pollControl();
+    setTimeout(controlLoop, Date.now() < followUntil ? 500 : 2000);
+  }
   async function pollControl() {
     const nodes = controlNodes();
     const next = {};
@@ -627,23 +632,16 @@
   async function act(nodeId, action) {
     const node = control.status[nodeId];
     const force = document.getElementById("force").checked && action.stops_cassandra;
-    let typed = "";
-    if (action.confirm) {
-      typed = window.prompt(`${action.label}: ${nodeId} decommissions, streams its data to the ` +
-        `other nodes, empties its state and stops. Type ${action.confirm} to go ahead.`) || "";
-      if (typed.trim() !== action.confirm) return;
-    } else {
-      const question = `${action.label} on ${nodeId}?` + (force ? "\nThis may stop QUORUM reads." : "");
-      if (!window.confirm(question)) return;
-    }
+    followUntil = Date.now() + 20000;
     control.busy = true;
     renderControls();
     addLog(`${nodeId}: ${action.label}…`);
     try {
       const response = await fetch(`${node.url}/actions/${action.name}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Control-Token": document.getElementById("token").value },
-        body: JSON.stringify({ force, confirm: typed }),
+        headers: { "Content-Type": "application/json" },
+        // Clicks act at once in Demo mode, so the confirmation an action needs is sent with it.
+        body: JSON.stringify({ force, confirm: action.confirm || "" }),
       });
       const result = await response.json();
       const text = result.message || result.error || response.statusText;
@@ -652,6 +650,7 @@
       addLog(`${nodeId}: ${action.label} failed: ${error}`, true);
     } finally {
       control.busy = false;
+      followUntil = Date.now() + 20000;
       pollControl();
     }
   }
@@ -696,6 +695,19 @@
         line.append(el("span", "Seed and Ray head, never stopped here", "state"));
       }
       rows.push(line);
+    }
+    // A disabled button gives no feedback when pressed, so say why the buttons are off.
+    if (rows.length && !armed) {
+      const hint = el("div", null, "bx-off-hint");
+      const turnOn = el("button", "Turn on Demo mode", "btn btn-sm btn-warning");
+      turnOn.type = "button";
+      turnOn.addEventListener("click", () => {
+        const box = document.getElementById("armed");
+        box.checked = true;
+        box.dispatchEvent(new Event("change"));
+      });
+      hint.append("Buttons are off.", turnOn);
+      rows.unshift(hint);
     }
     document.getElementById(targetId).replaceChildren(...rows);
   }
@@ -745,10 +757,32 @@
     state.ray = ray || state.ray;
     if (state.cluster && state.cluster.nodes) rememberNodes(state.cluster.nodes);
     const failed = results.filter(r => r.status === "rejected").length;
-    meta.textContent = failed === results.length
-      ? "This board is unreachable. Open another node's board."
-      : `One card per demo step, refreshed from this node's board at ${new Date().toLocaleTimeString()}.`;
+    if (failed === results.length) {
+      meta.textContent = "This board is unreachable. Open another node's board.";
+    } else {
+      showUpdated();
+    }
     render();
+  }
+
+  function showUpdated() {
+    document.getElementById("meta").textContent =
+      `One card per demo step, from this node's board. Last update at ${new Date().toLocaleTimeString()}.`;
+  }
+
+  let lastUp = "";
+  // A pushed snapshot redraws the page at once.
+  function apply(topic, snapshot) {
+    state[topic] = snapshot;
+    if (topic === "cluster" && snapshot.nodes) rememberNodes(snapshot.nodes);
+    showUpdated();
+    render();
+    // A node going down or up changes which actions node control allows.
+    const up = topic === "cluster" ? snapshot.hosts.map(h => `${h.address}:${h.up}`).join() : null;
+    if (up !== null && up !== lastUp) {
+      lastUp = up;
+      pollControl();
+    }
   }
 
   async function loadStations() {
@@ -761,11 +795,11 @@
         option.label = r.name;
         return option;
       }));
+      // Suggest two stations as placeholders only, so the card stays empty until Find replicas.
       const a = document.getElementById("station-a");
       const b = document.getElementById("station-b");
-      if (!a.value && board.rows.length) a.value = board.rows[0].station_id;
-      if (!b.value && board.rows.length > 1) b.value = board.rows[board.rows.length - 1].station_id;
-      lookup();
+      if (board.rows.length) a.placeholder = board.rows[0].station_id;
+      if (board.rows.length > 1) b.placeholder = board.rows[board.rows.length - 1].station_id;
     } catch (error) { /* The list is only a convenience. */ }
   }
 
@@ -774,15 +808,10 @@
   document.getElementById("day").value =
     new Intl.DateTimeFormat("en-CA", { timeZone: "America/Montreal" }).format(new Date());
   document.getElementById("shard-form").addEventListener("submit", lookup);
-  refresh();
+  App.live(["cluster", "agents", "board", "ray"], apply, refresh);
   loadStations();
-  setInterval(refresh, 2000);
-  const tokenInput = document.getElementById("token");
-  tokenInput.value = storageGet("bixi-control-token");
-  tokenInput.addEventListener("change", () => storageSet("bixi-control-token", tokenInput.value));
   for (const id of ["armed", "force"]) document.getElementById(id).addEventListener("change", renderControls);
-  setTimeout(pollControl, 500);
-  setInterval(pollControl, 3000);
+  setTimeout(controlLoop, 300);
 </script>
 </body>
 </html>

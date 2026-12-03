@@ -11,19 +11,16 @@ class ControlHttpServer(ThreadingHTTPServer):
 
     Attributes:
         controller: Runs the actions.
-        token: The shared token that actions need, or empty to refuse every action.
     """
 
     daemon_threads = True
 
-    def __init__(self, address: tuple[str, int], controller: NodeController, token: str) -> None:
+    def __init__(self, address: tuple[str, int], controller: NodeController) -> None:
         """Bind the server.
 
         Args:
             address: Host and port to listen on.
             controller: Runs the actions.
-            token: The shared token.
         """
         super().__init__(address, ControlRequestHandler)
         self.controller = controller
-        self.token = token

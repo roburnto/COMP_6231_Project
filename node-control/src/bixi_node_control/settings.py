@@ -15,8 +15,9 @@ class ControlSettings:
     Attributes:
         node_number: The node's number, as in its container names.
         node_id: The node's ID in node_registry.
-        token: The shared token that actions need, or empty to refuse every action.
         port: Port the service listens on.
+        bind_address: Address the service listens on, 127.0.0.1 where the machine's network is a
+            LAN, so only the tailnet or the machine itself can reach it.
         public_url: The URL a browser uses to reach it, announced in node_registry, or None.
         protected: Whether this node runs the Ray head and seed.
         allow_leave: Whether this node may leave the ring from the console, for live scaling.
@@ -29,8 +30,8 @@ class ControlSettings:
 
     node_number: str
     node_id: str
-    token: str
     port: int
+    bind_address: str
     public_url: str | None
     protected: bool
     allow_leave: bool
@@ -85,8 +86,8 @@ class ControlSettings:
         return cls(
             node_number=number,
             node_id=env.get("NODE_ID", "").strip() or f"node-{number}",
-            token=env.get("CONTROL_TOKEN", "").strip(),
             port=port,
+            bind_address=env.get("CONTROL_BIND_ADDRESS", "").strip() or "0.0.0.0",
             public_url=public_url,
             protected=protected == "true"
             or (protected == "" and bool(node_ip) and ray_host == node_ip),

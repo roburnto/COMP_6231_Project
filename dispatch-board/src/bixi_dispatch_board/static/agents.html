@@ -151,8 +151,7 @@
       document.getElementById("meta").textContent = "Agent View unreachable: " + error;
     }
   }
-  refresh();
-  setInterval(refresh, 2000);
+  App.live(["agents"], (topic, view) => show(view), refresh);
 </script>
 </body>
 </html>

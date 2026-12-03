@@ -392,13 +392,13 @@ Each board announces its `NODE_IP` as `address` in `node_registry`, so the conso
 
 With the `control` profile, each node also runs `node-control` (port 8095), and the console shows buttons for that node in the cards: stop or start Cassandra, kill or start the agent, stop or start the Ray worker, train forecasts and load the trip data. It accepts only that fixed list, on its own node's containers, through the Docker socket. It never offers the collector, the Ray head or any volume.
 
-- Set the same `CONTROL_TOKEN` in `.env` on every machine, and type it once into the console. Without it every action is refused.
-- Buttons stay disabled until Demo mode is ticked, and each asks for confirmation. A refused button explains why when hovered.
+- There is no token. Anyone who can reach port 8095 can press the buttons, so the tailnet policy is the only guard, and today it lets only Roberto's own devices reach that port. Never publish 8095 on a LAN or public address: `published.yml` publishes it on `127.0.0.1` only, and `lan.yml` sets `CONTROL_BIND_ADDRESS=127.0.0.1`, so on those overlays only the machine itself can use its buttons.
+- Buttons stay disabled until Demo mode is switched on, and then act at once, with no confirmation. A refused button explains why when hovered.
 - The node that `RAY_ADDRESS` names runs the Ray head and seed, so its Cassandra and Ray worker are never stopped (`CONTROL_PROTECTED=true` forces this, as on one device).
 - Stopping Cassandra is refused if it would leave fewer than 2 nodes up, unless "Show the QUORUM failure" is ticked.
 - Only one action runs at a time on a node, and only one job at a time on a machine.
-- Each node finds the others through `control_url` in `node_registry`, from `NODE_IP` or `CONTROL_PUBLIC_URL`. The tailnet policy already lets Roberto's devices reach port 8095, while the other nodes cannot.
-- A node started with `CONTROL_ALLOW_LEAVE=true` (node 3, for the scaling step) also offers "Leave the ring", which needs its name typed: it runs `nodetool decommission`, empties Cassandra's state once its data has streamed away, and stops the container, so "Start Cassandra" then joins it afresh and streams its share back. It is refused unless every node is up and 3 would remain. Never on the Ray head's node.
+- Each node finds the others through `control_url` in `node_registry`, from `NODE_IP` or `CONTROL_PUBLIC_URL`. The tailnet policy lets Roberto's devices reach port 8095, while the other nodes cannot.
+- A node started with `CONTROL_ALLOW_LEAVE=true` (node 3, for the scaling step) also offers "Leave the ring" (the console sends the node name the service checks, so it acts in one click): it runs `nodetool decommission`, empties Cassandra's state once its data has streamed away, and stops the container, so "Start Cassandra" then joins it afresh and streams its share back. It is refused unless every node is up and 3 would remain. Never on the Ray head's node.
 - Every request, done or refused, is appended to `results/demo/console-<n>.jsonl`, which also marks the events for the report's figures.
 - The job buttons start existing containers, so create them once on the machine that runs them, with the same files and env file as the node: `docker compose -f cluster/node.yml -f cluster/tailnet.yml --env-file <node env> --profile jobs create trip-data-pipeline demand-forecasting`. A finished job's container is started again for the next run.
 
