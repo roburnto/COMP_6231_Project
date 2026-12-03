@@ -261,7 +261,7 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
   \item[Chosen.] The replay counts failed trips (a rental at an empty station or a return to a full one), and the minutes stations spend empty or full.
   \item[Alternative.] Count bikes moved, or truck moves made.
   \item[Why not the alternative.] Moving bikes is a cost, not a result. What riders feel is a station with no bike or no dock.
-  \item[Published.] Silva, Aloise and Jena evaluate rebalancing on BIXI by estimated lost demand, against an emulation of BIXI's priority scheme, and report 35\% (2019) to 65\% (2020) less~\cite{silva2024}. Barabonkov et al.\ also use lost demand in their rebalancing simulator~\cite{barabonkov2020}.
+  \item[Published.] Silva, Aloise and Jena evaluate rebalancing on BIXI by estimated lost demand, against an emulation of BIXI's priority scheme, and their best strategy cut it by 35\% (2019) and 65\% (2020)~\cite{silva2024}. The earlier working paper, with different strategies, reported up to 22\%~\cite{silva2022}. Barabonkov et al.\ also use lost demand in their rebalancing simulator~\cite{barabonkov2020}.
 \end{decision}
 
 \begin{decision}{The replay uses real trips}
@@ -334,7 +334,7 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
   \item[Chosen.] One LightGBM model for all stations, with the station as an input and a Poisson loss, trained across the Ray workers with the rows split between them.
   \item[Alternatives.] Each station's weekday-and-hour average, or one model per station.
   \item[Why not the alternatives.] The average cannot learn effects that cut across stations or seasons. One model per station sees only that station's history, and a thousand models are slow to train and store. A shared model learns from all stations at once, and its training spreads over the cluster.
-  \item[Published.] Martins Silva et al.\ forecast hourly per-station BIXI demand with a gradient-boosted tree, building on Hulot et al.~\cite{silva2024}.
+  \item[Published.] Martins Silva et al.\ forecast hourly per-station BIXI demand with a gradient-boosted tree, adapted from Hulot et al.~\cite{silva2022}. The 2024 paper uses the same kind of model~\cite{silva2024}.
   \item[Evidence.] Measured on August 2026, a month training never saw, in Table~\ref{tab:forecast} (\sref{results/task-3/training-20261130T183308Z.json}). The run across devices (\sref{training-20261202T222735Z.json}) is within 0.01 of these.
 \end{decision}
 
@@ -357,7 +357,7 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
   \item[Chosen.] Train on 1 January 2025 to 31 July 2026, and test on August 2026, in Montreal time.
   \item[Alternative.] A random split of hours, the common mistake.
   \item[Why not the alternative.] With a random split, the model trains on hours on both sides of each test hour, so it sees the future it is meant to predict.
-  \item[Published.] Martins Silva et al.\ also train on earlier months and test on a later July and August~\cite{silva2024}.
+  \item[Published.] Martins Silva et al.\ also train on earlier months and test on the second halves of a later July and August~\cite{silva2022}.
   \item[Evidence.] \leavevmode
     \begin{itemize}[itemsep=0.1em]
       \item The inputs are the station, weekday, hour, day of year and the station's average for that weekday and hour, with no recent counts (\sref{services/feature_building.py:15-22}).
@@ -419,7 +419,8 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
 \bibitem{leases} C. Gray and D. Cheriton. Leases: An Efficient Fault-Tolerant Mechanism for Distributed File Cache Consistency. SOSP, 1989.
 \bibitem{contractnet} R. G. Smith. The Contract Net Protocol. IEEE Transactions on Computers, 1980.
 \bibitem{omahony2015} E. O'Mahony and D. B. Shmoys. Data Analysis and Optimization for (Citi)Bike Sharing. AAAI, 2015. \url{https://ojs.aaai.org/index.php/AAAI/article/download/9245/9104}
-\bibitem{silva2024} M. C. Martins Silva, D. Aloise and S. D. Jena. Data-driven prioritization strategies for inventory rebalancing in bike-sharing systems. Omega 129, 2024. Earlier as CIRRELT-2022-16. \url{https://publications.polymtl.ca/58805/}
+\bibitem{silva2024} M. C. Martins Silva, D. Aloise and S. D. Jena. Data-driven prioritization strategies for inventory rebalancing in bike-sharing systems. Omega 129, 103141, 2024. \url{https://publications.polymtl.ca/58805/}
+\bibitem{silva2022} M. C. Martins Silva, D. Aloise and S. D. Jena. Data-driven Prioritization Strategies for Inventory Rebalancing in Bike-sharing Systems. Working paper CIRRELT-2022-16, 2022. Its results differ from the 2024 paper. \url{https://www.cirrelt.ca/documentstravail/cirrelt-2022-16.pdf}
 \bibitem{barabonkov2020} D. Barabonkov et al. Simulating and Evaluating Rebalancing Strategies for Dockless Bike-Sharing Systems. arXiv:2004.11565, 2020.
 \end{thebibliography}
 
