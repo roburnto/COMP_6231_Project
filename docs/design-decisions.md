@@ -1,6 +1,6 @@
 # Design Decisions
 
-The presentation explains what the project does. This document is for the questions afterwards: why the system is built the way it is. Each decision says what we chose, what the alternative was and why we did not take it, what backs the choice, and what is not proven yet. The figures are the report's UML diagrams in `report/artifacts/out/report/`.
+The presentation explains what the project does. This document holds the reasoning behind it: why the system is built the way it is. Each decision says what we chose, what the alternative was and why we did not take it, what backs the choice, and what is not proven yet. The figures are the report's UML diagrams in `report/artifacts/out/report/`.
 
 The system is a set of dispatch agents running at scale on a five-node cluster. The cluster gives them four distributed features: sharding, replication, fault tolerance and horizontal scaling. The agents are the application those features keep running.
 
@@ -9,24 +9,6 @@ Evidence comes in three kinds:
 - **Measured**: a run report in `results/`, or a run recorded with numbers in `CLAUDE.md`. Runs are on the one-device cluster unless they say "real devices".
 - **Published**: a paper or report that the choice follows.
 - **Not proven yet**: nobody has checked it. Each one has a check in [What would prove the rest](#what-would-prove-the-rest).
-
-## Likely questions
-
-|Question|Answer|
-|-|-|
-|Why agents, and not just a dashboard?|[Agents act on the data](#agents-act-on-the-data-instead-of-only-showing-it)|
-|Why not one central planner?|[The agents' work is sharded too](#the-agents-work-is-sharded-too-zones-and-suspects)|
-|How is the data sharded?|[Partitioned by station and day](#the-data-is-partitioned-by-station-and-day)|
-|Why QUORUM and not ONE or ALL?|[Three copies, read and written at QUORUM](#three-copies-read-and-written-at-quorum)|
-|What happens when two nodes are down?|[Fall back to ONE, and say so](#fall-back-to-one-and-say-so)|
-|What happens when an agent dies?|[Leases with a timeout](#leases-with-a-timeout-claimed-by-paxos)|
-|What if the AI model is down or wrong?|[A model failure never stops planning](#a-model-failure-never-stops-planning)|
-|How does the cluster scale out?|[Every node is the same](#every-node-is-the-same)|
-|How do zones cooperate without a coordinator?|[Contract net](#contract-net-instead-of-a-coordinator)|
-|How do you know the agents help?|[The replay uses real trips](#the-replay-uses-real-trips)|
-|Does the AI model make dispatch better?|Not measured yet: [The model reviews moves](#the-model-reviews-moves-it-never-adds-them)|
-|How do you know the forecast didn't leak?|[A time-based split](#a-time-based-split-so-the-forecast-cannot-leak)|
-|How much of this did AI write?|[How AI was used to build this](#how-ai-was-used-to-build-this)|
 
 ## How the system works
 
