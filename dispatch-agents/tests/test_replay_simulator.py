@@ -181,17 +181,44 @@ def test_bikes_leave_the_origin_when_the_truck_loads() -> None:
 
 
 def test_bikes_with_no_free_dock_go_back_to_the_origin() -> None:
-    """Bikes that find the destination full on arrival are returned, not lost."""
+    """Bikes that find the destination full ride back on the same truck, which stays busy."""
     move = PlannedMove("b", "a", 3, 1113, "test")
     policy = ScriptedPolicy([move])
     arrivals = [StationEvent(2, "a", ARRIVAL) for _ in range(4)]
-    replay = _replay({"a": (0, 5), "b": (3, 2)}, arrivals, minutes=6)
+    replay = _replay({"a": (0, 5), "b": (3, 2)}, arrivals, minutes=11)
 
     result = _simulator().run(replay, policy)
 
-    # Four riders took four of a's five docks while the truck drove, so one bike fits.
-    assert (result.bikes_moved, result.returned_bikes) == (1, 2)
+    # Four riders took four of a's five docks while the truck drove, so one bike fits. The
+    # other two ride 2 minutes back and unload 1 minute later, at minute 7.
+    assert (result.bikes_moved, result.returned_bikes, result.stranded_bikes) == (1, 2, 0)
     assert result.to_dict()["returned_bikes"] == 2
+    # At the cycle of minute 5 the truck is still on its way back, so none is free.
+    assert policy.seen[1][1] == {"z": 0}
+    # By minute 10 b has its two bikes back, and a holds its five.
+    statuses = policy.seen[2][0]
+    assert (statuses["a"].bikes_available, statuses["b"].bikes_available) == (5, 2)
+
+
+def test_bikes_are_stranded_not_lost_when_both_stations_are_full() -> None:
+    """With no dock at either end, the bikes stay on the truck and every bike is counted."""
+    move = PlannedMove("b", "a", 3, 1113, "test")
+    policy = ScriptedPolicy([move])
+    # a fills up while the truck drives there, and b fills up before it comes back.
+    events = [StationEvent(2, "a", ARRIVAL) for _ in range(5)]
+    events += [StationEvent(5, "b", ARRIVAL) for _ in range(5)]
+    replay = _replay({"a": (0, 5), "b": (3, 2)}, events, minutes=11)
+
+    result = _simulator().run(replay, policy)
+
+    assert (result.bikes_moved, result.returned_bikes, result.stranded_bikes) == (0, 0, 3)
+    statuses = policy.seen[2][0]
+    on_stations = statuses["a"].bikes_available + statuses["b"].bikes_available
+    arrived = len(events) - result.failed_returns
+    # Bikes at the start, plus the riders' bikes docked, equal bikes docked plus stranded.
+    assert 3 + arrived == on_stations + result.stranded_bikes
+    # The truck is free again once it has given up at the origin.
+    assert policy.seen[2][1] == {"z": 1}
 
 
 def test_a_move_without_handling_loads_before_the_minutes_trips() -> None:

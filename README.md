@@ -639,8 +639,9 @@ Every policy gets the same trucks:
 - A move needs a free truck from the zone of the station the bikes leave, and takes the nearest one.
 - The truck first drives empty from where it last unloaded to the move's origin (not before its first move).
 - It loads after half the handling time, taking only the bikes the origin still has, so those bikes leave the origin then.
-- It drives the distance at truck speed and unloads after the other half of the handling time, leaving only what the destination's free docks take. Bikes that find no free dock go back to the origin.
-- Distances are straight lines. Each report counts the bikes taken back (`returned_bikes`) and the minutes driven empty (`empty_drive_minutes`).
+- It drives the distance at truck speed and unloads after the other half of the handling time, leaving only what the destination's free docks take.
+- Bikes that find no free dock stay on the truck, which drives them back to the origin and unloads them there, busy until it is done. Any that find no dock there either stay on the truck and are counted as stranded, so no bike is lost.
+- Distances are straight lines. Each report counts the bikes taken back (`returned_bikes`), those stranded (`stranded_bikes`) and the minutes driven empty to a pickup (`empty_drive_minutes`).
 
 It reads everything from Cassandra, so it needs four things first:
 

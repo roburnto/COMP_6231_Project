@@ -16,6 +16,7 @@ class TruckTrip:
         move: The planned move.
         truck: Index of the truck within its zone.
         carried: Bikes on board, or None before loading.
+        returning: Whether the truck is taking undelivered bikes back to their origin.
     """
 
     loads_at: int
@@ -24,3 +25,4 @@ class TruckTrip:
     move: PlannedMove
     truck: int = 0
     carried: int | None = None
+    returning: bool = False

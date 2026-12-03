@@ -29,8 +29,9 @@ class ReplaySimulator:
     unloaded (no drive for its first move), loads at the origin after half the handling time,
     taking what the planned bikes and the origin's bikes allow at that moment, drives the
     distance at truck speed, and unloads after the other half, leaving what the destination's
-    docks allow. Bikes that find no free dock go back to the origin, as far as its docks allow.
-    Distances are straight lines.
+    docks allow. Bikes that find no free dock stay on the truck, which drives them back to the
+    origin and unloads them there, busy until then. Any that find no dock there either stay on
+    the truck and are counted as stranded, so no bike is lost. Distances are straight lines.
     """
 
     def __init__(
@@ -78,18 +79,30 @@ class ReplaySimulator:
         empty_drive = 0
         empty_series: list[int] = []
         full_series: list[int] = []
-        failed_rentals = failed_returns = moves = bikes_moved = dropped = returned = 0
+        failed_rentals = failed_returns = moves = bikes_moved = dropped = returned = stranded = 0
         for minute in range(replay.minutes):
             landing = [flight for flight in in_flight if flight.lands_at <= minute]
             in_flight = [flight for flight in in_flight if flight.lands_at > minute]
             for flight in landing:
-                busy.discard((flight.zone, flight.truck))
-                trucks[flight.zone][flight.truck] = flight.move.to_station_id
-                delivered, back = self._unload(counts, flight)
-                returned += back
-                if delivered > 0:
+                carried = flight.carried or 0
+                destination = counts[flight.move.to_station_id]
+                delivered = min(carried, destination[1])
+                destination[0] += delivered
+                destination[1] -= delivered
+                leftover = carried - delivered
+                if flight.returning:
+                    returned += delivered
+                    # No dock at either end: the bikes stay on the truck, counted, never lost.
+                    stranded += leftover
+                elif leftover > 0:
+                    # The truck stays busy and drives the bikes back to the origin.
+                    in_flight.append(self._return_trip(flight, minute, leftover))
+                if not flight.returning and delivered > 0:
                     moves += 1
                     bikes_moved += delivered
+                if flight.returning or leftover == 0:
+                    busy.discard((flight.zone, flight.truck))
+                    trucks[flight.zone][flight.truck] = flight.move.to_station_id
             self._load(counts, in_flight, minute)
             if minute % self._cycle == 0:
                 now = replay.start_at + timedelta(minutes=minute)
@@ -153,6 +166,7 @@ class ReplaySimulator:
             empty_series=tuple(empty_series),
             full_series=tuple(full_series),
             returned_bikes=returned,
+            stranded_bikes=stranded,
             empty_drive_minutes=empty_drive,
         )
 
@@ -214,27 +228,35 @@ class ReplaySimulator:
                 origin[0] -= flight.carried
                 origin[1] += flight.carried
 
-    @staticmethod
-    def _unload(counts: Mapping[str, list[int]], flight: TruckTrip) -> tuple[int, int]:
-        """Unload a landing move into the destination's free docks.
+    def _return_trip(self, flight: TruckTrip, minute: int, leftover: int) -> TruckTrip:
+        """Send a truck back to its origin with the bikes the destination had no dock for.
 
         Args:
-            counts: Bikes and docks of each station, changed in place.
-            flight: The landing move, already loaded.
+            flight: The move that just landed.
+            minute: The current minute.
+            leftover: Bikes still on board.
 
         Returns:
-            Bikes left at the destination, and bikes taken back to the origin.
+            The trip back, already loaded, landing after the drive and the unloading.
         """
-        carried = flight.carried or 0
-        destination = counts[flight.move.to_station_id]
-        delivered = min(carried, destination[1])
-        destination[0] += delivered
-        destination[1] -= delivered
-        origin = counts[flight.move.from_station_id]
-        back = min(carried - delivered, origin[1])
-        origin[0] += back
-        origin[1] -= back
-        return delivered, carried - delivered
+        move = flight.move
+        drive = math.ceil(move.distance_m / self._metres_per_minute)
+        unload = self._handling - self._handling // 2
+        return TruckTrip(
+            loads_at=minute,
+            lands_at=minute + max(1, drive + unload),
+            zone=flight.zone,
+            move=PlannedMove(
+                from_station_id=move.to_station_id,
+                to_station_id=move.from_station_id,
+                bikes=leftover,
+                distance_m=move.distance_m,
+                reason="Return: no free dock at the destination",
+            ),
+            truck=flight.truck,
+            carried=leftover,
+            returning=True,
+        )
 
     @staticmethod
     def _view(
