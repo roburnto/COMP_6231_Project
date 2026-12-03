@@ -455,7 +455,10 @@ html.bx-fit .bx-stage.bx-levels-off .bx-live-levels { display: none; }
 html.bx-fit .bx-tray:has(.bx-do) { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; align-items: start; }
 html.bx-fit .bx-tray:has(.bx-do) > :not(.bx-do):not(.bx-watch) { grid-column: 1 / -1; }
 html.bx-fit body.presenter .bx-live-sharebox .bx-subhead { display: none; }
-/* Short windows and Present mode: smaller type, a smaller title, and no "why they failed" column. */
+/* The stale banner would push the live screen down; the header's level and the caption already say it. */
+html.bx-fit #banner { display: none !important; }
+/* Present mode scales the type with the window. On windows 820 px tall or less: smaller type and title,
+   and no "why they failed" column. */
 html.bx-fit.bx-present { font-size: min(clamp(20px, calc(7.5px + .75vw), 30px), 2.1vh); }
 @media (max-height: 820px) {
   html.bx-fit { font-size: 14px; }

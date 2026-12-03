@@ -158,7 +158,7 @@
             spread all the way round. So the lines, not how close a diamond sits to a node, show where the copies are.</p>
         </div>
         <div class="bx-tray" data-tray="scale" hidden>
-          <div class="bx-do"><span>Click:</span> at the very start of the demo, Leave the cluster on the scaling node. It takes about 100 s, so go on to the agents and sharding.</div>
+          <div class="bx-do"><span>Click:</span> at the very start of the demo, Leave the cluster on the scaling node. It takes a minute or two, so go on to the agents and sharding while the line under the shares counts it.</div>
           <div class="bx-watch">Watch for: the node fading out of the ring and every other share growing.</div>
           <div class="bx-controls" id="ctl-scaling"></div>
         </div>
@@ -467,7 +467,7 @@
   function scaleText(s) {
     const name = label(s.id);
     const time = s.seconds === null || s.seconds === undefined ? "" : ` ${s.seconds} s so far.`;
-    if (s.kind === "leaving") return `${name} is leaving the ring, streaming its data to the others.${time} About 100 s in all.`;
+    if (s.kind === "leaving") return `${name} is leaving the ring, streaming its data to the others.${time}`;
     if (s.kind === "joining") return `${name} is joining the ring, streaming its share.${time} It appears in the ring when streaming ends.`;
     if (s.kind === "in") return `${name} is in the ring.`;
     return `${name} is outside the ring, waiting to join.`;
