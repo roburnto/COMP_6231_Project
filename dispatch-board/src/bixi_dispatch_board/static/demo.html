@@ -802,11 +802,12 @@
       : "No node offers node control. Start it with the control profile.";
     // Any node may offer Join and Leave, so the steps choose nodes by the live ring, not by
     // their buttons. Stops, kills and Recovery list only ring members, so a Start there can
-    // never start a join by mistake. Before the ring is known, every node is listed.
+    // never start a join by mistake. Before the ring is known, they list only nodes that
+    // cannot join, since starting one outside the ring would bootstrap it.
     const ring = new Set(ringIds());
     const known = ring.size > 0;
-    const inRing = id => !known || ring.has(id);
     const canJoin = node => node.actions.some(a => a.name === "node-join");
+    const inRing = (id, node) => (known ? ring.has(id) : !canJoin(node));
     controlRows("ctl-cassandra", ["cassandra-stop", "cassandra-start"], inRing);
     controlRows("ctl-cassandra-2", ["cassandra-stop", "cassandra-start"], inRing);
     controlRows("ctl-agent", ["agent-kill", "agent-start"], inRing);
