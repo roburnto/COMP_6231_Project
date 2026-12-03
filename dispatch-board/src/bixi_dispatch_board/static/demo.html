@@ -1,211 +1,245 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-bs-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BIXI Demo Console</title>
-<style>
-  :root {
-    --bg: #f7f7f5; --fg: #1d1d1b; --muted: #6b6b66; --line: #dcdcd6; --panel: #ffffff;
-    --down: #b3261e; --ok: #2e7d32; --warn: #8a5a00; --mark: #fff3c4; --bar: #1f5fbf;
-    --a: #1f5fbf; --b: #b8549a;
-    --n1: #1f77b4; --n2: #d62728; --n3: #2ca02c; --n4: #9467bd; --n5: #e6a700; --n6: #17becf;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #161615; --fg: #ececea; --muted: #a0a09a; --line: #34342f; --panel: #1e1e1c;
-      --down: #ff8a80; --ok: #81c784; --warn: #ffcc80; --mark: #4a3f14; --bar: #82b1ff;
-      --a: #82b1ff; --b: #f48fb1;
-      --n1: #6baed6; --n2: #ff8a80; --n3: #81c784; --n4: #b39ddb; --n5: #ffd54f; --n6: #80deea; }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg);
-    font: 14px/1.4 system-ui, sans-serif; }
-  h1 { font-size: 20px; margin: 0 0 4px; }
-  h2 { font-size: 16px; margin: 0 0 2px; }
-  a { color: var(--bar); }
-  .note, .meta { color: var(--muted); }
-  .meta { margin-bottom: 12px; }
-  .strip { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px;
-    align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
-    padding: 8px 12px; margin-bottom: 12px; }
-  .strip .level { margin-left: auto; }
-  .cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
-  section { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px;
-    min-width: 0; }
-  section .claim { color: var(--muted); margin: 0 0 10px; }
-  .step { display: inline-block; min-width: 22px; text-align: center; border-radius: 11px;
-    background: var(--fg); color: var(--bg); font-size: 12px; font-weight: 700; margin-right: 6px; }
-  .wrap { overflow-x: auto; }
-  table { border-collapse: collapse; width: 100%; }
-  th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
-  .up { color: var(--ok); font-weight: 600; }
-  .down { color: var(--down); font-weight: 600; }
-  .warn { color: var(--warn); font-weight: 600; }
-  .big { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .pill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line);
-    border-radius: 999px; padding: 2px 10px; font-weight: 600; }
-  .pill .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); }
-  .pill.off { opacity: .8; border-color: var(--down); color: var(--down); }
-  .pill.off .dot { background: var(--down); }
-  .pill .tag { font-size: 11px; font-weight: 700; color: var(--bg); border-radius: 3px; padding: 0 4px; }
-  .pill .tag.a { background: var(--a); }
-  .pill .tag.b { background: var(--b); }
-  .level-badge { font-weight: 700; padding: 2px 8px; border-radius: 4px; border: 1px solid var(--line); }
-  .level-badge.stale { background: var(--mark); color: var(--warn); border-color: var(--warn); }
-  .bar { height: 12px; background: var(--line); border-radius: 6px; overflow: hidden; margin: 6px 0; }
-  .bar div { height: 100%; background: var(--bar); width: 0; transition: width .5s; }
-  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: baseline; }
-  .zones { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
-  .zone { border: 1px solid var(--line); border-left: 6px solid var(--muted); border-radius: 4px;
-    padding: 4px 6px; }
-  .zone .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .zone.expiring { background: var(--mark); }
-  .zone.free { border-left-color: var(--down); }
-  form { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 4px 0; }
-  input, button { font: inherit; padding: 3px 6px; }
-  .key { font-weight: 700; }
-  .key.a { color: var(--a); }
-  .key.b { color: var(--b); }
-  .own { display: grid; grid-template-columns: 7em 1fr 4.5em; gap: 6px; align-items: center; }
-  .own .bar { margin: 0; }
-  .controls { display: grid; gap: 4px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); }
-  .controls:empty { display: none; }
-  .ctl { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-  .ctl .who { min-width: 5.5em; font-weight: 600; }
-  .ctl .state { color: var(--muted); font-size: 12px; }
-  button.act { border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--fg);
-    cursor: pointer; }
-  button.act.danger { border-color: var(--down); color: var(--down); }
-  button.act:disabled { opacity: .45; cursor: not-allowed; }
-  .armbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-  body.armed .strip { border-color: var(--down); box-shadow: 0 0 0 2px var(--down); }
-  #log { font-family: ui-monospace, monospace; font-size: 12px; max-height: 12em; overflow-y: auto; }
-  #banner:empty { display: none; }
-  #banner { background: var(--mark); color: var(--warn); border: 1px solid var(--warn);
-    border-radius: 6px; padding: 6px 10px; margin-bottom: 12px; font-weight: 600; }
-</style>
+<link rel="stylesheet" href="/assets/tabler.min.css">
+<link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/app.js"></script>
 </head>
 <body>
-<h1>BIXI Demo Console</h1>
-<div class="meta"><span id="meta">Waiting for the first refresh…</span> ·
-  <a href="/">Dispatch board</a> · <a href="/cluster">Cluster View</a> · <a href="/agents">Agent View</a></div>
+<header id="shell"></header>
+<main class="page-body mt-3">
+<div class="container-xl">
 
-<div class="strip" aria-live="polite">
-  <strong>Ring</strong> <span id="strip-nodes" class="row"></span>
-  <span class="level">Board reads at <span id="strip-level" class="level-badge">–</span></span>
-  <span class="armbar" style="flex-basis:100%">
-    <label><input type="checkbox" id="armed"> <strong>Demo mode</strong> (enables the buttons)</label>
-    <label>Token <input type="password" id="token" size="14" autocomplete="off" placeholder="CONTROL_TOKEN"></label>
-    <label><input type="checkbox" id="force"> Show the QUORUM failure (allow fewer than 2 nodes up)</label>
-    <span id="control-summary" class="note"></span>
-  </span>
+  <div class="d-flex flex-wrap align-items-end justify-content-between gap-2 mb-3">
+    <div>
+      <h1 class="page-title m-0">Demo console</h1>
+      <div class="page-pretitle-plain" id="meta">Waiting for the first refresh…</div>
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-body">
+      <div class="row g-4 align-items-center">
+        <div class="col-md-5 col-lg-4">
+          <svg id="ring" class="bx-ring" viewBox="0 0 400 340" role="img" aria-labelledby="ring-title">
+            <title id="ring-title">Cassandra ring</title>
+          </svg>
+        </div>
+        <div class="col-md-7 col-lg-8">
+          <div class="row g-3">
+            <div class="col-6 col-lg-4">
+              <div class="bx-label">Board reads at</div>
+              <div class="bx-figure" id="hero-level">–</div>
+            </div>
+            <div class="col-6 col-lg-4">
+              <div class="bx-label">QUORUM reads, last minute</div>
+              <div class="bx-figure-sm"><span id="hero-ok">–</span> <span class="bx-label">ok</span></div>
+              <div class="bx-figure-sm"><span id="hero-fail">–</span> <span class="bx-label">failed</span></div>
+            </div>
+            <div class="col-6 col-lg-4">
+              <div class="bx-label">Live writer</div>
+              <div class="bx-figure-sm" id="hero-writes">–</div>
+              <div class="bx-label" id="hero-writer">writes per second</div>
+            </div>
+          </div>
+          <div class="bx-armbar border rounded p-3 mt-4" style="background:var(--tblr-bg-surface-secondary)">
+            <div class="d-flex flex-wrap align-items-center gap-3">
+              <label class="form-check form-switch m-0">
+                <input class="form-check-input" type="checkbox" id="armed">
+                <span class="form-check-label fw-bold">Demo mode</span>
+              </label>
+              <label class="d-flex align-items-center gap-2 m-0">
+                <span>Control token</span>
+                <input type="password" id="token" class="form-control form-control-sm" style="width:12em"
+                  autocomplete="off" placeholder="CONTROL_TOKEN">
+              </label>
+              <label class="form-check form-switch m-0">
+                <input class="form-check-input" type="checkbox" id="force">
+                <span class="form-check-label">Allow fewer than 2 nodes up, to show QUORUM failing</span>
+              </label>
+            </div>
+            <div class="bx-label mt-2" id="control-summary"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="banner" class="alert alert-warning" role="status" hidden></div>
+
+  <div class="row row-cards">
+    <div class="col-lg-6 col-xxl-4">
+      <section class="card h-100" aria-labelledby="h-shard">
+        <div class="card-header"><h2 class="card-title d-flex align-items-center m-0" id="h-shard">
+          <span class="bx-step">1</span>Sharding</h2></div>
+        <div class="card-body">
+          <p class="bx-claim">Each station-day hashes to a token on the ring, and its 3 replicas are the next
+            nodes after it, like <code>nodetool getendpoints</code>. A different key lands on a different set.</p>
+          <form id="shard-form" class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <label class="d-flex align-items-center gap-1 m-0"><span class="bx-tag a">A</span>
+              <input id="station-a" list="stations" class="form-control form-control-sm" style="width:7em"
+                placeholder="Station" aria-label="Station A"></label>
+            <label class="d-flex align-items-center gap-1 m-0"><span class="bx-tag b">B</span>
+              <input id="station-b" list="stations" class="form-control form-control-sm" style="width:7em"
+                placeholder="Station" aria-label="Station B"></label>
+            <input id="day" type="date" class="form-control form-control-sm" style="width:auto" aria-label="Day">
+            <button class="btn btn-primary btn-sm">Find replicas</button>
+          </form>
+          <datalist id="stations"></datalist>
+          <div id="shard-ring" class="d-flex flex-wrap gap-2 mb-3"></div>
+          <div id="shard-out" class="bx-label">Pick two stations to compare where they are stored.</div>
+        </div>
+      </section>
+    </div>
+
+    <div class="col-lg-6 col-xxl-4">
+      <section class="card h-100" aria-labelledby="h-quorum">
+        <div class="card-header"><h2 class="card-title d-flex align-items-center m-0" id="h-quorum">
+          <span class="bx-step">2</span>Quorum reads</h2></div>
+        <div class="card-body">
+          <p class="bx-claim">With 3 replicas, <code>QUORUM</code> waits for 2. Writes also reach 2, and any
+            2 replicas overlap the 2 that were written, so a read always sees the latest write.</p>
+          <div class="d-flex flex-wrap gap-4 mb-3">
+            <div><div class="bx-figure text-up" id="q-ok">–</div><div class="bx-label">succeeded</div></div>
+            <div><div class="bx-figure" id="q-fail">–</div><div class="bx-label">failed</div></div>
+          </div>
+          <div class="table-responsive" tabindex="0">
+            <table class="table table-sm table-vcenter mb-1">
+              <thead><tr><th>Level</th><th class="num">Succeeded</th><th class="num">Failed</th><th>Errors</th></tr></thead>
+              <tbody id="q-table"></tbody>
+            </table>
+          </div>
+          <div class="bx-label" id="q-window"></div>
+        </div>
+      </section>
+    </div>
+
+    <div class="col-lg-6 col-xxl-4">
+      <section class="card h-100" aria-labelledby="h-fault">
+        <div class="card-header"><h2 class="card-title d-flex align-items-center m-0" id="h-fault">
+          <span class="bx-step">3</span>Fault tolerance</h2></div>
+        <div class="card-body">
+          <p class="bx-claim">With one node down every key keeps 2 live replicas, so the board stays at
+            <code>QUORUM</code>. With two down some keys have one, so the board falls back to <code>ONE</code> and
+            marks its data as possibly stale. Restarted nodes catch up through hinted handoff.</p>
+          <div class="d-flex flex-wrap gap-4 mb-2">
+            <div><div class="bx-figure" id="ft-up">–</div><div class="bx-label">nodes up</div></div>
+            <div><div class="bx-figure" id="ft-level">–</div><div class="bx-label">board level</div></div>
+          </div>
+          <div id="ft-detail" class="bx-label"></div>
+          <div id="ft-writer" class="bx-label"></div>
+        </div>
+        <div class="card-footer"><div class="bx-controls" id="ctl-cassandra"></div></div>
+      </section>
+    </div>
+
+    <div class="col-lg-6 col-xxl-4">
+      <section class="card h-100" aria-labelledby="h-train">
+        <div class="card-header"><h2 class="card-title d-flex align-items-center m-0" id="h-train">
+          <span class="bx-step">4</span>Distributed training</h2></div>
+        <div class="card-body">
+          <p class="bx-claim">One LightGBM model per target, trained by every Ray worker on its own share of the
+            rows. A stopped worker fails the group, and Ray Train restarts it from the latest checkpoint.</p>
+          <div id="train-stage" class="d-flex flex-wrap align-items-baseline gap-3 mb-2">
+            <span class="bx-label">No training run is reporting.</span></div>
+          <div class="bx-bar mb-2"><div id="train-bar"></div></div>
+          <div id="train-detail" class="bx-label mb-2"></div>
+          <div class="table-responsive" tabindex="0" id="train-table" hidden>
+            <table class="table table-sm table-vcenter mb-2">
+              <thead><tr><th>Target</th><th class="num">MAE</th><th class="num">Average</th>
+                <th class="num">Starts</th><th class="num">Time</th></tr></thead>
+              <tbody id="train-results"></tbody>
+            </table>
+          </div>
+          <div id="ray" class="bx-label"></div>
+        </div>
+        <div class="card-footer"><div class="bx-controls" id="ctl-training"></div>
+          <div class="bx-controls mt-2" id="ctl-ray"></div></div>
+      </section>
+    </div>
+
+    <div class="col-lg-6 col-xxl-4">
+      <section class="card h-100" aria-labelledby="h-agents">
+        <div class="card-header"><h2 class="card-title d-flex align-items-center m-0" id="h-agents">
+          <span class="bx-step">5</span>Agent failover</h2></div>
+        <div class="card-body">
+          <p class="bx-claim">Each zone is a lease its agent renews every cycle. A dead agent stops renewing, its
+            zones count down to zero, and live agents claim them with a Paxos transaction.</p>
+          <div id="agents" class="d-flex flex-wrap gap-2 mb-3"></div>
+          <div id="zones" class="bx-zones"></div>
+          <div id="agents-note" class="bx-label mt-2"></div>
+        </div>
+        <div class="card-footer"><div class="bx-controls" id="ctl-agent"></div></div>
+      </section>
+    </div>
+
+    <div class="col-lg-6 col-xxl-4">
+      <section class="card h-100" aria-labelledby="h-scale">
+        <div class="card-header"><h2 class="card-title d-flex align-items-center m-0" id="h-scale">
+          <span class="bx-step">6</span>Live scaling</h2></div>
+        <div class="card-body">
+          <p class="bx-claim">A new node takes tokens and streams its share of the data, and every node's share
+            falls, from about 75% with four nodes to 60% with five.</p>
+          <div class="d-flex align-items-baseline gap-2 mb-3"><span class="bx-figure" id="sc-count">–</span>
+            <span class="bx-label">nodes in the ring</span></div>
+          <div id="sc-own" class="d-grid gap-2"></div>
+          <div class="bx-label mt-3" id="sc-note"></div>
+        </div>
+        <div class="card-footer"><div class="bx-controls" id="ctl-scaling"></div></div>
+      </section>
+    </div>
+
+    <div class="col-lg-6">
+      <section class="card h-100" aria-labelledby="h-load">
+        <div class="card-header"><h2 class="card-title m-0" id="h-load">Before the demo: load trip data</h2></div>
+        <div class="card-body">
+          <p class="bx-claim">The pipeline maps byte-range chunks of the trip files on the Ray workers, then
+            merges the hourly counts.</p>
+          <div id="pipeline" class="bx-label">No load is running.</div>
+        </div>
+        <div class="card-footer"><div class="bx-controls" id="ctl-pipeline"></div></div>
+      </section>
+    </div>
+
+    <div class="col-lg-6">
+      <section class="card h-100" aria-labelledby="h-log">
+        <div class="card-header"><h2 class="card-title m-0" id="h-log">Console log</h2></div>
+        <div class="card-body">
+          <p class="bx-claim">Every button press, as each node answered it. Each node also keeps its own log in
+            <code>results/demo/console-N.jsonl</code>.</p>
+          <div id="log" class="bx-log bx-label" aria-live="polite">No actions yet.</div>
+        </div>
+      </section>
+    </div>
+  </div>
 </div>
-<div id="banner"></div>
-
-<div class="cards">
-  <section>
-    <h2><span class="step">1</span>Sharding</h2>
-    <p class="claim">Each station-day hashes to a token, and its 3 replicas follow it around the ring,
-      like <code>nodetool getendpoints</code>. A different key lands on a different set.</p>
-    <form id="shard-form">
-      <span class="key a">A</span><input id="station-a" list="stations" size="8" placeholder="Station">
-      <span class="key b">B</span><input id="station-b" list="stations" size="8" placeholder="Station">
-      <input id="day" type="date">
-      <button>Find replicas</button>
-    </form>
-    <datalist id="stations"></datalist>
-    <div id="shard-ring" class="row" style="margin:8px 0"></div>
-    <div id="shard-out" class="note">Pick two stations to compare where they are stored.</div>
-  </section>
-
-  <section>
-    <h2><span class="step">2</span>Quorum reads</h2>
-    <p class="claim">Replication factor 3, so <code>QUORUM</code> waits for 2 of 3 replicas. Writes also
-      reach 2 of 3, and any 2 overlap the 2 that were written, so a read sees the latest write.</p>
-    <div class="row"><span class="big" id="q-ok">–</span><span>QUORUM reads succeeded</span>
-      <span class="big down" id="q-fail">–</span><span>failed</span></div>
-    <div class="note" id="q-window"></div>
-    <div class="wrap"><table>
-      <thead><tr><th>Level</th><th class="num">Succeeded</th><th class="num">Failed</th><th>Errors</th></tr></thead>
-      <tbody id="q-table"></tbody>
-    </table></div>
-  </section>
-
-  <section>
-    <h2><span class="step">3</span>Fault tolerance</h2>
-    <p class="claim">With one node down every key still has 2 live replicas, so the board stays at
-      <code>QUORUM</code>. With two down some keys have one, so the board falls back to <code>ONE</code> and
-      marks its data as possibly stale. Restarted nodes catch up through hinted handoff.</p>
-    <div class="row"><span class="big" id="ft-up">–</span><span id="ft-up-label">nodes up</span>
-      <span class="big" id="ft-level">–</span><span>board level</span></div>
-    <div id="ft-detail" class="note"></div>
-    <div id="ft-writer" class="note"></div>
-    <div class="controls" id="ctl-cassandra"></div>
-  </section>
-
-  <section>
-    <h2><span class="step">4</span>Distributed training</h2>
-    <p class="claim">One LightGBM model per target, trained by every Ray worker on its own share of the
-      rows. A stopped worker fails the group, and Ray Train restarts it from the latest checkpoint.</p>
-    <div id="train-stage" class="row"><span class="note">No training run is reporting.</span></div>
-    <div class="bar"><div id="train-bar"></div></div>
-    <div id="train-detail" class="note"></div>
-    <div class="wrap"><table>
-      <thead><tr><th>Target</th><th class="num">MAE</th><th class="num">Average</th>
-        <th class="num">Starts</th><th class="num">Time</th></tr></thead>
-      <tbody id="train-results"></tbody>
-    </table></div>
-    <div id="ray" class="note" style="margin-top:8px"></div>
-    <div class="controls" id="ctl-training"></div>
-    <div class="controls" id="ctl-ray"></div>
-  </section>
-
-  <section>
-    <h2><span class="step">5</span>Agent failover</h2>
-    <p class="claim">Each zone is a lease renewed every cycle. A dead agent stops renewing, its zones
-      count down to zero, and live agents claim them with a Paxos transaction.</p>
-    <div id="agents" class="row" style="margin-bottom:8px"></div>
-    <div id="zones" class="zones"></div>
-    <div id="agents-note" class="note" style="margin-top:6px"></div>
-    <div class="controls" id="ctl-agent"></div>
-  </section>
-
-  <section>
-    <h2><span class="step">6</span>Live scaling</h2>
-    <p class="claim">A new node takes tokens and streams its share of the data, and every node's share
-      falls, from about 75% with four nodes to 60% with five.</p>
-    <div class="row"><span class="big" id="sc-count">–</span><span>nodes in the ring</span></div>
-    <div id="sc-own" style="margin-top:8px"></div>
-    <div class="note" id="sc-note" style="margin-top:6px"></div>
-    <div class="controls" id="ctl-scaling"></div>
-  </section>
-
-  <section>
-    <h2>Setup: trip data load</h2>
-    <p class="claim">Run before the demo. The pipeline maps byte-range chunks of the trip files on the
-      Ray workers, then merges the hourly counts.</p>
-    <div id="pipeline" class="note">No load is running.</div>
-    <div class="controls" id="ctl-pipeline"></div>
-  </section>
-
-  <section>
-    <h2>Console log</h2>
-    <p class="claim">Every button press, as each node answered it. Each node also keeps its own log
-      in <code>results/demo/console-N.jsonl</code>.</p>
-    <div id="log" class="note">No actions yet.</div>
-  </section>
-</div>
+</main>
 
 <script>
-  const NODE_COLOURS = 6;
-  const state = { cluster: null, agents: null, board: null, ray: null, shard: [null, null] };
+  const { el, colour, nodeMark, storageGet, storageSet } = App;
+  App.shell("/demo");
+  const state = { cluster: null, agents: null, board: null, ray: null, shard: [null, null], lastNodes: null };
+  const LAST_NODES_KEY = "bixi-last-nodes";
 
-  function el(tag, text, className) {
-    const node = document.createElement(tag);
-    if (text !== undefined && text !== null) node.textContent = text;
-    if (className) node.className = className;
-    return node;
+  // node_registry is read at QUORUM, so with two nodes down it can't be read. The page then keeps
+  // the last node list it saw, so node names and the node-control buttons stay usable.
+  function knownNodes() {
+    const nodes = state.cluster && state.cluster.nodes;
+    if (nodes) return nodes;
+    return state.lastNodes || [];
+  }
+  function usingLastKnown() {
+    return Boolean(state.cluster && state.cluster.nodes === null && state.lastNodes);
+  }
+  function rememberNodes(nodes) {
+    // Jobs report progress as pseudo-nodes, which are not worth keeping.
+    const real = nodes.filter(n => n.capabilities.address || n.capabilities.control_url);
+    if (!real.length) return;
+    state.lastNodes = real;
+    storageSet(LAST_NODES_KEY, JSON.stringify(real));
   }
   function row(...cells) {
     const tr = document.createElement("tr");
@@ -216,14 +250,10 @@
   function percent(value) {
     return value === null || value === undefined ? "–" : (value * 100).toFixed(1) + "%";
   }
-  function colour(nodeId) {
-    const n = Number(String(nodeId || "").replace(/\D/g, ""));
-    return n ? `var(--n${((n - 1) % NODE_COLOURS) + 1})` : "var(--muted)";
-  }
   // Ring hosts are addresses. Each board announces its node's address, so hosts can be named.
   function nodeNames() {
     const names = {};
-    for (const n of (state.cluster && state.cluster.nodes) || []) {
+    for (const n of knownNodes()) {
       if (n.capabilities.address) names[n.capabilities.address] = n.node_id;
     }
     return names;
@@ -231,24 +261,108 @@
   function hostLabel(address, names) {
     return names[address] ? `${names[address]} (${address})` : address;
   }
-  function hostPill(host, names, tags) {
-    const pill = el("span", null, "pill" + (host.up ? "" : " off"));
-    pill.append(el("span", null, "dot"), names[host.address] || host.address);
-    for (const tag of tags || []) pill.append(el("span", tag, "tag " + tag.toLowerCase()));
-    pill.title = `${host.address}: ${host.up ? "UP" : host.up === null ? "unknown" : "DOWN"}`;
-    return pill;
+  function hostMark(host, names, tags) {
+    const name = names[host.address] || host.address;
+    const mark = nodeMark(name, { down: host.up === false, tags });
+    mark.title = `${host.address}: ${host.up ? "UP" : host.up === null ? "unknown" : "DOWN"}`;
+    return mark;
   }
 
-  function showStrip() {
+  // The ring: nodes spaced evenly, each key placed by its token, with lines to its replicas.
+  const SVG = "http://www.w3.org/2000/svg";
+  function svg(tag, attrs, text) {
+    const node = document.createElementNS(SVG, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  function tokenAngle(token) {
+    const value = Number(token);
+    if (!Number.isFinite(value)) return null;
+    return ((value + 2 ** 63) / 2 ** 64) * 2 * Math.PI - Math.PI / 2;
+  }
+  function drawRing() {
+    const ring = document.getElementById("ring");
     const hosts = state.cluster ? state.cluster.hosts : [];
     const names = nodeNames();
-    document.getElementById("strip-nodes").replaceChildren(...hosts.map(h => hostPill(h, names)));
-    const badge = document.getElementById("strip-level");
+    const cx = 200, c = 170, r = 105;
+    const title = ring.querySelector("title");
+    ring.replaceChildren(title);
+    ring.append(svg("circle", { cx, cy: c, r, class: "track" }));
+    const place = {};
+    hosts.forEach((h, i) => {
+      const a = (i / hosts.length) * 2 * Math.PI - Math.PI / 2;
+      place[h.address] = [cx + r * Math.cos(a), c + r * Math.sin(a), a];
+    });
+    // Replica lines go under the nodes.
+    [["A", state.shard[0], "var(--bx-a)"], ["B", state.shard[1], "var(--bx-b)"]].forEach(([key, result, stroke]) => {
+      if (!result || result.error) return;
+      const a = tokenAngle(result.token);
+      if (a === null) return;
+      const x = cx + r * Math.cos(a), y = c + r * Math.sin(a);
+      for (const replica of result.replicas) {
+        const p = place[replica];
+        if (p) ring.append(svg("line", { x1: x, y1: y, x2: p[0], y2: p[1], stroke, "stroke-width": 2.5,
+          "stroke-dasharray": "5 4", opacity: .85 }));
+      }
+      ring.append(svg("rect", { x: x - 7, y: y - 7, width: 14, height: 14, rx: 2, fill: stroke,
+        transform: `rotate(45 ${x} ${y})` }));
+      const lx = cx + (r - 26) * Math.cos(a), ly = c + (r - 26) * Math.sin(a) + 4;
+      ring.append(svg("text", { x: lx, y: ly, "text-anchor": "middle", class: "key-label", fill: stroke }, key));
+    });
+    hosts.forEach(h => {
+      const [x, y, a] = place[h.address];
+      const name = names[h.address] || h.address;
+      const down = h.up === false;
+      ring.append(svg("circle", { cx: x, cy: y, r: 15, fill: down ? "var(--tblr-bg-surface)" : colour(name),
+        stroke: down ? "var(--bx-down)" : "var(--tblr-bg-surface)", "stroke-width": down ? 3 : 3 }));
+      if (down) {
+        ring.append(svg("path", { d: `M${x - 6} ${y - 6} L${x + 6} ${y + 6} M${x + 6} ${y - 6} L${x - 6} ${y + 6}`,
+          stroke: "var(--bx-down)", "stroke-width": 3, "stroke-linecap": "round" }));
+      }
+      // Side labels sit beside the node, so long names stay inside the picture.
+      const side = Math.cos(a);
+      const anchor = side > 0.3 ? "start" : side < -0.3 ? "end" : "middle";
+      const off = anchor === "middle" ? 30 : 24;
+      const lx = cx + (r + off) * Math.cos(a), ly = c + (r + off) * Math.sin(a) + (anchor === "middle" ? 5 : 4);
+      const label = svg("text", { x: lx, y: ly, "text-anchor": anchor, class: "node-label" },
+        names[h.address] || h.address.split(".").slice(-1)[0]);
+      if (down) label.setAttribute("fill", "var(--bx-down)");
+      ring.append(label);
+    });
+    const up = hosts.filter(h => h.up).length;
+    const downCount = hosts.length - up;
+    const centre = svg("text", { x: cx, y: c + 8, "text-anchor": "middle", class: "center-big" },
+      hosts.length ? `${up}/${hosts.length}` : "–");
+    if (downCount) centre.setAttribute("fill", downCount >= 2 ? "var(--bx-down)" : "var(--bx-warn)");
+    ring.append(centre);
+    ring.append(svg("text", { x: cx, y: c + 30, "text-anchor": "middle", class: "center-small" },
+      "nodes up, 3 replicas"));
+    title.textContent = `Cassandra ring: ${up} of ${hosts.length} nodes up`;
+  }
+
+  function showHero() {
+    const hosts = state.cluster ? state.cluster.hosts : [];
     const board = state.board;
-    badge.textContent = board ? (board.consistency || "no level") + (board.stale ? " · stale" : "") : "–";
-    badge.className = "level-badge" + (board && board.stale ? " stale" : "");
-    document.getElementById("banner").textContent = board && board.stale
-      ? "The board is reading at ONE: its data may be out of date." + (board.error ? ` (${board.error})` : "")
+    const level = document.getElementById("hero-level");
+    level.textContent = board ? board.consistency || "none" : "–";
+    level.className = "bx-figure " + (board && board.stale ? "text-warn" : "text-up");
+    App.setLevel(board && board.consistency, board && board.stale);
+    const quorum = (state.cluster && state.cluster.requests.QUORUM) || null;
+    document.getElementById("hero-ok").textContent = quorum ? quorum.successes : "–";
+    const fail = document.getElementById("hero-fail");
+    fail.textContent = quorum ? quorum.failures : "–";
+    fail.className = quorum && quorum.failures ? "text-down" : "";
+    const writers = knownNodes().filter(n => "writes_per_second" in n.capabilities);
+    const live = state.cluster && state.cluster.nodes ? writers : [];
+    document.getElementById("hero-writes").textContent = live.length ? live[0].capabilities.writes_per_second : "–";
+    document.getElementById("hero-writer").textContent = live.length
+      ? `writes per second at QUORUM, from ${live[0].node_id}`
+      : state.cluster && state.cluster.nodes === null ? "hidden while node_registry can't be read" : "no live writer";
+    const banner = document.getElementById("banner");
+    banner.hidden = !(board && board.stale);
+    banner.textContent = board && board.stale
+      ? "The board is reading at ONE, so its data may be out of date." + (board.error ? ` ${board.error}` : "")
       : "";
   }
 
@@ -259,18 +373,18 @@
     const inA = new Set(a ? a.replicas : []);
     const inB = new Set(b ? b.replicas : []);
     document.getElementById("shard-ring").replaceChildren(...hosts.map(h =>
-      hostPill(h, names, [inA.has(h.address) ? "A" : null, inB.has(h.address) ? "B" : null].filter(Boolean))));
+      hostMark(h, names, [inA.has(h.address) ? "A" : null, inB.has(h.address) ? "B" : null].filter(Boolean))));
     const out = document.getElementById("shard-out");
     const lines = [];
     for (const [key, result] of [["A", a], ["B", b]]) {
       if (!result) continue;
       if (result.error) { lines.push(`${key}: ${result.error}`); continue; }
-      lines.push(`${key}: station ${result.station_id} on ${result.day}, token ${result.token}, ` +
-        `on ${result.replicas.map(r => names[r] || r).join(", ")}`);
+      lines.push(`${key}: station ${result.station_id} on ${result.day} is stored on ` +
+        `${result.replicas.map(r => names[r] || r).join(", ")}.`);
     }
     if (a && b && !a.error && !b.error) {
       const shared = a.replicas.filter(r => inB.has(r)).length;
-      lines.push(shared === a.replicas.length ? "Same replica set: try another station."
+      lines.push(shared === a.replicas.length ? "Same replica set. Try another station."
         : `${a.replicas.length - shared} of ${a.replicas.length} replicas differ.`);
     }
     if (lines.length) {
@@ -296,6 +410,7 @@
       }
     }));
     showShard();
+    drawRing();
   }
 
   function showQuorum() {
@@ -303,17 +418,19 @@
     if (!view) return;
     const quorum = view.requests.QUORUM || { successes: 0, failures: 0, errors: {} };
     document.getElementById("q-ok").textContent = quorum.successes;
-    document.getElementById("q-fail").textContent = quorum.failures;
+    const fail = document.getElementById("q-fail");
+    fail.textContent = quorum.failures;
+    fail.className = "bx-figure" + (quorum.failures ? " text-down" : "");
     document.getElementById("q-window").textContent =
       `This board's own reads in the last ${view.window_seconds} s.`;
     const levels = Object.keys(view.requests).sort();
     const body = document.getElementById("q-table");
-    if (!levels.length) { body.replaceChildren(row(td("No reads yet", "note"))); return; }
+    if (!levels.length) { body.replaceChildren(row(td("No reads yet", "bx-label"))); return; }
     body.replaceChildren(...levels.map(level => {
       const counts = view.requests[level];
       const errors = Object.entries(counts.errors).map(([name, n]) => `${name} ×${n}`).join(", ");
       return row(td(level), td(counts.successes, "num"),
-        td(counts.failures, counts.failures ? "num down" : "num"), td(errors || "–"));
+        td(counts.failures, counts.failures ? "num text-down fw-bold" : "num"), td(errors || "–"));
     }));
   }
 
@@ -324,11 +441,11 @@
     const down = hosts.filter(h => !h.up);
     const upEl = document.getElementById("ft-up");
     upEl.textContent = hosts.length ? `${up}/${hosts.length}` : "–";
-    upEl.className = "big" + (down.length >= 2 ? " down" : down.length ? " warn" : " up");
+    upEl.className = "bx-figure " + (down.length >= 2 ? "text-down" : down.length ? "text-warn" : "text-up");
     const board = state.board;
     const level = document.getElementById("ft-level");
     level.textContent = board ? board.consistency || "none" : "–";
-    level.className = "big" + (board && board.stale ? " warn" : " up");
+    level.className = "bx-figure " + (board && board.stale ? "text-warn" : "text-up");
     const detail = [];
     if (down.length) detail.push("Down: " + down.map(h => hostLabel(h.address, names)).join(", ") + ".");
     if (board) detail.push(`Last board refresh: ${board.requests} reads, ${board.failed_requests} failed.`);
@@ -339,7 +456,7 @@
       ? writers.map(n => `Live writer on ${n.node_id}: ${n.capabilities.writes_per_second} writes/s ` +
         `at QUORUM, ${n.capabilities.write_failures} failed in 60 s.`).join(" ")
       : state.cluster && state.cluster.nodes === null
-        ? "node_registry cannot be read at QUORUM, so the writer's rate is hidden."
+        ? "node_registry can't be read at QUORUM, so the writer's rate is hidden."
         : "No live writer is reporting.";
   }
 
@@ -350,12 +467,14 @@
     const bar = document.getElementById("train-bar");
     const detail = document.getElementById("train-detail");
     const results = document.getElementById("train-results");
+    const table = document.getElementById("train-table");
     if (!run) {
       stage.replaceChildren(el("span", state.cluster && state.cluster.nodes === null
-        ? "node_registry cannot be read at QUORUM." : "No training run is reporting.", "note"));
+        ? "node_registry can't be read at QUORUM." : "No training run is reporting.", "bx-label"));
       bar.style.width = "0";
       detail.textContent = "";
       results.replaceChildren();
+      table.hidden = true;
     } else {
       const c = run.capabilities;
       const targets = (c.targets || "").split(",").filter(Boolean);
@@ -366,12 +485,14 @@
       const share = !total || !targets.length ? 0
         : finished ? 1 : (index + Math.min(done, total) / total) / targets.length;
       bar.style.width = `${(100 * share).toFixed(1)}%`;
-      const big = el("span", c.stage, "big" + (c.stage === "failed" ? " down" : c.stage === "done" ? " up" : ""));
+      const big = el("span", c.stage[0].toUpperCase() + c.stage.slice(1),
+        "bx-figure-sm" + (c.stage === "failed" ? " text-down" : c.stage === "done" ? " text-up" : ""));
       const parts = [big];
       if (c.stage === "training") {
         parts.push(el("span", `${c.target}: round ${done} of ${total}`));
         const restarts = Math.max(0, Number(c.attempts || 0) - 1);
-        if (restarts) parts.push(el("span", `${restarts} restart${restarts > 1 ? "s" : ""} from a checkpoint`, "warn"));
+        if (restarts) parts.push(el("span", `${restarts} restart${restarts > 1 ? "s" : ""} from a checkpoint`,
+          "badge bg-warning-lt text-warn fw-bold"));
       }
       stage.replaceChildren(...parts);
       const info = [`${c.workers} workers`];
@@ -380,12 +501,14 @@
       if (c.forecast_rows) info.push(`${c.forecast_rows} forecast rows written`);
       if (c.elapsed_seconds) info.push(`${c.elapsed_seconds} s in all`);
       if (c.error) info.push(c.error);
-      detail.textContent = info.join(" · ");
-      results.replaceChildren(...targets.filter(t => c[`${t}_mae`]).map(t => {
+      detail.textContent = info.join(", ") + ".";
+      const rows = targets.filter(t => c[`${t}_mae`]).map(t => {
         const better = Number(c[`${t}_mae`]) <= Number(c[`${t}_baseline_mae`]);
-        return row(td(t), td(c[`${t}_mae`], "num" + (better ? " up" : "")), td(c[`${t}_baseline_mae`], "num"),
+        return row(td(t), td(c[`${t}_mae`], "num" + (better ? " text-up fw-bold" : "")), td(c[`${t}_baseline_mae`], "num"),
           td(c[`${t}_attempts`], "num"), td(`${c[`${t}_seconds`]} s`, "num"));
-      }));
+      });
+      results.replaceChildren(...rows);
+      table.hidden = !rows.length;
     }
     const ray = state.ray;
     const out = document.getElementById("ray");
@@ -400,9 +523,9 @@
     out.append(`Ray: ${ray.workers_alive} of ${workers.length} worker nodes alive` +
       (head ? `, head on ${head.address}. ` : ", no live head. "));
     const dead = workers.filter(n => !n.alive).map(n => n.address);
-    if (dead.length) out.append(el("span", `Dead: ${dead.join(", ")}. `, "down"));
+    if (dead.length) out.append(el("span", `Dead: ${dead.join(", ")}. `, "text-down fw-bold"));
     if (ray.dashboard_url) {
-      const link = el("a", "Ray dashboard");
+      const link = el("a", "Open the Ray dashboard");
       link.href = ray.dashboard_url;
       link.target = "_blank";
       out.append(link);
@@ -414,25 +537,18 @@
     const zonesEl = document.getElementById("zones");
     const note = document.getElementById("agents-note");
     if (!view) return;
-    document.getElementById("agents").replaceChildren(...view.agents.map(a => {
-      const pill = el("span", null, "pill");
-      pill.style.borderColor = colour(a.agent);
-      const dot = el("span", null, "dot");
-      dot.style.background = colour(a.agent);
-      pill.append(dot, a.agent);
-      return pill;
-    }));
+    document.getElementById("agents").replaceChildren(...view.agents.map(a => nodeMark(a.agent)));
     zonesEl.replaceChildren(...view.zones.map(z => {
-      const box = el("div", null, "zone" + (z.holder ? "" : " free") + (z.ttl !== null && z.ttl < 20 ? " expiring" : ""));
+      const box = el("div", null, "bx-zone" + (z.holder ? "" : " free") + (z.ttl !== null && z.ttl < 20 ? " expiring" : ""));
       box.style.borderLeftColor = z.holder ? colour(z.holder) : "";
-      box.append(el("div", z.zone, "name"), el("div", z.holder ? `${z.holder} · ${z.ttl} s` : "unclaimed", "note"));
+      box.append(el("div", z.zone, "name"), el("div", z.holder ? `${z.holder}, ${z.ttl} s left` : "unclaimed", "who"));
       box.title = z.zone;
       return box;
     }));
-    const held = new Set(view.zones.map(z => z.holder)).size;
+    const held = new Set(view.zones.map(z => z.holder).filter(Boolean)).size;
     const parts = [`${view.zones.length} zones held by ${held} agents, read at ${view.consistency || "no level"}.`];
     if (view.stale) parts.push("Possibly stale.");
-    parts.push("A healthy lease is renewed back to 30 s every cycle; one counting down has lost its agent.");
+    parts.push("A healthy lease is renewed back to 30 s every cycle. One counting down has lost its agent.");
     note.textContent = parts.join(" ");
   }
 
@@ -441,20 +557,22 @@
     const names = nodeNames();
     document.getElementById("sc-count").textContent = hosts.length || "–";
     document.getElementById("sc-own").replaceChildren(...hosts.map(h => {
-      const line = el("div", null, "own");
-      const bar = el("div", null, "bar");
+      const line = el("div", null, "d-grid align-items-center gap-2");
+      line.style.gridTemplateColumns = "minmax(7em, auto) 1fr 4em";
+      const bar = el("div", null, "bx-bar" + (h.up === false ? " off" : ""));
       const fill = el("div");
       fill.style.width = h.ownership === null ? "0" : `${(100 * h.ownership).toFixed(1)}%`;
       if (names[h.address]) fill.style.background = colour(names[h.address]);
       bar.append(fill);
-      line.append(el("span", names[h.address] || h.address, h.up ? "" : "down"), bar,
+      const label = (names[h.address] || h.address) + (h.up === false ? ", down" : "");
+      line.append(el("span", label, h.up === false ? "text-down fw-bold" : "fw-semibold"), bar,
         el("span", percent(h.ownership), "num"));
       return line;
     }));
     const tokens = hosts.reduce((sum, h) => sum + h.tokens, 0);
     document.getElementById("sc-note").textContent = hosts.length
-      ? `${tokens} tokens in the ring. Effective ownership counts replicas, so with replication factor 3 ` +
-        `the shares add up to 300%. A joining node appears once it finishes streaming.`
+      ? `${tokens} tokens in the ring. Each share counts replicas, so with 3 replicas the shares add up ` +
+        `to 300%. A joining node appears once it finishes streaming.`
       : "";
   }
 
@@ -466,14 +584,14 @@
       const done = Number(run.capabilities.chunks_done);
       const total = Number(run.capabilities.chunks_total);
       out.className = "";
-      const bar = el("div", null, "bar");
+      const bar = el("div", null, "bx-bar mb-2");
       const fill = el("div");
       fill.style.width = `${(100 * done / total).toFixed(1)}%`;
       bar.append(fill);
       out.replaceChildren(bar, done === total ? `${done} of ${total} chunks mapped, merging counts`
         : `${done} of ${total} chunks done`);
     } else {
-      out.className = "note";
+      out.className = "bx-label";
       out.textContent = "No load is running.";
     }
   }
@@ -481,8 +599,7 @@
   // Node control: each node announces its control URL, and the page polls each one's status.
   const control = { status: {}, busy: false, log: [] };
   function controlNodes() {
-    const nodes = (state.cluster && state.cluster.nodes) || [];
-    return nodes.filter(n => n.capabilities.control_url)
+    return knownNodes().filter(n => n.capabilities.control_url)
       .map(n => ({ id: n.node_id, url: n.capabilities.control_url.replace(/\/$/, "") }))
       .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
   }
@@ -500,18 +617,12 @@
     control.status = next;
     renderControls();
   }
-  function storageGet(key) {
-    try { return localStorage.getItem(key) || ""; } catch (error) { return ""; }
-  }
-  function storageSet(key, value) {
-    try { localStorage.setItem(key, value); } catch (error) { /* Only a convenience. */ }
-  }
   function addLog(line, bad) {
     control.log.unshift({ line: `${new Date().toLocaleTimeString()} ${line}`, bad });
     control.log = control.log.slice(0, 50);
     const out = document.getElementById("log");
-    out.className = "";
-    out.replaceChildren(...control.log.map(e => el("div", e.line, e.bad ? "down" : "")));
+    out.className = "bx-log";
+    out.replaceChildren(...control.log.map(e => el("div", e.line, e.bad ? "text-down" : "")));
   }
   async function act(nodeId, action) {
     const node = control.status[nodeId];
@@ -550,10 +661,12 @@
     const rows = [];
     // Nodes on one machine share its job containers, so each job is offered once.
     const seen = new Set();
-    for (const [nodeId, node] of Object.entries(control.status)) {
+    const entries = Object.entries(control.status)
+      .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
+    for (const [nodeId, node] of entries) {
       if (node.unreachable || node.error) {
         if (names.some(name => name.startsWith("cassandra"))) {
-          rows.push(el("div", `${nodeId}: node control unreachable`, "ctl note"));
+          rows.push(el("div", `${nodeId}: node control unreachable`, "bx-ctl bx-label"));
         }
         continue;
       }
@@ -563,13 +676,15 @@
         && !(a.job && seen.has(a.container)));
       if (!present.length) continue;
       for (const action of present) if (action.job) seen.add(action.container);
-      const line = el("div", null, "ctl");
+      const line = el("div", null, "bx-ctl");
       line.append(el("span", nodeId, "who"));
       const container = node.containers[present[0].container];
       for (const action of present) {
-        const button = el("button", action.label, "act" + (action.operation === "start" ? "" : " danger"));
+        const button = el("button", action.label,
+          "btn btn-sm " + (action.operation === "start" ? "btn-outline-secondary" : "btn-outline-secondary bx-danger"));
+        button.type = "button";
         let refused = action.refused;
-        // The ring guard is the one refusal the force box lifts.
+        // The ring guard is the one refusal the force switch lifts.
         if (refused && force && action.stops_cassandra && refused.includes("QUORUM")) refused = null;
         button.disabled = !armed || control.busy || Boolean(refused);
         button.title = refused || (armed ? `Runs on ${nodeId}` : "Switch on Demo mode first");
@@ -578,7 +693,7 @@
       }
       line.append(el("span", container.status + (container.exit_code && !container.running ? ` (exit ${container.exit_code})` : ""), "state"));
       if (node.protected && names.some(name => name.startsWith("cassandra"))) {
-        line.append(el("span", "Ray head and seed: never stopped here", "state"));
+        line.append(el("span", "Seed and Ray head, never stopped here", "state"));
       }
       rows.push(line);
     }
@@ -590,8 +705,9 @@
     const armed = document.getElementById("armed").checked;
     document.body.classList.toggle("armed", armed);
     document.getElementById("control-summary").textContent = count
-      ? `Node control on ${reachable} of ${count} nodes` + (armed ? " · armed" : "")
-      : "No node announces node control (start it with the control profile).";
+      ? `Node control answers on ${reachable} of ${count} nodes` + (usingLastKnown() ? ", from the last known node list" : "")
+        + (armed ? ". Buttons are live." : ". Switch on Demo mode to use the buttons.")
+      : "No node offers node control. Start it with the control profile.";
     controlRows("ctl-cassandra", ["cassandra-stop", "cassandra-start"]);
     controlRows("ctl-training", ["training-run"]);
     controlRows("ctl-ray", ["ray-worker-stop", "ray-worker-start"]);
@@ -601,7 +717,8 @@
   }
 
   function render() {
-    showStrip();
+    drawRing();
+    showHero();
     showShard();
     showQuorum();
     showFaults();
@@ -626,10 +743,11 @@
     state.agents = agents || state.agents;
     state.board = board || state.board;
     state.ray = ray || state.ray;
+    if (state.cluster && state.cluster.nodes) rememberNodes(state.cluster.nodes);
     const failed = results.filter(r => r.status === "rejected").length;
     meta.textContent = failed === results.length
       ? "This board is unreachable. Open another node's board."
-      : `Refreshed at ${new Date().toLocaleTimeString()} from this node's board`;
+      : `One card per demo step, refreshed from this node's board at ${new Date().toLocaleTimeString()}.`;
     render();
   }
 
@@ -651,6 +769,7 @@
     } catch (error) { /* The list is only a convenience. */ }
   }
 
+  try { state.lastNodes = JSON.parse(storageGet(LAST_NODES_KEY) || "null"); } catch (error) { /* Ignore. */ }
   // Today in Montreal, since station-days use the local day.
   document.getElementById("day").value =
     new Intl.DateTimeFormat("en-CA", { timeZone: "America/Montreal" }).format(new Date());

@@ -1,60 +1,123 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-bs-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BIXI Dispatch Board</title>
+<link rel="stylesheet" href="/assets/tabler.min.css">
+<link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/app.js"></script>
 <style>
-  :root {
-    --bg: #f7f7f5; --fg: #1d1d1b; --muted: #6b6b66; --line: #dcdcd6;
-    --empty: #b3261e; --full: #1f5fbf; --ok: #2e7d32; --warn-bg: #b3261e; --warn-fg: #ffffff;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #161615; --fg: #ececea; --muted: #a0a09a; --line: #34342f;
-      --empty: #ff8a80; --full: #82b1ff; --ok: #81c784; --warn-bg: #8c1d18; --warn-fg: #ffffff; }
-  }
-  body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg);
-    font: 14px/1.4 system-ui, sans-serif; }
-  h1 { font-size: 20px; margin: 0 0 4px; }
-  .meta { color: var(--muted); margin-bottom: 12px; }
-  .level { font-weight: 600; color: var(--ok); }
-  .banner { display: none; background: var(--warn-bg); color: var(--warn-fg);
-    padding: 8px 12px; border-radius: 4px; margin-bottom: 12px; font-weight: 600; }
-  .stale .banner { display: block; }
-  .stale .level { color: var(--empty); }
-  .wrap { overflow-x: auto; }
-  table { border-collapse: collapse; width: 100%; }
-  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
-  .empty { color: var(--empty); font-weight: 600; }
-  .full { color: var(--full); font-weight: 600; }
-  .note { color: var(--muted); }
+  .fill { display: flex; height: 8px; width: 110px; border-radius: 4px; overflow: hidden; background: var(--bx-track); }
+  .fill .bikes { background: var(--bx-a); }
+  .fill .docks { background: var(--bx-track); }
+  .risk { font-weight: 600; white-space: nowrap; }
+  .risk.risk-bikes { color: var(--bx-down); }
+  .risk.risk-docks { color: var(--bx-a); }
+  .short { color: var(--tblr-secondary-color); font-weight: 400; }
+  .station { font-weight: 600; }
+  .borough { color: var(--tblr-secondary-color); font-size: .85rem; }
 </style>
 </head>
 <body>
-<h1>BIXI Dispatch Board</h1>
-<div class="meta"><a href="/cluster">Cluster View</a> · <a href="/agents">Agent View</a></div>
-<div class="meta" id="meta">Waiting for the first refresh…</div>
-<div class="banner" id="banner">Possibly stale: read at ONE because a QUORUM read failed.</div>
-<div class="wrap">
-<table>
-  <thead>
-    <tr>
-      <th>#</th><th>Station</th><th>Borough</th><th>Risk</th>
-      <th class="num">Bikes</th><th class="num">Docks</th>
-      <th class="num">Departures</th><th class="num">Arrivals</th>
-      <th class="num">Bikes in 1 h</th><th class="num">Docks in 1 h</th>
-    </tr>
-  </thead>
-  <tbody id="rows"></tbody>
-</table>
+<header id="shell"></header>
+<main class="page-body mt-3">
+<div class="container-xl">
+  <div class="mb-3">
+    <h1 class="page-title m-0">Stations about to run out</h1>
+    <div class="page-pretitle-plain" id="meta">Waiting for the first refresh…</div>
+  </div>
+
+  <div id="banner" class="alert alert-warning" role="status" hidden></div>
+
+  <div class="row row-cards mb-3">
+    <div class="col-6 col-lg-3"><div class="card card-sm"><div class="card-body">
+      <div class="bx-label">Running out of bikes</div>
+      <div class="bx-figure-sm text-down" id="n-empty">–</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card card-sm"><div class="card-body">
+      <div class="bx-label">Running out of docks</div>
+      <div class="bx-figure-sm" style="color:var(--bx-a)" id="n-full">–</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card card-sm"><div class="card-body">
+      <div class="bx-label">Stations in service</div>
+      <div class="bx-figure-sm" id="n-service">–</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card card-sm"><div class="card-body">
+      <div class="bx-label">Forecast hour</div>
+      <div class="bx-figure-sm" id="n-hour">–</div></div></div></div>
+  </div>
+
+  <div class="card">
+    <div class="table-responsive" tabindex="0">
+      <table class="table table-vcenter card-table">
+        <caption class="visually-hidden">Stations ranked by how soon they run out of bikes or docks</caption>
+        <thead>
+          <tr>
+            <th class="num">Rank</th><th>Station</th><th>Risk</th>
+            <th class="num">Bikes</th><th class="num">Docks</th><th>Bikes and docks now</th>
+            <th class="num">Departures next hour</th><th class="num">Arrivals next hour</th>
+            <th class="num">Bikes in 1 h</th><th class="num">Docks in 1 h</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="card-footer d-flex align-items-center justify-content-between flex-wrap gap-2">
+      <span class="bx-label" id="count"></span>
+      <button class="btn btn-outline-secondary btn-sm" id="more" type="button" hidden></button>
+    </div>
+  </div>
 </div>
+</main>
 <script>
+  const { el } = App;
+  App.shell("/");
+  // The first rows fit on a projector. The rest are one click away.
+  const TOP_ROWS = 25;
+  let showAll = false;
+  let lastRows = [];
   function cell(text, className) {
-    const td = document.createElement("td");
-    td.textContent = text;
-    if (className) td.className = className;
+    return el("td", text, className);
+  }
+  // A projection below zero means the station runs out, so show 0 and how many are missing.
+  function projected(value) {
+    const td = el("td", null, "num");
+    if (value < 0) {
+      td.append(el("span", "0", "fw-bold"), el("span", ` (${Math.ceil(-value)} short)`, "short"));
+    } else {
+      td.textContent = value;
+    }
     return td;
+  }
+  function fill(row) {
+    const total = row.bikes_available + row.docks_available;
+    const bar = el("div", null, "fill");
+    bar.setAttribute("aria-hidden", "true");
+    const bikes = el("div", null, "bikes");
+    bikes.style.width = total ? `${(100 * row.bikes_available / total).toFixed(0)}%` : "0";
+    bar.append(bikes);
+    const td = el("td");
+    td.append(bar);
+    return td;
+  }
+  function showRows() {
+    const rows = showAll ? lastRows : lastRows.slice(0, TOP_ROWS);
+    document.getElementById("rows").replaceChildren(...rows.map((row, index) => {
+      const tr = document.createElement("tr");
+      const name = el("td");
+      name.append(el("div", row.name, "station"), el("div", row.arrondissement || "No borough", "borough"));
+      tr.append(
+        cell(index + 1, "num bx-label"), name,
+        cell(row.kind === "empty" ? "Out of bikes" : "Out of docks", "risk " + (row.kind === "empty" ? "risk-bikes" : "risk-docks")),
+        cell(row.bikes_available, "num"), cell(row.docks_available, "num"), fill(row),
+        cell(row.forecast_missing ? "–" : row.predicted_departures, "num"),
+        cell(row.forecast_missing ? "–" : row.predicted_arrivals, "num"),
+        projected(row.projected_bikes), projected(row.projected_docks));
+      return tr;
+    }));
+    const more = document.getElementById("more");
+    more.hidden = lastRows.length <= TOP_ROWS;
+    more.textContent = showAll ? `Show the top ${TOP_ROWS} only` : `Show all ${lastRows.length} stations`;
+    document.getElementById("count").textContent =
+      `Showing ${rows.length} of ${lastRows.length} stations, most at risk first.`;
   }
   async function refresh() {
     const meta = document.getElementById("meta");
@@ -62,35 +125,28 @@
       const response = await fetch("/api/board", { cache: "no-store" });
       const board = await response.json();
       if (!response.ok) { meta.textContent = board.error; return; }
-      document.body.classList.toggle("stale", board.stale);
+      App.setLevel(board.consistency, board.stale);
       const read = new Date(board.generated_at).toLocaleTimeString();
-      const hour = new Date(board.forecast_hour).toLocaleString();
-      meta.innerHTML = "";
-      meta.append("Read at ");
-      const level = document.createElement("span");
-      level.className = "level";
-      level.textContent = board.consistency || "no level";
-      meta.append(level, ` at ${read} · forecast hour ${hour} · ${board.in_service} in service,`
-        + ` ${board.out_of_service} out of service · ${board.failed_requests} of`
-        + ` ${board.requests} reads failed`);
-      if (board.error) document.getElementById("banner").textContent =
-        "Possibly stale: " + board.error;
-      const body = document.getElementById("rows");
-      body.replaceChildren(...board.rows.map((row, index) => {
-        const tr = document.createElement("tr");
-        tr.append(
-          cell(index + 1), cell(row.name), cell(row.arrondissement || "–"),
-          cell(row.kind === "empty" ? "Running out of bikes" : "Running out of docks", row.kind),
-          cell(row.bikes_available, "num"), cell(row.docks_available, "num"),
-          cell(row.forecast_missing ? "–" : row.predicted_departures, "num"),
-          cell(row.forecast_missing ? "–" : row.predicted_arrivals, "num"),
-          cell(row.projected_bikes, "num"), cell(row.projected_docks, "num"));
-        return tr;
-      }));
+      meta.textContent = `Live station status and the next hour's forecast, read at ${read}. `
+        + `${board.failed_requests} of ${board.requests} reads failed.`;
+      const banner = document.getElementById("banner");
+      banner.hidden = !board.stale;
+      banner.textContent = board.stale
+        ? "Possibly stale: the board fell back to reading at ONE." + (board.error ? ` ${board.error}` : "")
+        : "";
+      document.getElementById("n-empty").textContent = board.rows.filter(r => r.kind === "empty").length;
+      document.getElementById("n-full").textContent = board.rows.filter(r => r.kind !== "empty").length;
+      document.getElementById("n-service").textContent =
+        `${board.in_service} of ${board.in_service + board.out_of_service}`;
+      document.getElementById("n-hour").textContent = new Date(board.forecast_hour)
+        .toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+      lastRows = board.rows;
+      showRows();
     } catch (error) {
       meta.textContent = "Board unreachable: " + error;
     }
   }
+  document.getElementById("more").addEventListener("click", () => { showAll = !showAll; showRows(); });
   refresh();
   setInterval(refresh, 3000);
 </script>

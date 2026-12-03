@@ -22,7 +22,7 @@ bixi-dispatch-board = "bixi_dispatch_board.__main__:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-bixi_dispatch_board = ["static/*.html"]
+bixi_dispatch_board = ["static/*.html", "static/assets/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

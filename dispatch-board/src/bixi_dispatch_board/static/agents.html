@@ -1,96 +1,91 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-bs-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BIXI Agent View</title>
-<style>
-  :root {
-    --bg: #f7f7f5; --fg: #1d1d1b; --muted: #6b6b66; --line: #dcdcd6; --panel: #ffffff;
-    --down: #b3261e; --ok: #2e7d32; --warn-bg: #b3261e; --warn-fg: #ffffff; --link: #1f5fbf;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #161615; --fg: #ececea; --muted: #a0a09a; --line: #34342f; --panel: #1e1e1c;
-      --down: #ff8a80; --ok: #81c784; --warn-bg: #8c1d18; --warn-fg: #ffffff; --link: #82b1ff; }
-  }
-  body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg);
-    font: 14px/1.4 system-ui, sans-serif; }
-  h1 { font-size: 20px; margin: 0 0 4px; }
-  h2 { font-size: 15px; margin: 0 0 8px; }
-  a { color: var(--link); }
-  .meta, .note { color: var(--muted); }
-  .meta { margin-bottom: 12px; }
-  .level { font-weight: 600; color: var(--ok); }
-  .banner { display: none; background: var(--warn-bg); color: var(--warn-fg);
-    padding: 8px 12px; border-radius: 4px; margin-bottom: 12px; font-weight: 600; }
-  .stale .banner { display: block; }
-  .stale .level { color: var(--down); }
-  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); }
-  section { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px; }
-  .wide { grid-column: 1 / -1; }
-  .wrap { overflow-x: auto; }
-  table { border-collapse: collapse; width: 100%; }
-  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
-  .agent { display: inline-block; padding: 1px 8px; border-radius: 10px; font-weight: 600;
-    color: #ffffff; }
-  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
-</style>
+<link rel="stylesheet" href="/assets/tabler.min.css">
+<link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/app.js"></script>
 </head>
 <body>
-<h1>BIXI Agent View</h1>
-<div class="meta"><span id="meta">Waiting for the first refresh…</span> ·
-  <a href="/">Dispatch board</a> · <a href="/cluster">Cluster View</a></div>
-<div class="banner" id="banner">Possibly stale: read at ONE because a QUORUM read failed.</div>
-<div class="grid">
-  <section>
-    <h2>Live agents <span class="note">(heartbeat leases)</span></h2>
-    <div class="chips" id="agents"></div>
-    <h2 style="margin-top:12px">Single-holder roles</h2>
-    <div class="wrap"><table>
-      <thead><tr><th>Role</th><th>Holder</th><th class="num">Expires in</th></tr></thead>
-      <tbody id="roles"></tbody></table></div>
-  </section>
-  <section>
-    <h2>Zones <span class="note">(one lease per zone)</span></h2>
-    <div class="wrap"><table>
-      <thead><tr><th>Zone</th><th>Holder</th><th class="num">Expires in</th>
-        <th>Latest plan</th><th class="num">Moves</th><th class="num">Bikes</th></tr></thead>
-      <tbody id="zones"></tbody></table></div>
-    <p class="note">A dead agent stops renewing, so its zones expire and other agents claim them.</p>
-  </section>
-  <section>
-    <h2>Anomaly suspects <span class="note">(one lease per suspect)</span></h2>
-    <div class="wrap"><table>
-      <thead><tr><th>Station</th><th>Holder</th><th>State</th><th class="num">Expires in</th></tr></thead>
-      <tbody id="suspects"></tbody></table></div>
-  </section>
-  <section class="wide">
-    <h2>Contract net, last 20 minutes <span class="note">(newest calls first)</span></h2>
-    <div class="wrap"><table>
-      <thead><tr><th>Posted</th><th>By zone</th><th>Short of</th><th>Station</th>
-        <th class="num">Bikes</th><th>Bids</th><th>Awarded to</th></tr></thead>
-      <tbody id="tenders"></tbody></table></div>
-  </section>
+<header id="shell"></header>
+<main class="page-body mt-3">
+<div class="container-xl">
+  <div class="mb-3">
+    <h1 class="page-title m-0">Agents</h1>
+    <div class="page-pretitle-plain" id="meta">Waiting for the first refresh…</div>
+  </div>
+  <div id="banner" class="alert alert-warning" role="status" hidden></div>
+  <div class="row row-cards">
+    <div class="col-lg-4">
+      <section class="card h-100" aria-labelledby="h-live">
+        <div class="card-header"><h2 class="card-title m-0" id="h-live">Live agents</h2>
+          <span class="ms-auto bx-label">Heartbeat leases</span></div>
+        <div class="card-body">
+          <div class="d-flex flex-wrap gap-2 mb-4" id="agents"></div>
+          <h3 class="card-title mb-2">Roles with one holder</h3>
+          <div class="table-responsive" tabindex="0">
+            <table class="table table-sm table-vcenter">
+              <thead><tr><th>Role</th><th>Holder</th><th class="num">Expires in</th></tr></thead>
+              <tbody id="roles"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+    <div class="col-lg-8">
+      <section class="card h-100" aria-labelledby="h-zones">
+        <div class="card-header"><h2 class="card-title m-0" id="h-zones">Zones</h2>
+          <span class="ms-auto bx-label">One lease per zone</span></div>
+        <div class="table-responsive" tabindex="0">
+          <table class="table table-vcenter card-table">
+            <thead><tr><th>Zone</th><th>Holder</th><th class="num">Expires in</th>
+              <th>Latest plan</th><th class="num">Moves</th><th class="num">Bikes</th></tr></thead>
+            <tbody id="zones"></tbody>
+          </table>
+        </div>
+        <div class="card-footer bx-label">A dead agent stops renewing, so its zones expire and other agents
+          claim them.</div>
+      </section>
+    </div>
+    <div class="col-lg-4">
+      <section class="card h-100" aria-labelledby="h-sus">
+        <div class="card-header"><h2 class="card-title m-0" id="h-sus">Anomaly suspects</h2>
+          <span class="ms-auto bx-label">One lease per suspect</span></div>
+        <div class="table-responsive" tabindex="0">
+          <table class="table table-vcenter card-table">
+            <thead><tr><th>Station</th><th>Holder</th><th>State</th><th class="num">Expires in</th></tr></thead>
+            <tbody id="suspects"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+    <div class="col-lg-8">
+      <section class="card h-100" aria-labelledby="h-net">
+        <div class="card-header"><h2 class="card-title m-0" id="h-net">Contract net, last 20 minutes</h2>
+          <span class="ms-auto bx-label">Newest calls first</span></div>
+        <div class="table-responsive" tabindex="0">
+          <table class="table table-vcenter card-table">
+            <thead><tr><th>Posted</th><th>By zone</th><th>Short of</th><th>Station</th>
+              <th class="num">Bikes</th><th>Bids</th><th>Awarded to</th></tr></thead>
+            <tbody id="tenders"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </div>
 </div>
+</main>
 <script>
-  function colour(name) {
-    let hash = 0;
-    for (const c of name || "") hash = (hash * 31 + c.charCodeAt(0)) % 360;
-    return `hsl(${hash}, 55%, 42%)`;
-  }
+  const { el, nodeMark, time } = App;
+  App.shell("/agents");
   function chip(name) {
-    const span = document.createElement("span");
-    span.className = "agent";
-    span.textContent = name || "–";
-    span.style.background = name ? colour(name) : "transparent";
-    if (!name) span.style.color = "inherit";
-    return span;
+    return name ? nodeMark(name) : el("span", "–", "bx-label");
   }
   function cell(content, className) {
-    const td = document.createElement("td");
+    const td = el("td", null, className);
     if (content instanceof Node) td.append(content); else td.textContent = content;
-    if (className) td.className = className;
     return td;
   }
   function row(...cells) {
@@ -102,50 +97,48 @@
     if (ttl === null || ttl === undefined) return "–";
     return ttl >= 3600 ? `${(ttl / 3600).toFixed(1)} h` : `${ttl} s`;
   }
-  function time(iso) {
-    return iso ? new Date(iso).toLocaleTimeString() : "–";
+  function expiry(ttl) {
+    return cell(seconds(ttl), "num" + (ttl !== null && ttl !== undefined && ttl < 20 ? " text-warn fw-bold" : ""));
   }
   function empty(body, text, span) {
-    const td = cell(text, "note");
+    const td = cell(text, "bx-label");
     td.colSpan = span;
     body.replaceChildren(row(td));
   }
   function show(view) {
-    document.body.classList.toggle("stale", view.stale);
-    const meta = document.getElementById("meta");
-    meta.replaceChildren("Read at ");
-    const level = document.createElement("span");
-    level.className = "level";
-    level.textContent = view.consistency || "no level";
-    meta.append(level, ` at ${time(view.generated_at)}`);
-    if (view.error) document.getElementById("banner").textContent = "Possibly stale: " + view.error;
+    App.setLevel(view.consistency, view.stale);
+    document.getElementById("meta").textContent =
+      `Leases, plans and trades between zones, read at ${view.consistency || "no level"} at ${time(view.generated_at)}.`;
+    const banner = document.getElementById("banner");
+    banner.hidden = !view.stale;
+    banner.textContent = view.stale ? "Possibly stale: read at ONE because a QUORUM read failed." +
+      (view.error ? ` ${view.error}` : "") : "";
     document.getElementById("agents").replaceChildren(...view.agents.map(a => chip(a.agent)));
     const roles = document.getElementById("roles");
     if (!view.roles.length) empty(roles, "No role held", 3);
-    else roles.replaceChildren(...view.roles.map(r =>
-      row(cell(r.role), cell(chip(r.holder)), cell(seconds(r.ttl), "num"))));
+    else roles.replaceChildren(...view.roles.map(r => row(cell(r.role), cell(chip(r.holder)), expiry(r.ttl))));
     const plans = Object.fromEntries(view.plans.map(p => [p.zone, p]));
     const zones = document.getElementById("zones");
     if (!view.zones.length) empty(zones, "No zone held", 6);
     else zones.replaceChildren(...view.zones.map(z => {
       const p = plans[z.zone];
-      const when = p ? time(p.planned_at) + (p.stale ? " (stale, ONE)" : "") : "–";
-      return row(cell(z.zone), cell(chip(z.holder)), cell(seconds(z.ttl), "num"), cell(when),
+      const when = p ? time(p.planned_at) + (p.stale ? ", stale at ONE" : "") : "–";
+      return row(cell(z.zone, "fw-semibold"), cell(chip(z.holder)), expiry(z.ttl), cell(when),
         cell(p ? p.moves.length : "–", "num"),
         cell(p ? p.moves.reduce((sum, m) => sum + m.bikes, 0) : "–", "num"));
     }));
     const suspects = document.getElementById("suspects");
     if (!view.suspects.length) empty(suspects, "No suspect claimed today", 4);
     else suspects.replaceChildren(...view.suspects.map(s =>
-      row(cell(s.station_id), cell(chip(s.holder)), cell(s.state), cell(seconds(s.ttl), "num"))));
+      row(cell(s.station_id), cell(chip(s.holder)), cell(s.state), expiry(s.ttl))));
     const tenders = document.getElementById("tenders");
     if (view.tenders_error) empty(tenders, "Trades unavailable: " + view.tenders_error, 7);
     else if (!view.tenders.length) empty(tenders, "No call in the last 20 minutes", 7);
     else tenders.replaceChildren(...view.tenders.map(t => {
-      const bids = t.bids.map(b => `${b.bidder} ${b.bikes} from ${b.station_id} (${b.cost_m} m)`)
-        .join("; ");
+      const bids = t.bids.map(b => `${b.bidder}: ${b.bikes} from ${b.station_id}, ${b.cost_m} m`).join("; ");
+      const award = t.awarded_to ? cell(t.awarded_to, "fw-semibold") : cell("Open", "bx-label");
       return row(cell(time(t.posted_at)), cell(t.posted_by), cell(t.kind), cell(t.station_id),
-        cell(t.bikes, "num"), cell(bids || "–"), cell(t.awarded_to || "open"));
+        cell(t.bikes, "num"), cell(bids || "–", "text-wrap"), award);
     }));
   }
   async function refresh() {
