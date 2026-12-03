@@ -8,10 +8,12 @@
   :root {
     --bg: #f7f7f5; --fg: #1d1d1b; --muted: #6b6b66; --line: #dcdcd6; --panel: #ffffff;
     --down: #b3261e; --ok: #2e7d32; --warn-bg: #b3261e; --warn-fg: #ffffff; --link: #1f5fbf;
+    --n1: #1f77b4; --n2: #d62728; --n3: #2ca02c; --n4: #9467bd; --n5: #e6a700; --n6: #17becf;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #161615; --fg: #ececea; --muted: #a0a09a; --line: #34342f; --panel: #1e1e1c;
-      --down: #ff8a80; --ok: #81c784; --warn-bg: #8c1d18; --warn-fg: #ffffff; --link: #82b1ff; }
+      --down: #ff8a80; --ok: #81c784; --warn-bg: #8c1d18; --warn-fg: #ffffff; --link: #82b1ff;
+      --n1: #6baed6; --n2: #ff8a80; --n3: #81c784; --n4: #b39ddb; --n5: #ffd54f; --n6: #80deea; }
   }
   body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg);
     font: 14px/1.4 system-ui, sans-serif; }
@@ -32,12 +34,14 @@
   table { border-collapse: collapse; width: 100%; }
   th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
   td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
-  .agent { display: inline-block; padding: 1px 8px; border-radius: 10px; font-weight: 600;
-    color: #ffffff; }
+  .agent { display: inline-flex; align-items: center; gap: 6px; padding: 1px 8px; border-radius: 999px;
+    font-weight: 600; border: 2px solid var(--line); }
+  .agent .dot { width: 9px; height: 9px; border-radius: 50%; }
   .chips { display: flex; gap: 8px; flex-wrap: wrap; }
 </style>
 </head>
 <body>
+<main>
 <h1>BIXI Agent View</h1>
 <div class="meta"><span id="meta">Waiting for the first refresh…</span> ·
   <a href="/">Dispatch board</a> · <a href="/cluster">Cluster View</a></div>
@@ -47,13 +51,13 @@
     <h2>Live agents <span class="note">(heartbeat leases)</span></h2>
     <div class="chips" id="agents"></div>
     <h2 style="margin-top:12px">Single-holder roles</h2>
-    <div class="wrap"><table>
+    <div class="wrap" tabindex="0"><table>
       <thead><tr><th>Role</th><th>Holder</th><th class="num">Expires in</th></tr></thead>
       <tbody id="roles"></tbody></table></div>
   </section>
   <section>
     <h2>Zones <span class="note">(one lease per zone)</span></h2>
-    <div class="wrap"><table>
+    <div class="wrap" tabindex="0"><table>
       <thead><tr><th>Zone</th><th>Holder</th><th class="num">Expires in</th>
         <th>Latest plan</th><th class="num">Moves</th><th class="num">Bikes</th></tr></thead>
       <tbody id="zones"></tbody></table></div>
@@ -61,30 +65,35 @@
   </section>
   <section>
     <h2>Anomaly suspects <span class="note">(one lease per suspect)</span></h2>
-    <div class="wrap"><table>
+    <div class="wrap" tabindex="0"><table>
       <thead><tr><th>Station</th><th>Holder</th><th>State</th><th class="num">Expires in</th></tr></thead>
       <tbody id="suspects"></tbody></table></div>
   </section>
   <section class="wide">
     <h2>Contract net, last 20 minutes <span class="note">(newest calls first)</span></h2>
-    <div class="wrap"><table>
+    <div class="wrap" tabindex="0"><table>
       <thead><tr><th>Posted</th><th>By zone</th><th>Short of</th><th>Station</th>
         <th class="num">Bikes</th><th>Bids</th><th>Awarded to</th></tr></thead>
       <tbody id="tenders"></tbody></table></div>
   </section>
 </div>
+</main>
 <script>
+  // The same fixed colours per node number as the demo console, so a node looks the same on both.
+  const NODE_COLOURS = 6;
   function colour(name) {
-    let hash = 0;
-    for (const c of name || "") hash = (hash * 31 + c.charCodeAt(0)) % 360;
-    return `hsl(${hash}, 55%, 42%)`;
+    const n = Number(String(name || "").replace(/\D/g, ""));
+    return n ? `var(--n${((n - 1) % NODE_COLOURS) + 1})` : "var(--muted)";
   }
   function chip(name) {
     const span = document.createElement("span");
     span.className = "agent";
-    span.textContent = name || "–";
-    span.style.background = name ? colour(name) : "transparent";
-    if (!name) span.style.color = "inherit";
+    if (!name) { span.textContent = "–"; return span; }
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    dot.style.background = colour(name);
+    span.style.borderColor = colour(name);
+    span.append(dot, name);
     return span;
   }
   function cell(content, className) {

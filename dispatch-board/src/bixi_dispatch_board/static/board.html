@@ -8,10 +8,12 @@
   :root {
     --bg: #f7f7f5; --fg: #1d1d1b; --muted: #6b6b66; --line: #dcdcd6;
     --empty: #b3261e; --full: #1f5fbf; --ok: #2e7d32; --warn-bg: #b3261e; --warn-fg: #ffffff;
+    --link: #1f5fbf;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #161615; --fg: #ececea; --muted: #a0a09a; --line: #34342f;
-      --empty: #ff8a80; --full: #82b1ff; --ok: #81c784; --warn-bg: #8c1d18; --warn-fg: #ffffff; }
+      --empty: #ff8a80; --full: #82b1ff; --ok: #81c784; --warn-bg: #8c1d18; --warn-fg: #ffffff;
+      --link: #82b1ff; }
   }
   body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg);
     font: 14px/1.4 system-ui, sans-serif; }
@@ -29,14 +31,21 @@
   .empty { color: var(--empty); font-weight: 600; }
   .full { color: var(--full); font-weight: 600; }
   .note { color: var(--muted); }
+  a { color: var(--link); }
+  .short { color: var(--muted); font-weight: normal; }
+  .more { margin-top: 8px; font: inherit; padding: 4px 10px; }
+  label.present-toggle { margin-left: 8px; }
+  body.present { zoom: 1.3; }
 </style>
 </head>
 <body>
+<main>
 <h1>BIXI Dispatch Board</h1>
-<div class="meta"><a href="/cluster">Cluster View</a> · <a href="/agents">Agent View</a></div>
+<div class="meta"><a href="/demo">Demo console</a> · <a href="/cluster">Cluster View</a> · <a href="/agents">Agent View</a>
+  <label class="present-toggle"><input type="checkbox" id="present"> Present (larger text)</label></div>
 <div class="meta" id="meta">Waiting for the first refresh…</div>
-<div class="banner" id="banner">Possibly stale: read at ONE because a QUORUM read failed.</div>
-<div class="wrap">
+<div class="banner" id="banner" role="status">Possibly stale: read at ONE because a QUORUM read failed.</div>
+<div class="wrap" tabindex="0">
 <table>
   <thead>
     <tr>
@@ -49,7 +58,51 @@
   <tbody id="rows"></tbody>
 </table>
 </div>
+<button class="more" id="more" hidden></button>
+</main>
 <script>
+  // The first rows fit on a projector. The rest are one click away.
+  const TOP_ROWS = 25;
+  let showAll = false;
+  let lastRows = [];
+  function storageGet(key) {
+    try { return localStorage.getItem(key) || ""; } catch (error) { return ""; }
+  }
+  function storageSet(key, value) {
+    try { localStorage.setItem(key, value); } catch (error) { /* Only a convenience. */ }
+  }
+  // A projection below zero means the station runs out, so show 0 and how many are missing.
+  function projected(value) {
+    const td = document.createElement("td");
+    td.className = "num";
+    if (value < 0) {
+      const short = document.createElement("span");
+      short.className = "short";
+      short.textContent = ` (${Math.round(-value)} short)`;
+      td.append("0", short);
+    } else {
+      td.textContent = value;
+    }
+    return td;
+  }
+  function showRows() {
+    const rows = showAll ? lastRows : lastRows.slice(0, TOP_ROWS);
+    const body = document.getElementById("rows");
+    body.replaceChildren(...rows.map((row, index) => {
+      const tr = document.createElement("tr");
+      tr.append(
+        cell(index + 1), cell(row.name), cell(row.arrondissement || "–"),
+        cell(row.kind === "empty" ? "Running out of bikes" : "Running out of docks", row.kind),
+        cell(row.bikes_available, "num"), cell(row.docks_available, "num"),
+        cell(row.forecast_missing ? "–" : row.predicted_departures, "num"),
+        cell(row.forecast_missing ? "–" : row.predicted_arrivals, "num"),
+        projected(row.projected_bikes), projected(row.projected_docks));
+      return tr;
+    }));
+    const more = document.getElementById("more");
+    more.hidden = lastRows.length <= TOP_ROWS;
+    more.textContent = showAll ? `Show the top ${TOP_ROWS} only` : `Show all ${lastRows.length} stations`;
+  }
   function cell(text, className) {
     const td = document.createElement("td");
     td.textContent = text;
@@ -75,22 +128,20 @@
         + ` ${board.requests} reads failed`);
       if (board.error) document.getElementById("banner").textContent =
         "Possibly stale: " + board.error;
-      const body = document.getElementById("rows");
-      body.replaceChildren(...board.rows.map((row, index) => {
-        const tr = document.createElement("tr");
-        tr.append(
-          cell(index + 1), cell(row.name), cell(row.arrondissement || "–"),
-          cell(row.kind === "empty" ? "Running out of bikes" : "Running out of docks", row.kind),
-          cell(row.bikes_available, "num"), cell(row.docks_available, "num"),
-          cell(row.forecast_missing ? "–" : row.predicted_departures, "num"),
-          cell(row.forecast_missing ? "–" : row.predicted_arrivals, "num"),
-          cell(row.projected_bikes, "num"), cell(row.projected_docks, "num"));
-        return tr;
-      }));
+      lastRows = board.rows;
+      showRows();
     } catch (error) {
       meta.textContent = "Board unreachable: " + error;
     }
   }
+  document.getElementById("more").addEventListener("click", () => { showAll = !showAll; showRows(); });
+  const present = document.getElementById("present");
+  present.checked = new URLSearchParams(location.search).has("present") || storageGet("bixi-present") === "1";
+  document.body.classList.toggle("present", present.checked);
+  present.addEventListener("change", () => {
+    document.body.classList.toggle("present", present.checked);
+    storageSet("bixi-present", present.checked ? "1" : "");
+  });
   refresh();
   setInterval(refresh, 3000);
 </script>
