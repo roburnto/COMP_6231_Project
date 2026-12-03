@@ -120,3 +120,34 @@ def test_the_reviewed_policy_runs_only_the_moves_the_model_keeps() -> None:
     assert policy.name == "agents-reviewed"
     assert policy.plan(START + timedelta(minutes=20), statuses, {"z": 2}) == []
     assert len(asker.asked) == 1
+
+
+def test_awarded_moves_come_before_the_zones_own_moves() -> None:
+    """An award is listed first, so it gets a truck before the winner's own moves."""
+    zones = {
+        "downtown": (Station("empty", "Empty", "Ville-Marie", 45.500, -73.57),),
+        "plateau": (
+            Station("rich", "Rich", "Le Plateau-Mont-Royal", 45.505, -73.57),
+            Station("half", "Half", "Le Plateau-Mont-Royal", 45.510, -73.57),
+            Station("full", "Full", "Le Plateau-Mont-Royal", 45.520, -73.56),
+            Station("low", "Low", "Le Plateau-Mont-Royal", 45.521, -73.56),
+        ),
+    }
+    statuses = {
+        "empty": status(0, 20),
+        "rich": status(15, 5),
+        "half": status(10, 10),
+        "full": status(19, 1),
+        "low": status(1, 19),
+    }
+    policy = make_policy(zones, {})
+    free = {"downtown": 1, "plateau": 1}
+
+    plans = [policy.plan(START + cycle * CYCLE, statuses, free) for cycle in range(3)]
+
+    assert [(m.from_station_id, m.to_station_id) for m in plans[1]] == [("full", "low")]
+    assert [(m.from_station_id, m.to_station_id) for m in plans[2]] == [
+        ("rich", "empty"),
+        ("full", "low"),
+    ]
+    assert plans[2][0].move_id is not None

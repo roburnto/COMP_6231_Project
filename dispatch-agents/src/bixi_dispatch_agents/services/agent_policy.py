@@ -23,6 +23,10 @@ class AgentPolicy:
     the same contract net, here on an in-memory tender table at the replay's time. With a
     reviewer, a model then keeps, drops or reorders each zone's own moves before they run.
 
+    Awarded moves come first, so the zones' trucks run them before their own moves. A zone
+    plans its own moves for every free truck, and an award arrives cycles after its bid, so
+    listed last an award would almost never find a free truck.
+
     Attributes:
         name: "agents", "agents-reviewed" with a reviewer, or the name given.
     """
@@ -83,13 +87,13 @@ class AgentPolicy:
             free_trucks: Trucks not on a move, by zone.
 
         Returns:
-            Each zone's own moves, then the moves awarded between zones, once each.
+            The moves awarded between zones, once each, then each zone's own moves.
         """
         self._clock.now = now
         hour = now.replace(minute=0, second=0, microsecond=0)
         forecasts = self._forecasts.get(hour, {})
         results: dict[str, PlanResult] = {}
-        moves: list[PlannedMove] = []
+        own_moves: list[PlannedMove] = []
         for zone, stations in sorted(self._zones.items()):
             planner = MovePlanner(
                 self._capacity, free_trucks.get(zone, 0), self._threshold, self._max_move_m
@@ -99,7 +103,8 @@ class AgentPolicy:
             if self._reviewer is not None:
                 review = self._reviewer.review(zone, own, self._stations, statuses, forecasts)
                 own = tuple(PlanReviewer.apply(own, review))
-            moves.extend(own)
+            own_moves.extend(own)
+        traded: list[PlannedMove] = []
         seen: set[tuple[str, str]] = set()
         for plan in self._net.cycle(results, self._stations, now):
             self._net.stored(plan)
@@ -108,5 +113,5 @@ class AgentPolicy:
                 key = (move.from_station_id, move.to_station_id)
                 if key not in seen:
                     seen.add(key)
-                    moves.append(move)
-        return moves
+                    traded.append(move)
+        return traded + own_moves

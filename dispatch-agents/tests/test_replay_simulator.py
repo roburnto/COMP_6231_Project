@@ -1,5 +1,6 @@
 """Tests for ReplaySimulator with scripted policies."""
 
+import uuid
 from collections.abc import Mapping
 from datetime import UTC, datetime
 
@@ -321,3 +322,17 @@ def test_bikes_on_stations_trucks_and_riders_stay_constant() -> None:
     on_stations = sum(status.bikes_available for status in statuses.values())
     assert on_stations + result.stranded_bikes + result.lost_returns == 7
     assert result.failed_rentals > 0 and result.failed_returns > 0
+
+
+def test_an_awarded_move_listed_first_gets_the_zones_only_truck() -> None:
+    """A traded move ahead of an own move runs, and the counters tell trades apart."""
+    traded = PlannedMove("a", "b", 3, 1000, "Contract net", move_id=uuid.uuid4())
+    own = PlannedMove("a", "b", 2, 1000, "Own")
+    replay = _replay({"a": (10, 10), "b": (0, 20)}, [], 30)
+
+    first = _simulator(trucks=1).run(replay, ScriptedPolicy([traded, own]))
+    last = _simulator(trucks=1).run(replay, ScriptedPolicy([own, traded]))
+
+    assert (first.traded_moves, first.dropped_trades, first.bikes_moved) == (1, 0, 3)
+    assert (last.traded_moves, last.dropped_trades, last.bikes_moved) == (0, 1, 2)
+    assert first.dropped_moves == last.dropped_moves == 1

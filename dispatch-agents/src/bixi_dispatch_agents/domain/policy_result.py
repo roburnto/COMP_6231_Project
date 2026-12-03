@@ -26,6 +26,9 @@ class PolicyResult:
         cancelled_returns: Returns dropped because the same trip's rental failed.
         redirected_returns: Failed returns docked at the nearest station with a free dock.
         lost_returns: Failed returns with no free dock at any station.
+        traded_moves: Moves awarded by contract net that landed, counted in moves too.
+        dropped_trades: Moves awarded by contract net with no free truck in the origin's
+            zone, counted in dropped_moves too.
     """
 
     policy: str
@@ -44,6 +47,8 @@ class PolicyResult:
     cancelled_returns: int = 0
     redirected_returns: int = 0
     lost_returns: int = 0
+    traded_moves: int = 0
+    dropped_trades: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the result to JSON-compatible values.
@@ -66,6 +71,8 @@ class PolicyResult:
             "cancelled_returns": self.cancelled_returns,
             "redirected_returns": self.redirected_returns,
             "lost_returns": self.lost_returns,
+            "traded_moves": self.traded_moves,
+            "dropped_trades": self.dropped_trades,
             "empty_series": list(self.empty_series),
             "full_series": list(self.full_series),
         }
