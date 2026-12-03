@@ -74,6 +74,16 @@
         </div>
       </section>
     </div>
+    <div class="col-12">
+      <section class="card" aria-labelledby="h-ai">
+        <div class="card-header"><h2 class="card-title m-0" id="h-ai">Model use today</h2>
+          <span class="ms-auto bx-label">Each agent reports every cycle</span></div>
+        <div class="card-body" id="ai-figures"></div>
+        <div id="ai-agents"></div>
+        <div class="card-footer bx-label">Calls and tokens a minute count only agents that reported in the last
+          minute. When no model answers in time, the rules decide and planning carries on.</div>
+      </section>
+    </div>
   </div>
 </div>
 </main>
@@ -122,7 +132,7 @@
     if (!view.zones.length) empty(zones, "No zone held", 6);
     else zones.replaceChildren(...view.zones.map(z => {
       const p = plans[z.zone];
-      const when = p ? time(p.planned_at) + (p.stale ? ", stale at ONE" : "") : "–";
+      const when = p ? time(p.planned_at) + (p.stale ? ", stale at ONE" : "") + (p.reviewed ? ", AI reviewed" : "") : "–";
       return row(cell(z.zone, "fw-semibold"), cell(chip(z.holder)), expiry(z.ttl), cell(when),
         cell(p ? p.moves.length : "–", "num"),
         cell(p ? p.moves.reduce((sum, m) => sum + m.bikes, 0) : "–", "num"));
@@ -131,12 +141,22 @@
     if (!view.suspects.length) empty(suspects, "No suspect claimed today", 4);
     else suspects.replaceChildren(...view.suspects.map(s =>
       row(cell(s.station_id), cell(chip(s.holder)), cell(s.state), expiry(s.ttl))));
+    document.getElementById("ai-figures").replaceChildren(App.aiFigures(view.ai));
+    document.getElementById("ai-agents").replaceChildren(App.aiTable(view.ai));
     const tenders = document.getElementById("tenders");
     if (view.tenders_error) empty(tenders, "Trades unavailable: " + view.tenders_error, 7);
     else if (!view.tenders.length) empty(tenders, "No call in the last 20 minutes", 7);
     else tenders.replaceChildren(...view.tenders.map(t => {
       const bids = t.bids.map(b => `${b.bidder}: ${b.bikes} from ${b.station_id}, ${b.cost_m} m`).join("; ");
-      const award = t.awarded_to ? cell(t.awarded_to, "fw-semibold") : cell("Open", "bx-label");
+      let award = cell("Open", "bx-label");
+      if (t.awarded_to) {
+        const who = el("div", null, "d-flex align-items-center gap-2");
+        who.append(el("span", t.awarded_to, "fw-semibold"), App.decider(t.award_model));
+        const box = el("div");
+        box.append(who);
+        if (t.award_reason) box.append(el("div", App.scrub(t.award_reason), "bx-label small text-wrap"));
+        award = cell(box);
+      }
       return row(cell(time(t.posted_at)), cell(t.posted_by), cell(t.kind), cell(t.station_id),
         cell(t.bikes, "num"), cell(bids || "–", "text-wrap"), award);
     }));
