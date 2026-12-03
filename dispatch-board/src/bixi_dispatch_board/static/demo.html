@@ -44,158 +44,34 @@
 
   <div class="bx-slides" id="slides">
 
-    <section class="card bx-slide" id="s-story" data-title="The problem" aria-labelledby="h-story">
+    <section class="card bx-slide" id="s-start" data-title="Before you start" aria-labelledby="h-start">
       <div class="card-body bx-slide-body">
         <div class="copy">
-          <div class="bx-kicker">COMP 6231, Team 7</div>
-          <h2 class="bx-title" id="h-story">Keeping BIXI moving</h2>
-          <p class="bx-lead">At rush hour, Montréal's bike stations run out of bikes in one place and out of docks in
-            another. Crews need to know which stations will run out in the next hour, before they do.</p>
-          <p class="bx-claim">We use 23.7 million real trips from 2025 and 2026 (4.7 GB) and BIXI's live station feed,
-            refreshed every 10 seconds. AI agents spread across a cluster of our own machines plan the truck moves
-            that fix it, and we break the cluster on purpose to watch them keep working.</p>
-          <ol class="bx-agenda">
-            <li>Distributed data</li><li>Agents at scale</li><li>Distributed training</li><li>A node joins live</li>
-          </ol>
-        </div>
-        <div class="stage">
-          <div class="row g-3">
-            <div class="col-6"><div class="bx-label">Running out of bikes</div>
-              <div class="bx-figure text-down" id="st-empty">–</div></div>
-            <div class="col-6"><div class="bx-label">Running out of docks</div>
-              <div class="bx-figure" style="color:var(--bx-a)" id="st-full">–</div></div>
-            <div class="col-6"><div class="bx-label">Stations in service</div>
-              <div class="bx-figure-sm" id="st-service">–</div></div>
-            <div class="col-6"><div class="bx-label">Forecast hour</div>
-              <div class="bx-figure-sm" id="st-hour">–</div></div>
-          </div>
-          <div class="bx-label mt-3">Live from the dispatch board, for the next hour.</div>
-        </div>
-      </div>
-    </section>
-
-    <section class="card bx-slide" id="s-arch" data-title="Architecture" aria-labelledby="h-arch">
-      <div class="card-body bx-slide-body">
-        <div class="copy">
-          <h2 class="bx-title" id="h-arch">Architecture</h2>
-          <p class="bx-claim">Every node is the same set of Docker containers: a Cassandra replica, a Ray worker, a
-            board and a dispatch agent. The nodes run on our own machines at home and at school, and reach each
-            other over a private Tailscale network. Every piece of data is stored 3 times, and any node can answer
-            any request.</p>
-          <div class="row g-3">
-            <div class="col-6"><div class="bx-label">Nodes in the ring</div><div class="bx-figure" id="arch-count">–</div></div>
-            <div class="col-6"><div class="bx-label">Board reads at</div><div class="bx-figure" id="hero-level">–</div></div>
-            <div class="col-6"><div class="bx-label">Live writer</div><div class="bx-figure-sm" id="hero-writes">–</div>
-              <div class="bx-label" id="hero-writer">writes per second</div></div>
-            <div class="col-6"><div class="bx-label">Dispatch agents</div><div class="bx-figure-sm" id="hero-agents">–</div>
-              <div class="bx-label">planning truck moves</div></div>
-            <div class="col-12"><div class="bx-label">QUORUM reads, last minute</div>
-              <div class="bx-figure-sm"><span id="hero-ok">–</span> <span class="bx-label">ok</span>
-                <span id="hero-fail">–</span> <span class="bx-label">failed</span></div></div>
-          </div>
-        </div>
-        <div class="stage">
-          <div id="arch" class="bx-arch" role="img" aria-label="Each node and the containers it runs"></div>
-          <div class="bx-arch-net">Private Tailscale network: each node is its own device, from any machine</div>
-          <div class="bx-arch-note bx-label">Cassandra keeps the shared memory of the agents: plans, trades,
-            leases and anomalies, replicated 3 times. Ray trains the forecast across the workers.</div>
-        </div>
-      </div>
-    </section>
-
-    <section class="card bx-slide has-parts" id="s-data" data-title="Distributed data" aria-labelledby="h-shard">
-      <div class="card-body bx-slide-body bx-part" data-part="Where data lives">
-        <div class="copy">
-          <h2 class="bx-title" id="h-shard">Distributed data: sharding</h2>
-          <p class="bx-claim">Cassandra splits the data by station and day, so no node holds all of it. Pick two
-            stations, A and B. Each one's day lands on a spot on the ring, and its data is copied to the 3 nodes
-            that follow that spot. Two stations usually land on different nodes, so the data and the work are
-            spread across the cluster.</p>
-          <ul class="bx-legend">
-            <li><span class="bx-key-mark"></span>Where a station's day lands on the ring</li>
-            <li><span class="bx-key-line"></span>The 3 nodes that keep a copy of it</li>
-          </ul>
-          <form id="shard-form" class="d-flex flex-wrap align-items-center gap-2 mb-3">
-            <label class="d-flex align-items-center gap-1 m-0"><span class="bx-tag a">Station A</span>
-              <input id="station-a" list="stations" class="form-control form-control-sm" style="width:7em"
-                placeholder="Number" aria-label="Station A"></label>
-            <label class="d-flex align-items-center gap-1 m-0"><span class="bx-tag b">Station B</span>
-              <input id="station-b" list="stations" class="form-control form-control-sm" style="width:7em"
-                placeholder="Number" aria-label="Station B"></label>
-            <input id="day" type="date" class="form-control form-control-sm" style="width:auto" aria-label="Day">
-            <button class="btn btn-primary">Show where they're stored</button>
-          </form>
-          <datalist id="stations"></datalist>
-          <div id="shard-ring" class="d-flex flex-wrap gap-2 mb-3"></div>
-          <div id="shard-out" class="bx-result bx-label">Press the button to see which nodes store each station.</div>
+          <div class="bx-kicker">COMP 6231, Team 7: guided demo</div>
+          <h2 class="bx-title" id="h-start">Before you start</h2>
+          <p class="bx-claim">The talk runs from its own slides. This console walks the live demo: the agents at
+            work, then the four features in the talk's order. Each step says what to click and what to watch.</p>
+          <div class="bx-do"><span>Click:</span> Demo mode on, then Join the cluster on the waiting node as the talk starts. The join takes about 2 minutes.</div>
+          <div class="bx-watch">Watch for: every check below green before the demo begins.</div>
+          <ul class="bx-checks" id="start-checks"></ul>
+          <div class="bx-controls" id="ctl-join"></div>
+          <div class="bx-controls" id="ctl-prep"></div>
+          <div class="bx-label mt-3" id="control-summary"></div>
         </div>
         <div class="stage"><div class="ring-slot"></div></div>
       </div>
-      <div class="card-body bx-slide-body bx-part" data-part="Quorum">
-        <div class="copy">
-          <h2 class="bx-title" id="h-quorum">Replication and quorum</h2>
-          <p class="bx-claim">With 3 copies, a <code>QUORUM</code> read waits for 2 of them. Writes also reach 2, and
-            any 2 copies overlap the 2 that were written, so every read sees the latest write.</p>
-          <div class="bx-watch">Watch for: thousands of reads a minute, none failed.</div>
-        </div>
-        <div class="stage">
-          <div class="d-flex flex-wrap gap-4 mb-3">
-            <div><div class="bx-figure text-up" id="q-ok">–</div><div class="bx-label">succeeded</div></div>
-            <div><div class="bx-figure" id="q-fail">–</div><div class="bx-label">failed</div></div>
-          </div>
-          <div class="table-responsive" tabindex="0">
-            <table class="table table-sm table-vcenter mb-1">
-              <thead><tr><th>Level</th><th class="num">Succeeded</th><th class="num">Failed</th><th>Errors</th></tr></thead>
-              <tbody id="q-table"></tbody>
-            </table>
-          </div>
-          <div class="bx-label" id="q-window"></div>
-        </div>
-      </div>
-      <div class="card-body bx-slide-body bx-part" data-part="Stop a node">
-        <div class="copy">
-          <h2 class="bx-title" id="h-fault">A node fails</h2>
-          <p class="bx-claim">With one node down every key keeps 2 live copies, so the board stays at
-            <code>QUORUM</code>. With two down some keys have one, so the board falls back to <code>ONE</code> and
-            marks its data as possibly stale.</p>
-          <div class="bx-watch">Watch for: one node down keeps QUORUM. A second one switches the board to ONE.</div>
-          <div class="d-flex flex-wrap gap-4 mb-2">
-            <div><div class="bx-figure" id="ft-up">–</div><div class="bx-label">nodes up</div></div>
-            <div><div class="bx-figure" id="ft-level">–</div><div class="bx-label">board level</div></div>
-          </div>
-          <div id="ft-detail" class="bx-label"></div>
-          <div id="ft-writer" class="bx-label mb-3"></div>
-          <label class="form-check form-switch mb-2">
-            <input class="form-check-input" type="checkbox" id="force">
-            <span class="form-check-label">Allow a second node down, to show QUORUM failing</span>
-          </label>
-          <div class="bx-controls" id="ctl-cassandra"></div>
-        </div>
-        <div class="stage"><div class="ring-slot"></div></div>
-      </div>
-      <div class="card-body bx-slide-body bx-part" data-part="Recovery">
-        <div class="copy">
-          <h2 class="bx-title" id="h-recovery">Recovery</h2>
-          <p class="bx-claim">Restarted nodes rejoin the ring, and the writes they missed are replayed to them by
-            the nodes that held them (hinted handoff). The board returns to <code>QUORUM</code> by itself.</p>
-          <div class="bx-watch">Watch for: every node back up and the board at QUORUM again.</div>
-          <div class="bx-controls" id="ctl-recovery"></div>
-        </div>
-        <div class="stage">
-          <div class="ring-slot"></div>
-          <div id="rc-detail" class="bx-label mt-2"></div>
-        </div>
-      </div>
     </section>
 
-    <section class="card bx-slide has-parts" id="s-agents" data-title="Agents at scale" aria-labelledby="h-map">
+    <section class="card bx-slide has-parts" id="s-agents" data-title="The agents at work" aria-labelledby="h-map">
       <div class="card-body bx-slide-body bx-part wide" data-part="Plans on the map">
         <div class="copy">
-          <h2 class="bx-title" id="h-map">Agents at scale</h2>
-          <p class="bx-claim">One agent runs on every node, and the city is split into zones that the agents share.
-            The stations most at risk in the next hour are coloured, and the arrows are the truck moves the agents
-            planned to fix them. Pick a move to follow it on the map. Zoom out to see how the
-            agents split the city into zones and trade moves between them.</p>
+          <div class="bx-kicker">The application</div>
+          <h2 class="bx-title" id="h-map">The agents at work</h2>
+          <p class="bx-claim">This is what the cluster keeps running. One AI agent runs on every node, and the
+            city is split into zones that the agents share. The stations most at risk in the next hour are
+            coloured, and each line shows which station a truck takes bikes from and to.</p>
+          <div class="bx-do"><span>Click:</span> a move in the list to follow it on the map. Zoom out to see the zones.</div>
+          <div class="bx-watch">Watch for: the stations at risk, and the moves the agents planned for them.</div>
           <ul class="bx-legend bx-legend-row">
             <li><span class="sw sw-bikes"></span>Out of bikes soon</li>
             <li><span class="sw sw-docks"></span>Out of docks soon</li>
@@ -212,11 +88,14 @@
       </div>
       <div class="card-body bx-slide-body bx-part" data-part="AI review and trades">
         <div class="copy">
+          <div class="bx-kicker">The application</div>
           <h2 class="bx-title" id="h-work">The model reviews and explains</h2>
           <p class="bx-claim">Each agent plans its zones with a solver first, so trucks never wait for a model. Then
             Gemini reviews the plan: it orders the moves, drops ones that don't help, and says why. A zone short of
-            bikes posts a call, other zones bid, and the award is a Paxos transaction, so two zones can't both win.
-            Every model call has a time limit, a token and cost cap, and falls back to the rules.</p>
+            bikes asks the other zones, they offer, and one wins. Every model call has a time limit and a cost
+            cap, and falls back to the rules.</p>
+          <div class="bx-do"><span>Click:</span> nothing. The feeds update by themselves.</div>
+          <div class="bx-watch">Watch for: each move's reason, and trades marked AI or Rule.</div>
           <div class="row g-3">
             <div class="col-6"><div class="bx-label">Agents planning</div><div class="bx-figure-sm" id="w-agents">–</div></div>
             <div class="col-6"><div class="bx-label">Moves planned now</div><div class="bx-figure-sm" id="w-moves">–</div></div>
@@ -237,12 +116,123 @@
           <div id="w-verdicts" class="bx-feed"></div>
         </div>
       </div>
+    </section>
+
+    <section class="card bx-slide" id="s-shard" data-title="Sharding" aria-labelledby="h-shard">
+      <div class="card-body bx-slide-body">
+        <div class="copy">
+          <div class="bx-kicker">Feature 1 of 4</div>
+          <h2 class="bx-title" id="h-shard">Sharding</h2>
+          <p class="bx-claim">Cassandra splits the data by station and day, so no node holds all of it. Pick two
+            stations, A and B. Each one's day lands on a spot on the ring, and its data is copied to the 3 nodes
+            that follow that spot. Two stations usually land on different nodes, so the data, and the agents' plans
+            and zones stored with it, are spread across the cluster.</p>
+          <div class="bx-do"><span>Click:</span> type two station numbers, then Show where they're stored.</div>
+          <div class="bx-watch">Watch for: two different sets of 3 nodes on the ring.</div>
+          <ul class="bx-legend">
+            <li><span class="bx-key-mark"></span>Where a station's day lands on the ring</li>
+            <li><span class="bx-key-line"></span>The 3 nodes that keep a copy of it</li>
+          </ul>
+          <form id="shard-form" class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <label class="d-flex align-items-center gap-1 m-0"><span class="bx-tag a">Station A</span>
+              <input id="station-a" list="stations" class="form-control form-control-sm" style="width:7em"
+                placeholder="Number" aria-label="Station A"></label>
+            <label class="d-flex align-items-center gap-1 m-0"><span class="bx-tag b">Station B</span>
+              <input id="station-b" list="stations" class="form-control form-control-sm" style="width:7em"
+                placeholder="Number" aria-label="Station B"></label>
+            <input id="day" type="date" class="form-control form-control-sm" style="width:auto" aria-label="Day">
+            <button class="btn btn-primary">Show where they're stored</button>
+          </form>
+          <datalist id="stations"></datalist>
+          <div id="shard-ring" class="d-flex flex-wrap gap-2 mb-3"></div>
+          <div id="shard-out" class="bx-result bx-label">Press the button to see which nodes store each station.</div>
+        </div>
+        <div class="stage"><div class="ring-slot"></div></div>
+      </div>
+    </section>
+
+    <section class="card bx-slide" id="s-scale" data-title="Horizontal scaling" aria-labelledby="h-scale">
+      <div class="card-body bx-slide-body">
+        <div class="copy">
+          <div class="bx-kicker">Feature 2 of 4</div>
+          <h2 class="bx-title" id="h-scale">Horizontal scaling</h2>
+          <p class="bx-claim">The home server's node joined the running cluster during the talk. It took
+            positions on the ring and streamed its share of the data, every node's share fell, and its agent
+            started claiming zones. Now it leaves the same way: it streams its data back out, and nothing stops.</p>
+          <div class="bx-do"><span>Click:</span> Leave the cluster on the node that joined. It takes about 100 s, so carry on to Replication.</div>
+          <div class="bx-watch">Watch for: 5 nodes now. After the leave, 4 nodes and every share bigger again.</div>
+          <div id="sc-state" class="fw-semibold mb-2"></div>
+          <div class="bx-controls" id="ctl-scaling"></div>
+        </div>
+        <div class="stage">
+          <div class="d-flex align-items-baseline gap-2 mb-3"><span class="bx-figure" id="sc-count">–</span>
+            <span class="bx-label">nodes in the ring</span>
+            <span class="bx-figure-sm ms-3" id="sc-agents">–</span><span class="bx-label">agents</span></div>
+          <div id="sc-own" class="d-grid gap-2"></div>
+          <div class="bx-label mt-3" id="sc-note"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card bx-slide" id="s-repl" data-title="Replication" aria-labelledby="h-quorum">
+      <div class="card-body bx-slide-body">
+        <div class="copy">
+          <div class="bx-kicker">Feature 3 of 4</div>
+          <h2 class="bx-title" id="h-quorum">Replication</h2>
+          <p class="bx-claim">With 3 copies, a <code>QUORUM</code> read waits for 2 of them. Writes also reach 2, and
+            any 2 copies overlap the 2 that were written, so every read sees the latest write. The agents' plans, trades and zone leases are stored the
+            same way, so every agent sees the same shared memory.</p>
+          <div class="bx-do"><span>Click:</span> nothing. If a node is leaving, it keeps streaming meanwhile.</div>
+          <div class="bx-watch">Watch for: thousands of QUORUM reads a minute, none failed, even while a node leaves.</div>
+        </div>
+        <div class="stage">
+          <div class="d-flex flex-wrap gap-4 mb-3">
+            <div><div class="bx-figure text-up" id="q-ok">–</div><div class="bx-label">succeeded</div></div>
+            <div><div class="bx-figure" id="q-fail">–</div><div class="bx-label">failed</div></div>
+          </div>
+          <div class="table-responsive" tabindex="0">
+            <table class="table table-sm table-vcenter mb-1">
+              <thead><tr><th>Level</th><th class="num">Succeeded</th><th class="num">Failed</th><th>Errors</th></tr></thead>
+              <tbody id="q-table"></tbody>
+            </table>
+          </div>
+          <div class="bx-label" id="q-window"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card bx-slide has-parts" id="s-fault" data-title="Fault tolerance" aria-labelledby="h-fault">
+      <div class="card-body bx-slide-body bx-part" data-part="Stop a node">
+        <div class="copy">
+          <div class="bx-kicker">Feature 4 of 4</div>
+          <h2 class="bx-title" id="h-fault">A node fails</h2>
+          <p class="bx-claim">With one node down every key keeps 2 live copies, so the board stays at
+            <code>QUORUM</code>. With two down some keys have one, so the board falls back to <code>ONE</code> and
+            marks its data as possibly stale.</p>
+          <div class="bx-do"><span>Click:</span> Stop Cassandra on one node. Then switch on the second-node switch and stop another.</div>
+          <div class="bx-watch">Watch for: one node down keeps QUORUM. A second one switches the board to ONE, with the stale banner, and the agents mark their plans stale.</div>
+          <div class="d-flex flex-wrap gap-4 mb-2">
+            <div><div class="bx-figure" id="ft-up">–</div><div class="bx-label">nodes up</div></div>
+            <div><div class="bx-figure" id="ft-level">–</div><div class="bx-label">board level</div></div>
+          </div>
+          <div id="ft-detail" class="bx-label"></div>
+          <div id="ft-writer" class="bx-label mb-3"></div>
+          <label class="form-check form-switch mb-2">
+            <input class="form-check-input" type="checkbox" id="force">
+            <span class="form-check-label">Allow a second node down, to show QUORUM failing</span>
+          </label>
+          <div class="bx-controls" id="ctl-cassandra"></div>
+        </div>
+        <div class="stage"><div class="ring-slot"></div></div>
+      </div>
       <div class="card-body bx-slide-body bx-part" data-part="An agent dies">
         <div class="copy">
+          <div class="bx-kicker">Feature 4 of 4</div>
           <h2 class="bx-title" id="h-agents">An agent dies</h2>
           <p class="bx-claim">Each zone of the city is a lease its agent renews every cycle. A dead agent stops
-            renewing, its zones count down to zero, and the live agents claim them with a Paxos transaction.</p>
-          <div class="bx-watch">Watch for: the killed agent's zones count down, then change colour.</div>
+            renewing, its zones count down to zero, and the live agents claim them, so planning carries on.</p>
+          <div class="bx-do"><span>Click:</span> Kill agent on one node.</div>
+          <div class="bx-watch">Watch for: the killed agent's zones count down, then change colour within about 30 s.</div>
           <div class="bx-controls" id="ctl-agent"></div>
         </div>
         <div class="stage">
@@ -251,101 +241,49 @@
           <div id="agents-note" class="bx-label mt-2"></div>
         </div>
       </div>
-    </section>
-
-    <section class="card bx-slide" id="s-train" data-title="Distributed training" aria-labelledby="h-train">
-      <div class="card-body bx-slide-body">
+      <div class="card-body bx-slide-body bx-part" data-part="Recovery">
         <div class="copy">
-          <h2 class="bx-title" id="h-train">Distributed training</h2>
-          <p class="bx-claim">One forecasting model is trained by every Ray worker on its own share of the trip
-            history. A stopped worker fails the group, and Ray restarts it from the latest checkpoint. The agents
-            plan from the forecasts it writes.</p>
-          <div class="bx-watch">Watch for: start training, stop a worker partway, and see a restart and the run finish.</div>
-          <div class="bx-controls mb-2" id="ctl-training"></div>
-          <div class="bx-controls" id="ctl-ray"></div>
-          <div class="bx-label mt-3" id="train-use"></div>
+          <div class="bx-kicker">Feature 4 of 4</div>
+          <h2 class="bx-title" id="h-recovery">Recovery</h2>
+          <p class="bx-claim">Restarted nodes rejoin the ring, and the writes they missed are replayed to them by
+            the nodes that held them (hinted handoff). The board returns to <code>QUORUM</code> by itself.</p>
+          <div class="bx-do"><span>Click:</span> Start Cassandra on each stopped node, and Start agent on the killed one.</div>
+          <div class="bx-watch">Watch for: every node back up and the board at QUORUM again, with the station updates written during the outage present.</div>
+          <div class="bx-controls" id="ctl-recovery"></div>
         </div>
         <div class="stage">
-          <div id="train-stage" class="d-flex flex-wrap align-items-baseline gap-3 mb-2">
-            <span class="bx-label">No training run yet. Press Train forecasts.</span></div>
-          <div class="bx-bar mb-2"><div id="train-bar"></div></div>
-          <div id="train-detail" class="bx-label mb-2"></div>
-          <div class="table-responsive" tabindex="0" id="train-table" hidden>
-            <table class="table table-sm table-vcenter mb-2">
-              <thead><tr><th>Target</th><th class="num">Error (MAE)</th><th class="num">Average</th>
-                <th class="num">Starts</th><th class="num">Time</th></tr></thead>
-              <tbody id="train-results"></tbody>
-            </table>
-          </div>
-          <div id="ray" class="bx-label"></div>
+          <div class="ring-slot"></div>
+          <div id="rc-detail" class="bx-label mt-2"></div>
         </div>
       </div>
     </section>
 
-    <section class="card bx-slide" id="s-scale" data-title="A node joins" aria-labelledby="h-scale">
+    <section class="card bx-slide" id="s-recap" data-title="What you saw" aria-labelledby="h-recap">
       <div class="card-body bx-slide-body">
         <div class="copy">
-          <h2 class="bx-title" id="h-scale">A node joins live</h2>
-          <p class="bx-claim">The home server's node joins the running cluster. It takes positions on the ring and
-            streams its share of the data, every node's share falls, and its agent starts claiming zones.</p>
-          <div class="bx-watch">Watch for: one more node in the ring, and every share getting smaller.</div>
-          <div class="bx-controls" id="ctl-scaling"></div>
-        </div>
-        <div class="stage">
-          <div class="d-flex align-items-baseline gap-2 mb-3"><span class="bx-figure" id="sc-count">–</span>
-            <span class="bx-label">nodes in the ring</span></div>
-          <div id="sc-own" class="d-grid gap-2"></div>
-          <div class="bx-label mt-3" id="sc-note"></div>
-        </div>
-      </div>
-    </section>
-
-    <section class="card bx-slide" id="s-results" data-title="Results and limits" aria-labelledby="h-results">
-      <div class="card-body bx-slide-body">
-        <div class="copy">
-          <h2 class="bx-title" id="h-results">Results and limits</h2>
-          <div class="row g-3 mb-3">
-            <div class="col-6"><div class="bx-label">Model cost per hour, at the current rate</div>
-              <div class="bx-figure" id="r-hour">–</div></div>
-            <div class="col-6"><div class="bx-label">Model cost today</div><div class="bx-figure" id="r-cost">–</div></div>
-            <div class="col-6"><div class="bx-label">Model calls today</div><div class="bx-figure-sm" id="r-calls">–</div></div>
-            <div class="col-6"><div class="bx-label">Answered by the rules instead</div>
-              <div class="bx-figure-sm" id="r-fall">–</div></div>
-          </div>
+          <h2 class="bx-title" id="h-recap">What you saw</h2>
           <ul class="bx-recap">
-            <li><strong>Distributed data:</strong> each station-day lives on 3 nodes, and reads at QUORUM see the latest write.</li>
-            <li><strong>Agents at scale:</strong> zones and trades spread over every agent, with a model that explains and rules underneath.</li>
-            <li><strong>Fault tolerance:</strong> the board, the agents and training kept working through failures.</li>
-            <li><strong>Scaling:</strong> a new node joined live and took its share.</li>
+            <li><strong>Sharding:</strong> each station-day lives on 3 of the nodes, and different keys on different ones.</li>
+            <li><strong>Horizontal scaling:</strong> a node joined and left the running cluster, and the shares followed.</li>
+            <li><strong>Replication:</strong> 3 copies, and QUORUM reads that see the latest write.</li>
+            <li><strong>Fault tolerance:</strong> the board and the agents kept working with nodes and an agent down, and recovered by themselves.</li>
           </ul>
+          <p class="bx-claim mt-3">All the while, the agents kept planning truck moves from live data.</p>
         </div>
         <div class="stage">
-          <h3 class="bx-subhead">Limits</h3>
-          <ul class="bx-limits">
-            <li>The replay starts from a November snapshot with August trips, so its bike counts drift.</li>
-            <li>Truck distances are straight lines, so some moves cross the river.</li>
-            <li>The Ray head stays on one node: losing it pauses training, not the live board or the agents.</li>
-            <li>Without internet the hosted model can't answer, and the rules decide.</li>
-          </ul>
-          <h3 class="bx-subhead mt-3">Next</h3>
-          <ul class="bx-limits">
-            <li>Check the model's verdicts by hand to measure its precision.</li>
-            <li>Use road distances for truck moves.</li>
-          </ul>
-          <h3 class="bx-subhead mt-3">Failures handled today</h3>
+          <h3 class="bx-subhead">Done in this demo</h3>
           <div id="log" class="bx-log bx-label">No actions yet.</div>
         </div>
       </div>
     </section>
 
-    <section class="card bx-slide" id="s-setup" data-title="Before the demo" aria-labelledby="h-load">
+    <section class="card bx-slide" id="s-setup" data-title="Setup: load trip data" aria-labelledby="h-load">
       <div class="card-body bx-slide-body">
         <div class="copy">
-          <h2 class="bx-title" id="h-load">Before the demo: load trip data</h2>
+          <h2 class="bx-title" id="h-load">Setup: load trip data</h2>
           <p class="bx-claim">The pipeline maps byte-range chunks of the trip files on the Ray workers, then
             merges the hourly counts.</p>
           <div class="bx-controls" id="ctl-pipeline"></div>
-          <div class="bx-label mt-3" id="control-summary"></div>
         </div>
         <div class="stage"><div id="pipeline" class="bx-label">No load is running.</div></div>
       </div>
@@ -470,25 +408,10 @@
     title.textContent = `Cassandra ring: ${up} of ${hosts.length} nodes up`;
   }
 
-  function showHero() {
-    const hosts = state.cluster ? state.cluster.hosts : [];
+  // The level in the header and the stale banner, on every step.
+  function showLevel() {
     const board = state.board;
-    const level = document.getElementById("hero-level");
-    level.textContent = board ? board.consistency || "none" : "–";
-    level.className = "bx-figure " + (board && board.stale ? "text-warn" : "text-up");
     App.setLevel(board && board.consistency, board && board.stale);
-    const quorum = (state.cluster && state.cluster.requests.QUORUM) || null;
-    document.getElementById("hero-ok").textContent = quorum ? quorum.successes : "–";
-    const fail = document.getElementById("hero-fail");
-    fail.textContent = quorum ? quorum.failures : "–";
-    fail.className = quorum && quorum.failures ? "text-down" : "";
-    document.getElementById("hero-agents").textContent = state.agents ? state.agents.agents.length : "–";
-    const writers = knownNodes().filter(n => "writes_per_second" in n.capabilities);
-    const live = state.cluster && state.cluster.nodes ? writers : [];
-    document.getElementById("hero-writes").textContent = live.length ? live[0].capabilities.writes_per_second : "–";
-    document.getElementById("hero-writer").textContent = live.length
-      ? `writes per second at QUORUM, from ${label(live[0].node_id)}`
-      : state.cluster && state.cluster.nodes === null ? "hidden while node_registry can't be read" : "no live writer";
     const banner = document.getElementById("banner");
     banner.hidden = !(board && board.stale);
     banner.textContent = board && board.stale
@@ -592,72 +515,6 @@
         : "No live writer is reporting.";
   }
 
-  function showTraining() {
-    const nodes = (state.cluster && state.cluster.nodes) || [];
-    const run = nodes.find(n => n.node_id === "training");
-    const stage = document.getElementById("train-stage");
-    const bar = document.getElementById("train-bar");
-    const detail = document.getElementById("train-detail");
-    const results = document.getElementById("train-results");
-    const table = document.getElementById("train-table");
-    if (!run) {
-      stage.replaceChildren(el("span", state.cluster && state.cluster.nodes === null
-        ? "node_registry can't be read at QUORUM." : "No training run is reporting.", "bx-label"));
-      bar.style.width = "0";
-      detail.textContent = "";
-      results.replaceChildren();
-      table.hidden = true;
-    } else {
-      const c = run.capabilities;
-      const targets = (c.targets || "").split(",").filter(Boolean);
-      const total = Number(c.rounds_total || 0);
-      const done = Number(c.rounds_done || 0);
-      const index = Math.max(0, targets.indexOf(c.target));
-      const finished = c.stage === "done" || c.stage === "forecasting";
-      const share = !total || !targets.length ? 0
-        : finished ? 1 : (index + Math.min(done, total) / total) / targets.length;
-      bar.style.width = `${(100 * share).toFixed(1)}%`;
-      const big = el("span", c.stage[0].toUpperCase() + c.stage.slice(1),
-        "bx-figure-sm" + (c.stage === "failed" ? " text-down" : c.stage === "done" ? " text-up" : ""));
-      const parts = [big];
-      if (c.stage === "training") {
-        parts.push(el("span", `${c.target}: round ${done} of ${total}`));
-        const restarts = Math.max(0, Number(c.attempts || 0) - 1);
-        if (restarts) parts.push(el("span", `${restarts} restart${restarts > 1 ? "s" : ""} from a checkpoint`,
-          "badge bg-warning-lt text-warn fw-bold"));
-      }
-      stage.replaceChildren(...parts);
-      const info = [`${c.workers} workers`];
-      if (c.ray_nodes) info.push(`${c.ray_nodes} Ray worker nodes alive`);
-      if (c.stations) info.push(`${c.stations} stations`);
-      if (c.forecast_rows) info.push(`${c.forecast_rows} forecast rows written`);
-      if (c.elapsed_seconds) info.push(`${c.elapsed_seconds} s in all`);
-      if (c.error) info.push(App.scrub(c.error));
-      detail.textContent = info.join(", ") + ".";
-      const rows = targets.filter(t => c[`${t}_mae`]).map(t => {
-        const better = Number(c[`${t}_mae`]) <= Number(c[`${t}_baseline_mae`]);
-        return row(td(t), td(c[`${t}_mae`], "num" + (better ? " text-up fw-bold" : "")), td(c[`${t}_baseline_mae`], "num"),
-          td(c[`${t}_attempts`], "num"), td(`${c[`${t}_seconds`]} s`, "num"));
-      });
-      results.replaceChildren(...rows);
-      table.hidden = !rows.length;
-    }
-    const ray = state.ray;
-    const out = document.getElementById("ray");
-    if (!ray) { out.textContent = ""; return; }
-    out.replaceChildren();
-    if (ray.nodes === null) {
-      out.textContent = "Ray's status isn't available right now.";
-      return;
-    }
-    const workers = ray.nodes.filter(n => n.cpus > 0);
-    const head = ray.nodes.find(n => n.head && n.alive);
-    out.append(`Ray: ${ray.workers_alive} of ${workers.length} workers alive` +
-      (head ? `, head on ${label(head.address)}. ` : ", no live head. "));
-    const dead = workers.filter(n => !n.alive).map(n => label(n.address));
-    if (dead.length) out.append(el("span", `Stopped: ${dead.join(", ")}.`, "text-down fw-bold"));
-  }
-
   function showAgents() {
     const view = state.agents;
     const zonesEl = document.getElementById("zones");
@@ -701,6 +558,67 @@
       : "";
   }
 
+  // The node that joins and leaves for the scaling step: in the ring, joining, leaving or outside it.
+  function ringIds() {
+    return (state.cluster ? state.cluster.hosts : []).map(h => App.nodeId(h.address));
+  }
+  function scalingStates() {
+    const inRing = new Set(ringIds());
+    const out = [];
+    for (const [id, node] of Object.entries(control.status)) {
+      const join = (node.actions || []).find(a => a.name === "node-join");
+      if (!join) continue;
+      const cassandra = (node.containers || {})[join.container] || {};
+      const since = at => Math.max(0, Math.round((Date.now() - at) / 1000));
+      if (control.leaving[id]) out.push({ id, kind: "leaving", seconds: since(control.leaving[id]) });
+      else if (inRing.has(id)) out.push({ id, kind: "in" });
+      else if (cassandra.running) {
+        const started = Date.parse(cassandra.started_at || "");
+        out.push({ id, kind: "joining", seconds: Number.isFinite(started) ? since(started) : null });
+      } else out.push({ id, kind: "out" });
+    }
+    return out;
+  }
+  function scaleText(s) {
+    const name = label(s.id);
+    const time = s.seconds === null || s.seconds === undefined ? "" : ` ${s.seconds} s so far.`;
+    if (s.kind === "leaving") return `${name} is leaving the ring, streaming its data to the others.${time} About 100 s in all.`;
+    if (s.kind === "joining") return `${name} is joining the ring, streaming its share.${time} It appears in the ring when streaming ends.`;
+    if (s.kind === "in") return `${name} is in the ring.`;
+    return `${name} is outside the ring, waiting to join.`;
+  }
+  function showScaleState() {
+    const states = scalingStates();
+    const box = document.getElementById("sc-state");
+    box.replaceChildren(...states.map(s => el("div", scaleText(s),
+      s.kind === "joining" || s.kind === "leaving" ? "text-warn" : "")));
+    const agentIds = state.agents ? state.agents.agents.map(a => a.agent) : null;
+    document.getElementById("sc-agents").textContent = agentIds ? agentIds.length : "–";
+    showStartChecks(states, agentIds);
+  }
+  function showStartChecks(states, agentIds) {
+    const hosts = state.cluster ? state.cluster.hosts : [];
+    const up = hosts.filter(h => h.up).length;
+    const checks = [];
+    if (hosts.length) checks.push([up === hosts.length, `${up} of ${hosts.length} nodes in the ring are up.`]);
+    for (const s of states) {
+      checks.push([s.kind !== "leaving", scaleText(s) + (s.kind === "out" ? " Press Join the cluster as the talk starts." : "")]);
+    }
+    if (agentIds) {
+      const inRing = new Set(ringIds());
+      // A joining node's agent starts with it, so only a node at rest outside the ring is flagged.
+      const moving = new Set(states.filter(s => s.kind !== "out").map(s => s.id));
+      const outside = agentIds.filter(id => !inRing.has(id) && !moving.has(id));
+      checks.push([!outside.length, outside.length
+        ? `${outside.map(id => label(id)).join(", ")}: its agent runs outside the ring. Kill it below, so the agents match the nodes. Join starts it again.`
+        : `${agentIds.length} agents, one per node in the ring.`]);
+    }
+    const board = state.board;
+    if (board) checks.push([board.consistency === "QUORUM" && !board.stale, `The board reads at ${board.consistency || "no level"}.`]);
+    document.getElementById("start-checks").replaceChildren(...checks.map(([ok, text]) =>
+      el("li", text, ok ? "ok" : "warn")));
+  }
+
   function showPipeline() {
     const nodes = (state.cluster && state.cluster.nodes) || [];
     const run = nodes.find(n => n.node_id === "pipeline");
@@ -722,7 +640,7 @@
   }
 
   // Node control: each node announces its control URL, and the page polls each one's status.
-  const control = { status: {}, busy: false, log: [] };
+  const control = { status: {}, busy: false, log: [], leaving: {} };
   function controlNodes() {
     return knownNodes().filter(n => n.capabilities.control_url)
       .map(n => ({ id: n.node_id, url: n.capabilities.control_url.replace(/\/$/, "") }))
@@ -766,6 +684,7 @@
     control.busy = true;
     renderControls();
     addLog(`${label(nodeId)}: ${action.label}…`);
+    if (action.name === "node-leave") control.leaving[nodeId] = Date.now();
     try {
       const response = await fetch(`${node.url}/actions/${action.name}`, {
         method: "POST",
@@ -779,12 +698,13 @@
     } catch (error) {
       addLog(`${label(nodeId)}: ${action.label} failed: ${error}`, true);
     } finally {
+      delete control.leaving[nodeId];
       control.busy = false;
       followUntil = Date.now() + 20000;
       pollControl();
     }
   }
-  function controlRows(targetId, names, onlyWith) {
+  function controlRows(targetId, names, onlyWith, exceptWith) {
     const armed = document.getElementById("armed").checked;
     const force = document.getElementById("force").checked;
     const rows = [];
@@ -800,6 +720,7 @@
         continue;
       }
       if (onlyWith && !node.actions.some(a => a.name === onlyWith)) continue;
+      if (exceptWith && node.actions.some(a => a.name === exceptWith)) continue;
       const actions = node.actions.filter(a => names.includes(a.name));
       const present = actions.filter(a => (node.containers[a.container] || {}).exists
         && !(a.job && seen.has(a.container)));
@@ -810,7 +731,7 @@
       const container = node.containers[present[0].container];
       for (const action of present) {
         const button = el("button", action.label,
-          "btn btn-sm " + (action.operation === "start" ? "btn-outline-secondary" : "btn-outline-secondary bx-danger"));
+          "btn btn-sm " + (["start", "join"].includes(action.operation) ? "btn-outline-secondary" : "btn-outline-secondary bx-danger"));
         button.type = "button";
         let refused = action.refused;
         // The ring guard is the one refusal the force switch lifts.
@@ -853,24 +774,16 @@
       ? `Node control answers on ${reachable} of ${count} nodes` + (usingLastKnown() ? ", from the last known node list" : "")
         + (armed ? ". Buttons are live." : ". Switch on Demo mode to use the buttons.")
       : "No node offers node control. Start it with the control profile.";
-    controlRows("ctl-cassandra", ["cassandra-stop", "cassandra-start"]);
-    controlRows("ctl-training", ["training-run"]);
-    controlRows("ctl-ray", ["ray-worker-stop", "ray-worker-start"]);
-    controlRows("ctl-agent", ["agent-kill", "agent-start"]);
+    // The node that joins and leaves is driven from the scaling step only, so a Start in
+    // Recovery can never start a join by mistake.
+    controlRows("ctl-cassandra", ["cassandra-stop", "cassandra-start"], null, "node-join");
+    controlRows("ctl-agent", ["agent-kill", "agent-start"], null, "node-join");
     controlRows("ctl-pipeline", ["pipeline-run"]);
-    controlRows("ctl-scaling", ["cassandra-start", "node-leave"], "node-leave");
-    controlRows("ctl-recovery", ["cassandra-start"]);
-  }
-
-  // The story page: the problem, live from the board.
-  function showStory() {
-    const board = state.board;
-    if (!board) return;
-    document.getElementById("st-empty").textContent = board.rows.filter(r => r.kind === "empty").length;
-    document.getElementById("st-full").textContent = board.rows.filter(r => r.kind !== "empty").length;
-    document.getElementById("st-service").textContent = `${board.in_service} of ${board.in_service + board.out_of_service}`;
-    document.getElementById("st-hour").textContent = new Date(board.forecast_hour)
-      .toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    controlRows("ctl-join", ["node-join"], "node-join");
+    controlRows("ctl-prep", ["agent-kill"], "node-join");
+    controlRows("ctl-scaling", ["node-join", "node-leave"], "node-join");
+    controlRows("ctl-recovery", ["cassandra-start", "agent-start"], null, "node-join");
+    showScaleState();
   }
 
   function showStrip() {
@@ -1505,7 +1418,7 @@
   function placeRing() {
     const deck = document.body.classList.contains("deck");
     const visible = slot => !slot.closest(".bx-part[hidden]");
-    const slot = [...(deck ? slides[current] : document.getElementById("s-data")).querySelectorAll(".ring-slot")]
+    const slot = [...(deck ? slides[current] : document.getElementById("s-shard")).querySelectorAll(".ring-slot")]
       .find(visible);
     // A page without the ring keeps it out of sight, rather than below the page.
     const home = slot || document.getElementById("ring-park");
@@ -1548,77 +1461,19 @@
   });
   window.addEventListener("hashchange", () => showSlide(stepFromHash(), false));
 
-  // Each node and its containers, from the ring and the roles each node announces.
-  const SERVICES = [["cassandra", "Cassandra"], ["ray", "Ray worker"], ["board", "Board"], ["agent", "Agent"]];
-  function drawArch() {
-    const hosts = state.cluster ? state.cluster.hosts : [];
-    document.getElementById("arch-count").textContent = hosts.length || "–";
-    const roles = {};
-    for (const node of knownNodes()) roles[node.node_id] = node.roles || [];
-    const held = {};
-    for (const zone of (state.agents && state.agents.zones) || []) held[zone.holder] = (held[zone.holder] || 0) + 1;
-    document.getElementById("arch").replaceChildren(...hosts.map(host => {
-      const id = App.nodeId(host.address);
-      const box = el("div", null, "bx-arch-node" + (host.up === false ? " down" : ""));
-      box.style.setProperty("--node", colour(host.address));
-      const head = el("div", null, "bx-arch-head");
-      head.append(el("span", label(host.address)), el("span", host.up === false ? "down" : "up",
-        host.up === false ? "text-down" : "text-up"));
-      const list = el("ul");
-      for (const [key, name] of SERVICES) {
-        let text = name;
-        if (key === "cassandra" && host.ownership !== null && host.ownership !== undefined) {
-          text += `, ${Math.round(host.ownership * 100)}% of the data`;
-        }
-        if (key === "agent" && held[id]) text += `, ${held[id]} ${held[id] === 1 ? "zone" : "zones"}`;
-        list.append(el("li", text));
-      }
-      if ((roles[id] || []).includes("collector")) list.append(el("li", "Live writer", "fw-semibold"));
-      box.append(head, list);
-      return box;
-    }));
-  }
-  function showUse() {
-    const board = state.board;
-    const agents = state.agents;
-    const out = document.getElementById("train-use");
-    if (!board || !board.forecast_hour) { out.textContent = ""; return; }
-    const hour = new Date(board.forecast_hour)
-      .toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-    const moves = agents ? agents.plans.reduce((sum, plan) => sum + plan.moves.length, 0) : null;
-    out.textContent = `The agents plan from the forecast for ${hour}` +
-      (moves === null ? "." : `: ${moves} truck ${moves === 1 ? "move" : "moves"} planned now.`);
-  }
-  function showResults() {
-    const ai = state.agents && state.agents.ai;
-    const t = (ai && ai.totals) || null;
-    const money = usd => usd === null || usd === undefined ? "–" : usd > 0 && usd < 0.01 ? "< $0.01" : `$${usd.toFixed(2)}`;
-    // The average cost of a call today, at the number of calls in the last minute.
-    const perHour = t && t.calls ? (t.cost_usd / t.calls) * t.calls_last_minute * 60 : null;
-    document.getElementById("r-hour").textContent = t ? money(perHour ?? 0) : "–";
-    document.getElementById("r-cost").textContent = t ? money(t.cost_usd) : "–";
-    document.getElementById("r-calls").textContent = t ? Number(t.calls || 0).toLocaleString() : "–";
-    document.getElementById("r-fall").textContent = !t ? "–" : t.asks
-      ? `${(t.fallbacks || 0).toLocaleString()} of ${t.asks.toLocaleString()}` : "0";
-  }
-
   function render() {
     drawRing();
-    drawArch();
-    showUse();
-    showResults();
     showStrip();
-    showStory();
     showRecovery();
     drawMap();
     showWork();
-    showHero();
+    showLevel();
     showShard();
     showQuorum();
     showFaults();
-    showTraining();
     showAgents();
     showScaling();
+    showScaleState();
     showPipeline();
   }
 
@@ -1706,6 +1561,8 @@
   loadStations();
   for (const id of ["armed", "force"]) document.getElementById(id).addEventListener("change", renderControls);
   setTimeout(controlLoop, 300);
+  // Join and leave timers count every second, between pushes.
+  setInterval(showScaleState, 1000);
 </script>
 </body>
 </html>
