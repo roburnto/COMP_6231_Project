@@ -22,6 +22,7 @@ Raw data collection, the cluster setup, the trip pipeline, the live Cassandra wr
 |`node-control/`|Runs the demo console's buttons: a fixed list of actions on its own node's containers, through the Docker socket, for anyone the tailnet policy lets reach port 8095|Container `comp6231-bixi-node-control-N`, profile `control`|
 |`dispatch-agents/`|Agent containers and the optional local model (Task 5). Zone agents, contract net, the anomaly agent and the replay scorer built. One agent per node, and a model on any node with the `model` profile|Containers `comp6231-bixi-dispatch-agent-N` and `comp6231-bixi-local-llm-N`, and service `dispatch-replay-scorer`, profile `tools`|
 |`report/`, `report/docker-compose.yml`|Shared artifacts for the final report and the slides: UML figures in PlantUML in `report/artifacts/uml/` (generic ones for the report, our own setup for the slides), rendered to SVG and EPS for the report and 16:9 PNG for the slides in `report/artifacts/out/`, and the dataset and results tables with their sources|Project `comp6231-bixi-report`, containers `comp6231-bixi-report-uml-renderer` and `comp6231-bixi-report-slide-fitter`|
+|`scripts/eval/`|The evaluation in one command, `run.sh`, with its settings in `eval.env`, off by default: replays on a separate eval cluster, the model comparison and its judging|Projects `comp6231-bixi-eval-N`, volumes `comp6231-bixi-eval_cassandra-N-data`|
 |`results/`|JSON run reports for the report. Per-request `*.jsonl` logs are not tracked|None|
 |`.github/workflows/images.yml`|Builds the node images when started by hand, and when run on `main` publishes them to `ghcr.io/roburnto/comp6231-bixi-{cassandra,ray,collector,board,agent,control,time-sync}`, tagged with the commit, for the homelab's node 3|None|
 |`AGENTS.md`, `.claude/`|Rules for AI tools, plus shared Claude Code permissions, skills and two review agents, the Reviewer and the conventions check|None|
@@ -91,7 +92,7 @@ How this project maps to the agentic emphasis:
 |Messaging|Contract net through `dispatch_tenders`: calls, bids and awards|
 |Coordination|Zone and suspect leases, and awards, as Paxos lightweight transactions|
 |Fault tolerance|Lease takeover after an agent dies, and the rules fallback when a model fails|
-|Scalability|Zones and suspects spread over every agent, and nodes join live|
+|Scalability|Zones and suspects spread over every agent, and nodes join and leave live|
 |Framework|Ray for distributed training. The agents use their own small framework on Cassandra, not one from the list|
 
 ## Distributed Features
@@ -107,7 +108,7 @@ Nothing is assigned to a specific member yet.
 
 ## Demo Plan
 
-The demo is on 14 December 2026. The presentation and demo are 5 minutes each. The four distributed features are the course's, one per member, in this order in both: sharding, horizontal scaling, replication and fault tolerance. The AI agents are the application the cluster keeps running, shown live in every step, not a feature of their own. The talk runs from separate slides. The demo console at `/demo` on every board is one live screen: the map, the ring, the counters and the zones stay in view, and five feature buttons (0 The agents, 1 Sharding, 2 Horizontal scaling, 3 Replication, 4 Fault tolerance) change the caption, the panels outlined and the buttons shown, with buttons from the `control` profile (#37, #85). So node 5's leave runs while the other features are shown, instead of waiting at its own step. Plan: https://claude.ai/artifact/PiayCJKKC8VWPPkfcsfg4w
+The demo is on 14 December 2026. The presentation and demo are 5 minutes each. The four distributed features are the course's, one per member, in this order in both: sharding, horizontal scaling, replication and fault tolerance. The AI agents are the application the cluster keeps running, shown live in every step, not a feature of their own. The talk runs from separate slides. The demo console at `/demo` on every board has five feature buttons (0 The agents, 1 Sharding, 2 Horizontal scaling, 3 Replication, 4 Fault tolerance). The agents button shows the map, the moves with their AI reasons and the zones. The four features share one live view with no map, where the ring, each node's share, the counters and the zones stay in view, with the reads by level when there is room, and the button changes the caption, the panels outlined and the buttons shown, with buttons from the `control` profile (#37, #85). So node 5's leave runs while the other features are shown, instead of waiting at its own step. Plan: https://claude.ai/artifact/PiayCJKKC8VWPPkfcsfg4w
 
 1. Before the talk: all five nodes are in the ring, node 5 (on the PC) included, so nothing joins during the talk (Roberto, 2026-12-03). Node 3 (the Proxmox VM) stays in the ring throughout.
 2. 0:00 to 0:15: press Leave the cluster on node 5, under 2 Horizontal scaling. It streams its data back out in about 100 s while the next steps run.
@@ -301,9 +302,9 @@ Status: built, and checked on the one-device cluster on 2026-11-13 with four wor
 Done when:
 
 - `nodetool status` shows three nodes `UN` across three devices, with Ray workers on the same VMs.
-- The fourth node's join is rehearsed and timed, with token ownership shown before and after.
-- There is a fallback for a join that outlasts the demo slot.
-- The capture command records the fault-tolerance run and the fourth node's join (Figures F2 and F3).
+- Node 5's leave is rehearsed and timed, with token ownership shown before and after.
+- There is a fallback for a leave that outlasts the demo slot.
+- The capture command records the fault-tolerance run and node 5's leave (Figures F2 and F3).
 
 Status: on 2026-11-27 the cluster was refactored so every node runs the same stack from `cluster/node.yml`, and it was checked on the one-device cluster.
 
@@ -340,7 +341,7 @@ Later on 2026-12-02 Roberto moved node 2 from the laptop to the PC, beside node 
 - Each node's single-use auth key goes in `cluster/tailscale-<n>.env`, or `.env` for a machine's only node, and is used only at the first join.
 - Node 4 on the laptop has not joined yet, and no data is loaded on the new ring.
 
-The run across devices and the fallback for a slow join are still to do.
+The run across devices and the fallback for a slow leave are still to do.
 
 ### Task 5: Dispatch Agents
 
@@ -446,6 +447,8 @@ On 2026-12-03 a shared AI client was added for the agents (#68): one guarded hos
 
 On 2026-12-03 contract-net awards moved to the model, checked only in unit tests (#67). When a call's bid window passes, its poster sends the bids to the shared model client as a queued job, and keeps the call open until the answer arrives, at most the model timeout plus one cycle. The model can only pick a zone that bid, and writes one line of reason. If it declines, fails or is late, or the queue is full, the nearest bid wins as before. The award is still the same lightweight transaction, and it now stores `award_reason` and `award_model` (the model's label, or `rules`) in `dispatch_tenders`, and the reason in the traded move's plan. The run report counts awards by model and by rules.
 
+On 2026-12-03 the replay scorer gained the evaluations the design review asked for (#110), checked only in unit tests and a synthetic smoke run, with no real run yet: `bixi-priority`, an emulation of BIXI's own priority rules from Silva, Aloise and Jena (CIRRELT-2022-16), `central`, one min-cost flow over every station, `agents-ai-trades`, where the hosted model picks contract-net winners (`REPLAY_TRADE_ADVICE`), and several mornings in one run (`REPLAY_DAYS`) with a summary of each policy's spread and paired 95% intervals. A run needs the 2026 trip rows, which the tailnet ring does not hold. `bixi-judge-anomalies` (#111) scores a model-compare report's verdicts against BIXI's own later flags (not installed, renting or returning, or an alert), beside the base rate among other stations.
+
 The precision check is still to do.
 
 ### Shared by All Tasks
@@ -461,7 +464,7 @@ A 4-page report fits about 4 figures and 3 tables. Each comes from files in `res
 |-|-|-|-|
 |F1 Architecture|None, a diagram|Drawn|Shared|
 |F2 Fault-tolerance timeline|Per-second `QUORUM` success and failure, read latency p50/p99 and the board's consistency level, with node stops and restarts marked|Request logs and capture markers|2, 3, 4|
-|F3 Scaling|Load time and speedup for 1, 2 and 4 workers. Token ownership and load per node before and after the fifth node, and its join and streaming time|`LoadReport`, `nodetool status` and `netstats`|1, 4|
+|F3 Scaling|Load time and speedup for 1, 2 and 4 workers. Token ownership and load per node before and after the fifth node, and its join or leave and streaming time|`LoadReport`, `nodetool status` and `netstats`|1, 4|
 |F4 Replayed rush hour|Empty and full station-minutes over time, for doing nothing, the rules baseline and agent plans|Replay scorer|5|
 |T1 Data|Files, sizes, rows, loaded, skipped and unmatched counts, match rate per year, GBFS hours and snapshots, on-disk size per node|`LoadReport`, `du`, `nodetool tablestats`|1|
 |T2 Consistency levels|Throughput and p50/p95/p99 latency at `ONE`, `QUORUM` and `ALL`, and replicas a `QUORUM` read contacts|Benchmark report, `proxyhistograms`, `TRACING ON`|2|

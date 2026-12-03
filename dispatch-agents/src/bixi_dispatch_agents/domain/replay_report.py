@@ -37,6 +37,8 @@ class ReplayReport:
         results: Each policy's result, with "nothing" first.
         plan_review: Counts of the model's reviews for the "agents-reviewed" policy, or None
             when it did not run.
+        trade_advice: Contract-net counts for the "agents-ai-trades" policy, with awards by
+            model and by rule, or None when it did not run.
     """
 
     deployment: str
@@ -52,6 +54,7 @@ class ReplayReport:
     forecast_sources: Mapping[str, int]
     results: Sequence[PolicyResult]
     plan_review: Mapping[str, int] | None = None
+    trade_advice: Mapping[str, int] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the report to JSON-compatible values.
@@ -89,6 +92,7 @@ class ReplayReport:
             "forecast_sources": dict(self.forecast_sources),
             "policies": policies,
             "plan_review": None if self.plan_review is None else dict(self.plan_review),
+            "trade_advice": None if self.trade_advice is None else dict(self.trade_advice),
             "limitations": LIMITATIONS,
         }
 

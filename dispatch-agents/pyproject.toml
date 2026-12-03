@@ -21,6 +21,7 @@ test = ["pytest==8.4.2"]
 bixi-dispatch-agent = "bixi_dispatch_agents.__main__:main"
 bixi-replay-score = "bixi_dispatch_agents.__main__:replay_score"
 bixi-compare-models = "bixi_dispatch_agents.__main__:compare_models"
+bixi-judge-anomalies = "bixi_dispatch_agents.__main__:judge_anomalies"
 
 [tool.setuptools.packages.find]
 where = ["src"]

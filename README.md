@@ -375,14 +375,14 @@ Every board also serves an Agent View at `/agents`, with its data at `/api/agent
 
 If the tender read fails, only the contract-net panel says so, and the rest still shows.
 
-Every board also serves a demo console at `/demo`, a guided live demo on one screen. The talk runs from its own slides, so the console holds only the live demo: the map with the agents' truck moves, the ring, the counters (nodes up, `QUORUM` reads that worked and failed, the board's level and each node's share) and the zones by the agent holding them all stay in view. A row of feature buttons on top, "0 The agents", "1 Sharding", "2 Horizontal scaling", "3 Replication" and "4 Fault tolerance" (or the keys 0 to 4), changes only the caption, the panels outlined, and the buttons in the bar at the bottom, so a node can leave or fail while any feature is on screen. In the slide view the screen fits the window at any size, with the zones under the map, so nothing scrolls; on short windows and in Present mode the title is left out, since the pressed button names the feature. The audience sees this screen, so what to click and what to watch for, the Before you start and Setup steps, and the switch for going below 2 nodes up show only while the Presenter notes switch in the strip is on. It is off on every load. A strip shows how many nodes are up, the Presenter notes and Demo mode switches and the last button's result, and the header shows the live indicator and the board's consistency level. Open it on a node the demo does not stop, such as node 4 on the laptop.
+Every board also serves a demo console at `/demo`, a guided live demo with two views. The talk runs from its own slides, so the console holds only the live demo. A row of feature buttons on top, "0 The agents", "1 Sharding", "2 Horizontal scaling", "3 Replication" and "4 Fault tolerance" (or the keys 0 to 4), picks the view. "0 The agents" shows the map with the agents' truck moves, the top planned moves with their AI reasons, the latest trade between zones, the latest model finding and the zones. The four features share one distributed-system view, with no map: the ring, each node's share with the join or leave progress, the counters (nodes up, `QUORUM` reads that worked and failed, the board's level), this board's reads by level with why they failed (left out when the window is too short for it), and the zones by the agent holding them. Switching between the four features changes the caption, the panels outlined and the buttons in the bar at the bottom, and the reads table shows whenever it fits, so a node can leave or fail while any of them is on screen, with one line under the shares counting a join or leave. In the slide view the screen fits the window, checked at 1920x1080, 1366x768 and 1280x720 with Present on and off: the page never scrolls, and the panel with the moves, the trade and the finding scrolls on its own when it is too long. With the Presenter notes on, what to click and what to watch sit side by side and the shares' heading is left out. On windows 820 px tall or less the title and text get smaller, the reasons column of the reads table is left out, and with the Presenter notes on the caption's claim is left out too. The audience sees this screen, so what to click and what to watch for, the Before you start and Setup steps, and the switch for going below 2 nodes up show only while the Presenter notes switch in the strip is on. It is off on every load. A strip shows how many nodes are up, the Presenter notes and Demo mode switches and the last button's result, and the header shows the live indicator and the board's consistency level. Open it on a node the demo does not stop, such as node 4 on the laptop.
 
 |Feature button|Caption and panels|Buttons in the bar|Source|
 |-|-|-|-|
-|0 The agents|How many agents hold the zones. The ring gives way to the planned moves, each with its AI reason (pressing one shows it on the map), the latest trades between zones and the model's anomaly verdicts. The map and the moves are outlined|None|`/api/stations`, `dispatch_plans`, `dispatch_tenders`, `station_anomalies` and `zone:` leases|
+|0 The agents|How many agents hold the zones. The map with the agents' truck moves, the top 3 planned moves, each with its AI reason (pressing one shows it on the map), the latest trade between zones, the latest model finding and the zones. The map and the moves are outlined|None|`/api/stations`, `dispatch_plans`, `dispatch_tenders`, `station_anomalies` and `zone:` leases|
 |1 Sharding|Two station-days' replicas, tagged A and B on the ring. The ring is outlined|Station A, Station B, a day and Show where they're stored|The driver's token map|
-|2 Horizontal scaling|Nodes in the ring and each node's share. The ring and counters are outlined|Join the cluster and Leave the cluster, for each node that offers them, with a timer while one runs|The driver's token map and node control|
-|3 Replication|This board's `QUORUM` reads in the last 60 s, succeeded and failed. The counters are outlined|None|The board's request log|
+|2 Horizontal scaling|Nodes in the ring and each node's share, with a timer under the shares while a node joins or leaves. The ring and shares are outlined|Join the cluster and Leave the cluster, for each node that offers them|The driver's token map and node control|
+|3 Replication|This board's `QUORUM` reads in the last 60 s, succeeded and failed, and a table of its reads by level (`ONE` and `QUORUM`) with why they failed. The counters and the table are outlined|None|The board's request log|
 |4 Fault tolerance|Nodes up, the board's level and stale marker, and lease countdowns on the zones. The ring, counters and zones are outlined|One row per node in the ring: Stop Cassandra, Start Cassandra, Kill agent, Start agent|The driver, the board and `zone:` leases|
 
 The presenter-only steps are Before you start (checks before the talk: every node in the ring, including the one that leaves during the demo, with a Join button for a node still outside it and a Kill agent button for an agent left running outside the ring) and Setup: load trip data, kept last, outside the demo.
@@ -621,7 +621,19 @@ After a zone's plan is stored, the hosted model reviews it on a background job, 
 
 ### Replay scoring
 
-The replay scorer replays a window of real 2026 trips minute by minute and counts the empty and full station-minutes and failed trips under three policies: doing nothing, greedy rules that serve the station most at risk now from its nearest neighbour, and the agents' own planner with contract net. With `REPLAY_PLAN_REVIEW=true` it adds a fourth, `agents-reviewed`, where the hosted model reviews each zone's moves before they run, to compare with the solver alone. Every policy gets the same trucks:
+The replay scorer replays a window of real 2026 trips minute by minute and counts the empty and full station-minutes and failed trips under each policy:
+
+|Policy|What it does|
+|-|-|
+|`nothing`|Moves no bikes, the reference|
+|`greedy`|Serves the stations most at risk now, each from its nearest neighbour in its zone|
+|`bixi-priority`|An emulation of BIXI's own priority rules as published by Silva, Aloise and Jena (CIRRELT-2022-16, section 5.1): critical stations first (empty or full, with every station within 600 m the same), then stations within 600 m of a metro, then stations next to those already chosen. Each is served as greedy serves it. Without `REPLAY_METRO_GTFS` the metro part is left out|
+|`central`|The agents' min-cost flow over every station at once, with no zones and no contract net, then each move takes a truck of its origin's zone, largest first. It shows what splitting into zones costs|
+|`agents`|The agents' own planner with contract net, with no model|
+|`agents-reviewed`|With `REPLAY_PLAN_REVIEW=true`: the hosted model reviews each zone's moves before they run|
+|`agents-ai-trades`|With `REPLAY_TRADE_ADVICE=true`: the hosted model picks each contract-net winner, in the same cycle, instead of the nearest bid|
+
+Every policy gets the same trucks:
 
 - Each zone has a fixed number of trucks.
 - A move needs a free truck from the zone of the station the bikes leave.
@@ -641,7 +653,13 @@ NODE_NUMBER=1 $NODE --profile tools run --rm -e REPLAY_START=2026-11-11T11:00:00
 NODE_NUMBER=1 $NODE --profile tools run --rm -e REPLAY_START=2026-08-27T06:00 -e REPLAY_END=2026-08-27T10:00 -e REPLAY_STATE_AT=2026-11-11T06:15 dispatch-replay-scorer
 ```
 
-The report is written to `results/task-5/replay-score-<UTC time>.json`. It holds the settings, the input counts, each policy's totals with the share prevented compared with doing nothing, and the per-minute counts of empty and full stations for Figure F4. Trips do not record starting counts or truck moves, so the replayed counts drift from what riders saw, as the report states.
+To replay several mornings, set `REPLAY_DAYS` to a comma-separated list of dates. Each day is replayed over the same local hours as `REPLAY_START` to `REPLAY_END`, from the same start state, and needs its trips and the model's forecasts for its hours, so run forecasting with a window covering every day first, for example `-e FORECAST_WINDOW_START=2026-08-17T00:00 -e FORECAST_WINDOW_HOURS=288`. A day where any station-hour would fall back to the weekday-and-hour averages is skipped and listed under `excluded_days` in the summary, unless `REPLAY_ALLOW_AVERAGE_FORECASTS=true`. For the BIXI-style baseline's metro part, put the STM's GTFS zip in `data/raw/gtfs/` and set `REPLAY_METRO_GTFS=/data/raw/gtfs/<file>.zip`:
+
+```bash
+NODE_NUMBER=1 $NODE --profile tools run --rm -e REPLAY_START=2026-08-18T06:00 -e REPLAY_END=2026-08-18T10:00 -e REPLAY_STATE_AT=2026-11-11T06:15 -e REPLAY_DAYS=2026-08-18,2026-08-19,2026-08-20,2026-08-25,2026-08-27 -e REPLAY_METRO_GTFS=/data/raw/gtfs/gtfs_stm.zip dispatch-replay-scorer
+```
+
+The report is written to `results/task-5/replay-score-<UTC time>.json`, one per day. A run of several days, or one that uses the model, also writes `results/task-5/replay-summary-<UTC time>.json`, with each policy's mean, standard deviation, minimum and maximum over the days, paired day-by-day comparisons (agents against greedy and the BIXI-style rules, central against agents, and each model policy against the agents alone) with a 95% t interval, and what the model calls cost and how often the rules answered instead. All model calls go through the agents' guardrails and daily cost caps, so a run that hits a cap shows it as fallbacks with the reason `cost_cap`. It holds the settings, the input counts, each policy's totals with the share prevented compared with doing nothing, and the per-minute counts of empty and full stations for Figure F4. Trips do not record starting counts or truck moves, so the replayed counts drift from what riders saw, as the report states.
 
 |Setting|Default|Purpose|
 |-|-|-|
@@ -650,8 +668,51 @@ The report is written to `results/task-5/replay-score-<UTC time>.json`. It holds
 |`REPLAY_CYCLE_MINUTES`|`10`|Minutes between planning cycles|
 |`REPLAY_HANDLING_MINUTES`|`10`|Minutes to load and unload a move, on top of driving|
 |`REPLAY_TRUCK_SPEED_KMH`|`20`|Average driving speed|
-|`REPLAY_PLAN_REVIEW`|`false`|Adds a fourth policy, `agents-reviewed`, where the hosted model reviews each zone's moves. Needs `HOSTED_LLM_MODEL` and `HOSTED_LLM_API_KEY`, and costs tokens|
+|`REPLAY_PLAN_REVIEW`|`false`|Adds `agents-reviewed`, where the hosted model reviews each zone's moves. Needs `HOSTED_LLM_MODEL` and `HOSTED_LLM_API_KEY`, and costs tokens|
+|`REPLAY_TRADE_ADVICE`|`false`|Adds `agents-ai-trades`, where the hosted model picks each contract-net winner. Needs the same keys, and costs tokens|
+|`REPLAY_DAYS`|Empty|Dates to replay, each over the local hours of `REPLAY_START` to `REPLAY_END`|
+|`REPLAY_POLICIES`|All|Comma-separated policies to run without the model, of `nothing`, `greedy`, `bixi-priority`, `central` and `agents`|
+|`REPLAY_ALLOW_AVERAGE_FORECASTS`|`false`|Scores days whose forecasts partly fall back to the weekday-and-hour averages|
+|`REPLAY_METRO_GTFS`|Empty|A GTFS zip with the metro, inside `data/raw/gtfs/` (or `GTFS_DATA_HOST_DIR`), for `bixi-priority`|
 |`AGENT_TRUCK_CAPACITY`, `AGENT_TRUCKS_PER_ZONE`, `AGENT_RISK_THRESHOLD`, `AGENT_MAX_MOVE_M`, `AGENT_CALLS_PER_ZONE`|As for the agents|The same dispatch settings as the live agents|
+
+### Running the evaluation
+
+`scripts/eval/run.sh` runs the whole evaluation from one place, with its settings in `scripts/eval/eval.env`. It is off by default: nothing runs until `EVAL_ENABLED=true`, no demo node is stopped until `EVAL_STOP_DEMO=true`, and the model is not called until `EVAL_AI=true`. Change a setting in the file, or for one run in the environment or with a flag, which wins over both:
+
+```bash
+bash scripts/eval/run.sh config                                    # print the settings, run nothing
+bash scripts/eval/run.sh replay --enable                           # replays without the model
+bash scripts/eval/run.sh replay --enable --ai --ai-days 2026-08-20 # plus the model on one morning
+bash scripts/eval/run.sh compare --enable                          # model comparison on the live ring
+bash scripts/eval/run.sh judge model-compare-<UTC time>.json --enable   # a day after compare
+```
+
+|Setting|Flag|Default|Purpose|
+|-|-|-|-|
+|`EVAL_ENABLED`|`--enable`|`false`|Lets any evaluation run|
+|`EVAL_STOP_DEMO`|`--stop-demo`|`false`|Lets `replay` stop the demo nodes running on this machine and restart them after. Without it, `replay` refuses while any run|
+|`EVAL_DAYS`, `EVAL_HOURS`|`--days`|Five August weekdays, `06:00-10:00`|Mornings to replay without the model|
+|`EVAL_POLICIES`|`--policies`|All five|Policies without the model (`REPLAY_POLICIES`)|
+|`EVAL_AI`|`--ai`, `--no-ai`|`false`|Adds the model's policies|
+|`EVAL_AI_DAYS`, `EVAL_AI_POLICIES`|`--ai-days`, `--ai-policies`|Three of the days, `review,trades`|Mornings and policies with the model, each run beside the agents alone|
+|`EVAL_COST_CAP_USD`|`--cost-cap`|`1`|Most the replay's model calls may spend|
+|`EVAL_NODES`|`--nodes`|`4`|Size of the eval cluster, at least 3|
+|`EVAL_LOAD`|`--no-load`|`true`|Loads trips, the start state and forecasts, or reuses the eval volumes of an earlier run|
+|`EVAL_TESTS`|`--no-tests`|`true`|Runs the tests and Ruff first|
+|`EVAL_PUSH_BRANCH`|`--push`|Empty|Commits the new result files to that branch, or leaves them in `results/task-5`|
+
+`replay` runs the code checked out where it is started, on a separate cluster: projects `comp6231-bixi-eval-N`, volumes `comp6231-bixi-eval_cassandra-N-data` and cluster name `comp6231-bixi-eval`, so it never writes to the demo's data. With `EVAL_STOP_DEMO=true`, every demo node running on the same machine is drained, stopped and renamed for the run, since the eval cluster uses the same container names, then renamed back and restarted with its own images, even after a failure or Ctrl-C. On the PC that is nodes 1, 2 and 5, so the demo ring loses `QUORUM` for the whole run, about 1.5 to 2 hours: never run it near the demo or a rehearsal. It exits non-zero if fewer nodes are `UN` afterwards than before. `compare` and `judge` only read the live ring, through a running agent's network. Logs go to `~/comp6231-eval/`.
+
+### Judging anomaly verdicts
+
+The models were compared only by agreeing with each other. The anomaly judge uses BIXI's own later signals as an answer key instead: after a `bixi-compare-models` run, it reads `station_status_history` for every station from a day before the verdicts to `JUDGE_WINDOW_HOURS` after, and counts a suspect as a real problem when BIXI reported it not installed, not renting or not returning after the verdict, or an alert naming it started in the window, and it carried no such flag at the verdict. A suspect that reported again with no new flag is no problem, and one that sent nothing more and got no flag is unknown and left out of the scores, since a station that stopped reporting cannot show a flag. The window starts when the compare run sensed its suspects (`started_at` in its report). It scores the rules alone (every suspect is an anomaly) and each model, with precision and recall, beside the share of other stations, among those whose answer is known, that BIXI flagged in the same window. It only reads, at `ONE`, and refuses to run before the window has ended:
+
+```bash
+NODE_NUMBER=1 $NODE --profile tools run --rm -e JUDGE_REPORT=model-compare-<UTC time>.json dispatch-anomaly-judge
+```
+
+The report is written to `results/task-5/anomaly-judge-<UTC time>.json`. In winter BIXI removes stations for the season, and `system_alerts` holds only the newest snapshot, so compare precision with the base rate, as the report states.
 
 ## Development
 
