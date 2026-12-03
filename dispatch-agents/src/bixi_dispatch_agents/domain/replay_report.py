@@ -35,6 +35,8 @@ class ReplayReport:
         skipped_events: Trip starts and ends at stations not simulated.
         forecast_sources: Station-hours of forecast by source.
         results: Each policy's result, with "nothing" first.
+        plan_review: Counts of the model's reviews for the "agents-reviewed" policy, or None
+            when it did not run.
     """
 
     deployment: str
@@ -49,6 +51,7 @@ class ReplayReport:
     skipped_events: int
     forecast_sources: Mapping[str, int]
     results: Sequence[PolicyResult]
+    plan_review: Mapping[str, int] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the report to JSON-compatible values.
@@ -85,6 +88,7 @@ class ReplayReport:
             "skipped_events": self.skipped_events,
             "forecast_sources": dict(self.forecast_sources),
             "policies": policies,
+            "plan_review": None if self.plan_review is None else dict(self.plan_review),
             "limitations": LIMITATIONS,
         }
 

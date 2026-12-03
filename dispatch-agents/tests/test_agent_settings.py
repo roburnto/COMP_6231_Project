@@ -71,6 +71,13 @@ def test_model_order_must_name_known_kinds_once(order: str) -> None:
         AgentSettings.from_env({"CASSANDRA_CONTACT_POINTS": "a", "LLM_ORDER": order})
 
 
+def test_plan_reviews_are_on_unless_turned_off() -> None:
+    """PLAN_REVIEW defaults to on, and false turns it off."""
+    assert AgentSettings.from_env({"CASSANDRA_CONTACT_POINTS": "a"}).plan_review
+    off = AgentSettings.from_env({"CASSANDRA_CONTACT_POINTS": "a", "PLAN_REVIEW": "false"})
+    assert not off.plan_review
+
+
 def test_ai_guardrails_have_defaults_and_reject_bad_numbers() -> None:
     """The guardrails work with no settings, and a cap must be a positive number."""
     plain = AgentSettings.from_env({"CASSANDRA_CONTACT_POINTS": "a"})
