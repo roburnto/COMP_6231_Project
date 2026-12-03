@@ -145,7 +145,6 @@ a:not(.nav-link):not(.bx-brand):not(.btn) { text-decoration: underline; text-und
 @media (prefers-reduced-motion: reduce) { .bx-live.on .bx-dot { animation: none; } }
 
 .bx-off-hint { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--bx-warn); font-weight: 600; }
-<<<<<<< HEAD
 
 /* The demo console as slides: a strip with the steps, then one page per step. */
 .bx-strip { position: sticky; top: 0; z-index: 10; background: var(--tblr-bg-surface);
@@ -204,5 +203,3 @@ body.deck .bx-ring { max-width: 520px; }
 .bx-legend .sw-calm { background: var(--tblr-secondary-color); opacity: .5; width: 8px; height: 8px; margin: 0 11px 0 3px; vertical-align: 1px; }
 .bx-legend .sw-move { border-radius: 2px; height: 4px; width: 22px; background: var(--tblr-body-color); vertical-align: 3px; }
 .bx-strip .bx-armbar { padding: 2px 8px; border-radius: 6px; }
-=======
->>>>>>> origin/main

@@ -174,9 +174,5 @@
   // The theme is set before the page paints, so a dark page never flashes white.
   document.documentElement.setAttribute("data-bs-theme", storageGet("bixi-theme") || "dark");
 
-<<<<<<< HEAD
   window.App = { storageGet, storageSet, el, colour, nodeMark, time, shell, setLevel, live, setNodes, nodeId, label, scrub };
-=======
-  window.App = { storageGet, storageSet, el, colour, nodeMark, time, shell, setLevel, live };
->>>>>>> origin/main
 })();

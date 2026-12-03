@@ -191,11 +191,7 @@
     try {
       const response = await fetch("/api/cluster", { cache: "no-store" });
       const view = await response.json();
-<<<<<<< HEAD
       if (!response.ok) { meta.textContent = App.scrub(view.error); return; }
-=======
-      if (!response.ok) { meta.textContent = view.error; return; }
->>>>>>> origin/main
       show(view);
     } catch (error) {
       meta.textContent = "Cluster View unreachable: " + error;
@@ -240,13 +236,8 @@
     out.className = "";
     out.replaceChildren(el("div", `Station ${result.station_id} on ${result.day} is stored on:`, "mb-2"));
     const marks = el("div", null, "d-flex flex-wrap gap-2");
-<<<<<<< HEAD
     marks.append(...result.replicas.map(r => nodeMark(r)));
     out.append(marks);
-=======
-    marks.append(...result.replicas.map(r => nodeMark(names[r] || r)));
-    out.append(marks, el("div", `Token ${result.token}`, "bx-label small mt-2"));
->>>>>>> origin/main
     if (lastView) show(lastView);
   }
   // Today in Montreal, since station-days use the local day.
