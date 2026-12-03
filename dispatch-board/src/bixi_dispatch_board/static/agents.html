@@ -151,6 +151,7 @@
       document.getElementById("meta").textContent = "Agent View unreachable: " + error;
     }
   }
+<<<<<<< HEAD
   // The cluster snapshot carries each node's friendly name.
   let lastView = null;
   App.live(["agents", "cluster"], (topic, snapshot) => {
@@ -162,6 +163,9 @@
       show(snapshot);
     }
   }, refresh);
+=======
+  App.live(["agents"], (topic, view) => show(view), refresh);
+>>>>>>> origin/main
 </script>
 </body>
 </html>
