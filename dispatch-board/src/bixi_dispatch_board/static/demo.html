@@ -137,6 +137,9 @@
             <li><span class="bx-key-mark"></span>Where a station's day lands on the ring</li>
             <li><span class="bx-key-line"></span>The 3 nodes that keep a copy of it</li>
           </ul>
+          <p class="bx-label">The nodes are drawn evenly around the ring, but each one really owns many small
+            ranges spread all the way round. So the lines, not how close a diamond sits to a node, show where
+            the copies are.</p>
           <form id="shard-form" class="d-flex flex-wrap align-items-center gap-2 mb-3">
             <label class="d-flex align-items-center gap-1 m-0"><span class="bx-tag a">Station A</span>
               <input id="station-a" list="stations" class="form-control form-control-sm" style="width:7em"
@@ -315,7 +318,7 @@
 </div>
 </main>
 <div id="ring-park" hidden></div>
-<svg id="ring" class="bx-ring" viewBox="0 0 400 340" role="img" aria-labelledby="ring-title">
+<svg id="ring" class="bx-ring" viewBox="-30 0 460 340" role="img" aria-labelledby="ring-title">
   <title id="ring-title">Cassandra ring</title>
 </svg>
 
@@ -323,6 +326,8 @@
 <script>
   const { el, colour, nodeMark, storageGet, storageSet } = App;
   App.shell("/demo");
+  // The audience sees this page, so nodes are named by number only, never by the machine they run on.
+  App.numberedNodes();
   const state = { cluster: null, agents: null, board: null, ray: null, shard: [null, null], lastNodes: null };
   const LAST_NODES_KEY = "bixi-last-nodes";
 
@@ -386,9 +391,10 @@
       const a = (i / hosts.length) * 2 * Math.PI - Math.PI / 2;
       place[h.address] = [cx + r * Math.cos(a), c + r * Math.sin(a), a];
     });
-    // Replica lines go under the nodes.
+    // Replica lines go under the nodes, and only on the Sharding step, since the other steps share the ring.
+    const sharding = Boolean(ring.closest("#s-shard"));
     [["A", state.shard[0], "var(--bx-a)"], ["B", state.shard[1], "var(--bx-b)"]].forEach(([key, result, stroke]) => {
-      if (!result || result.error) return;
+      if (!sharding || !result || result.error) return;
       const a = tokenAngle(result.token);
       if (a === null) return;
       const x = cx + r * Math.cos(a), y = c + r * Math.sin(a);
@@ -429,6 +435,18 @@
     ring.append(svg("text", { x: cx, y: c + 30, "text-anchor": "middle", class: "center-small" },
       "nodes up, 3 replicas"));
     title.textContent = `Cassandra ring: ${up} of ${hosts.length} nodes up`;
+    fitRing(ring);
+  }
+  // The picture grows to fit its longest node label, so no label is ever cut off.
+  function fitRing(ring) {
+    let box = null;
+    try { box = ring.getBBox(); } catch (error) { /* Not rendered yet, so keep the default. */ }
+    const [x0, y0, x1, y1] = [-30, 0, 430, 340];
+    if (!box || !box.width) { ring.setAttribute("viewBox", `${x0} ${y0} ${x1 - x0} ${y1 - y0}`); return; }
+    const margin = 8;
+    const left = Math.min(x0, box.x - margin), top = Math.min(y0, box.y - margin);
+    const right = Math.max(x1, box.x + box.width + margin), bottom = Math.max(y1, box.y + box.height + margin);
+    ring.setAttribute("viewBox", `${left} ${top} ${right - left} ${bottom - top}`);
   }
 
   // The level in the header and the stale banner, on every step.
@@ -1475,7 +1493,10 @@
       .find(visible);
     // A page without the ring keeps it out of sight, rather than below the page.
     const home = slot || document.getElementById("ring-park");
-    if (!home.contains(document.getElementById("ring"))) home.append(document.getElementById("ring"));
+    if (!home.contains(document.getElementById("ring"))) {
+      home.append(document.getElementById("ring"));
+      drawRing();
+    }
   }
   function setView(deck) {
     document.body.classList.toggle("deck", deck);
