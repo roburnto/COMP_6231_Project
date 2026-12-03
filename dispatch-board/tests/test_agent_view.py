@@ -168,14 +168,19 @@ class FakeReader:
             ]
         latest, older = datetime(2026, 12, 1, 14, 59, 50), datetime(2026, 12, 1, 14, 59, 40)
 
-        def move(at: datetime, bikes: int) -> SimpleNamespace:
+        def move(at: datetime, bikes: int, verdict: str | None = None) -> SimpleNamespace:
             return SimpleNamespace(
                 planned_at=at, from_station_id="a", to_station_id="b", bikes=bikes,
                 reason="b runs out", consistency="QUORUM", stale=False,
+                review_verdict=verdict, review_rank=1 if verdict == "keep" else None,
+                review_reason="b empties first" if verdict else None,
+                review_model="gemini via openrouter.ai" if verdict else None,
+                reviewed_at=NOW.replace(tzinfo=None) if verdict else None,
+                review_consistency="QUORUM" if verdict else None,
             )  # fmt: skip
 
         return [
-            [move(latest, 5), move(latest, 3), move(older, 9)] if zone == "downtown" else []
+            [move(latest, 5, "keep"), move(latest, 3), move(older, 9)] if zone == "downtown" else []
             for zone, _ in parameters
         ]
 
@@ -203,9 +208,47 @@ def test_groups_leases_trades_and_latest_plans() -> None:
     [plan] = view["plans"]
     assert plan["zone"] == "downtown" and [m["bikes"] for m in plan["moves"]] == [5, 3]
     assert plan["moves"][0]["reason"] == "b runs out"
+    assert plan["moves"][0]["review"] == {
+        "verdict": "keep",
+        "rank": 1,
+        "reason": "b empties first",
+        "model": "gemini via openrouter.ai",
+        "reviewed_at": NOW.isoformat(),
+        "consistency": "QUORUM",
+    }
+    # The second move has no review yet, so the plan is not marked reviewed.
+    assert plan["moves"][1]["review"] is None and not plan["reviewed"]
     [anomaly] = view["anomalies"]
     assert anomaly["station_id"] == "660" and anomaly["llm"] and anomaly["model"] == "hosted:gemini"
     assert view["consistency"] == "QUORUM" and not view["stale"]
+
+
+class OldSchemaSession:
+    """Refuses statements that name the review columns, as a keyspace made before them does."""
+
+    def prepare(self, cql: str) -> str:
+        """Return the CQL, or fail on a review column.
+
+        Args:
+            cql: The statement.
+
+        Returns:
+            The statement.
+
+        Raises:
+            ValueError: If the statement reads a review column.
+        """
+        if "review_verdict" in cql:
+            raise ValueError("Undefined column name review_verdict")
+        return cql
+
+
+def test_plans_still_show_on_a_table_without_review_columns() -> None:
+    """Before the review columns are added, plans show with no review."""
+    view = CassandraAgentSource(OldSchemaSession(), FakeReader()).read("QUORUM", DAY, NOW).to_dict()
+
+    [plan] = view["plans"]
+    assert [m["review"] for m in plan["moves"]] == [None, None] and not plan["reviewed"]
 
 
 def test_falls_back_to_one_with_a_stale_marker_and_recovers() -> None:

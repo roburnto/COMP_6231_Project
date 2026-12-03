@@ -12,6 +12,7 @@ from bixi_dispatch_agents.domain.planned_move import PlannedMove
 from bixi_dispatch_agents.domain.replay_clock import ReplayClock
 from bixi_dispatch_agents.services.contract_net import ContractNet
 from bixi_dispatch_agents.services.move_planner import MovePlanner
+from bixi_dispatch_agents.services.plan_reviewer import PlanReviewer
 
 
 class AgentPolicy:
@@ -19,10 +20,11 @@ class AgentPolicy:
 
     Each cycle, every zone is planned as a zone agent plans it, with the forecast for the hour
     and the zone's free trucks as its budget. The leftover shortages and spares go through
-    the same contract net, here on an in-memory tender table at the replay's time.
+    the same contract net, here on an in-memory tender table at the replay's time. With a
+    reviewer, a model then keeps, drops or reorders each zone's own moves before they run.
 
     Attributes:
-        name: "agents".
+        name: "agents", or "agents-reviewed" with a reviewer.
     """
 
     name = "agents"
@@ -36,6 +38,7 @@ class AgentPolicy:
         truck_capacity: int,
         risk_threshold: int,
         max_move_m: int,
+        reviewer: PlanReviewer | None = None,
     ) -> None:
         """Initialize the policy.
 
@@ -47,6 +50,7 @@ class AgentPolicy:
             truck_capacity: Bikes one truck carries.
             risk_threshold: Projected bikes or docks below which a station is at risk.
             max_move_m: Longest move allowed, in metres.
+            reviewer: Has a model review each zone's own moves, or None for the solver alone.
         """
         self._zones = {zone: tuple(stations) for zone, stations in zones.items()}
         self._stations = {s.station_id: s for stations in zones.values() for s in stations}
@@ -56,6 +60,9 @@ class AgentPolicy:
         self._capacity = truck_capacity
         self._threshold = risk_threshold
         self._max_move_m = max_move_m
+        self._reviewer = reviewer
+        if reviewer is not None:
+            self.name = "agents-reviewed"
 
     def plan(
         self,
@@ -83,7 +90,11 @@ class AgentPolicy:
                 self._capacity, free_trucks.get(zone, 0), self._threshold, self._max_move_m
             )
             results[zone] = planner.plan(stations, statuses, forecasts)
-            moves.extend(results[zone].moves)
+            own = results[zone].moves
+            if self._reviewer is not None:
+                review = self._reviewer.review(zone, own, self._stations, statuses, forecasts)
+                own = tuple(PlanReviewer.apply(own, review))
+            moves.extend(own)
         seen: set[tuple[str, str]] = set()
         for plan in self._net.cycle(results, self._stations, now):
             self._net.stored(plan)

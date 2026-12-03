@@ -71,6 +71,8 @@ class AgentSettings:
         ai_workers: Model jobs run at once, off the planning path.
         ai_queue_size: Model jobs waiting at most, beyond which new ones are dropped.
         ai_metrics_seconds: Time between writes of this agent's AI metrics.
+        plan_review: Whether a model reviews each zone's stored plan, when a hosted model
+            is set.
     """
 
     agent_id: str
@@ -118,6 +120,7 @@ class AgentSettings:
     ai_workers: int = 2
     ai_queue_size: int = 32
     ai_metrics_seconds: int = 10
+    plan_review: bool = True
 
     @property
     def cassandra(self) -> CassandraConfig:
@@ -217,6 +220,7 @@ class AgentSettings:
             ai_workers=positive_int(env, "AI_WORKERS", 2),
             ai_queue_size=positive_int(env, "AI_QUEUE_SIZE", 32),
             ai_metrics_seconds=positive_int(env, "AI_METRICS_SECONDS", 10),
+            plan_review=env.get("PLAN_REVIEW", "true").strip().lower() not in ("0", "false", "no"),
         )
 
 

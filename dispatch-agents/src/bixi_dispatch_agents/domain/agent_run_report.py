@@ -52,6 +52,13 @@ class AgentRunReport:
         model_ms_by_model: Latency of each request, by the label of the model asked.
         prompt_tokens: Tokens the model read.
         completion_tokens: Tokens the model wrote.
+        plan_reviews: Plans the model reviewed with a new answer.
+        reviews_reused: Plans whose moves matched the zone's last review, which was reused.
+        reviews_failed: Plans no model answered for, so the solver's plan stood.
+        reviews_invalid: Answers that did not name every move once, so the plan stood.
+        review_dropped_moves: Moves the model dropped, over every review.
+        review_store_failures: Reviews whose verdicts could not all be stored.
+        reviews_not_queued: Plans not reviewed because the model queue was full.
     """
 
     agent_id: str
@@ -88,6 +95,13 @@ class AgentRunReport:
     model_ms_by_model: dict[str, list[float]] = field(default_factory=dict)
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    plan_reviews: int = 0
+    reviews_reused: int = 0
+    reviews_failed: int = 0
+    reviews_invalid: int = 0
+    review_dropped_moves: int = 0
+    review_store_failures: int = 0
+    reviews_not_queued: int = 0
 
     def add_investigation(self, investigation: Investigation) -> None:
         """Count one suspect's verdict and what reaching it cost.
@@ -203,6 +217,15 @@ class AgentRunReport:
                 },
                 "prompt_tokens": self.prompt_tokens,
                 "completion_tokens": self.completion_tokens,
+            },
+            "plan_review": {
+                "reviewed": self.plan_reviews,
+                "reused": self.reviews_reused,
+                "failed": self.reviews_failed,
+                "invalid": self.reviews_invalid,
+                "dropped_moves": self.review_dropped_moves,
+                "store_failures": self.review_store_failures,
+                "not_queued": self.reviews_not_queued,
             },
         }
 

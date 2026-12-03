@@ -1,5 +1,6 @@
 """Reading the agents' leases, trades and plans from Cassandra."""
 
+import logging
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -10,12 +11,21 @@ from bixi_common.adapters.logged_reader import LoggedReader
 from bixi_dispatch_board.domain.agent_snapshot import AgentSnapshot
 from bixi_dispatch_board.ports.board_read_error import BoardReadError
 
+logger = logging.getLogger(__name__)
+
 # A suspect claim kept until midnight is longer than any working claim.
 WORKING_CLAIM_MAX_SECONDS = 3600
 CALL_ROW = ""
 TENDERS_SHOWN = 25
 MONTREAL = ZoneInfo("America/Montreal")
 BUCKET_MINUTES = 10
+PLAN_COLUMNS = (
+    "SELECT planned_at, from_station_id, to_station_id, bikes, reason, consistency, stale"
+)
+REVIEW_COLUMNS = (
+    ", review_verdict, review_rank, review_reason, review_model, reviewed_at, review_consistency"
+)
+PLAN_FROM = " FROM dispatch_plans WHERE zone = ? AND day = ? LIMIT 40"
 # An agent whose AI metrics are older than this is shown as not reporting, and its per-minute
 # figures leave the totals.
 AI_FRESH_SECONDS = 60
@@ -40,10 +50,7 @@ class CassandraAgentSource:
             "bid_station_id, bid_bikes, bid_cost, awarded_to, awarded_at, award_reason, "
             "award_model FROM dispatch_tenders WHERE day = ? AND bucket = ?"
         )
-        self._plans = session.prepare(
-            "SELECT planned_at, from_station_id, to_station_id, bikes, reason, consistency, stale "
-            "FROM dispatch_plans WHERE zone = ? AND day = ? LIMIT 40"
-        )
+        self._plans, self._has_review = _prepare_plans(session)
         self._anomalies = session.prepare(
             "SELECT detected_at, station_id, kind, reason, llm, model FROM station_anomalies "
             "WHERE day = ? LIMIT 20"
@@ -166,20 +173,23 @@ class CassandraAgentSource:
                 continue
             latest = rows[0].planned_at
             moves = [r for r in rows if r.planned_at == latest]
+            reviews = [_review(m) if self._has_review else None for m in moves]
             plans.append(
                 {
                     "zone": zone,
                     "planned_at": _iso(latest),
                     "consistency": moves[0].consistency,
                     "stale": bool(moves[0].stale),
+                    "reviewed": bool(reviews) and all(r is not None for r in reviews),
                     "moves": [
                         {
                             "from": m.from_station_id,
                             "to": m.to_station_id,
                             "bikes": m.bikes,
                             "reason": m.reason,
+                            "review": review,
                         }
-                        for m in moves
+                        for m, review in zip(moves, reviews, strict=True)
                     ],
                 }
             )
@@ -225,6 +235,48 @@ class CassandraAgentSource:
             }
             for row in calls[:TENDERS_SHOWN]
         ]
+
+
+def _prepare_plans(session: Any) -> tuple[Any, bool]:
+    """Prepare the plan read, with the model's review columns when the table has them.
+
+    A keyspace created before plan reviews has no review columns until they are added, and
+    the page must keep showing plans meanwhile.
+
+    Args:
+        session: An open session.
+
+    Returns:
+        The statement, and whether it reads the review columns.
+    """
+    try:
+        return session.prepare(PLAN_COLUMNS + REVIEW_COLUMNS + PLAN_FROM), True
+    # The driver raises InvalidRequest for an undefined column.
+    except Exception as error:
+        logger.warning("Reading plans without reviews: %s", error)
+        return session.prepare(PLAN_COLUMNS + PLAN_FROM), False
+
+
+def _review(row: Any) -> dict[str, Any] | None:
+    """Give the model's verdict on one move, if a review has landed.
+
+    Args:
+        row: A dispatch_plans row read with the review columns.
+
+    Returns:
+        The verdict, order, reason, model ("rules" when no model answered), time and the
+        level it was written at, or None if the move is not reviewed.
+    """
+    if row.review_verdict is None:
+        return None
+    return {
+        "verdict": row.review_verdict,
+        "rank": row.review_rank,
+        "reason": row.review_reason,
+        "model": row.review_model,
+        "reviewed_at": _iso(row.reviewed_at),
+        "consistency": row.review_consistency,
+    }
 
 
 def _ai_of(rows: list[Any], now: datetime) -> dict[str, Any]:
