@@ -133,3 +133,15 @@ body.armed .bx-armbar { box-shadow: 0 0 0 2px var(--bx-down); }
 :focus-visible { outline: 2px solid var(--tblr-primary); outline-offset: 2px; }
 .btn[aria-pressed="true"] { background: var(--tblr-primary); border-color: var(--tblr-primary); color: var(--tblr-bg-surface); }
 a:not(.nav-link):not(.bx-brand):not(.btn) { text-decoration: underline; text-underline-offset: 2px; }
+
+/* Live indicator in the header. */
+.bx-live { display: inline-flex; align-items: center; gap: 6px; color: var(--tblr-secondary-color); font-weight: 600; }
+.bx-live .bx-dot { background: var(--tblr-secondary-color); }
+.bx-live.on { color: var(--bx-up); }
+.bx-live.on .bx-dot { background: var(--bx-up); animation: bx-pulse 2s ease-in-out infinite; }
+.bx-live.off { color: var(--bx-warn); }
+.bx-live.off .bx-dot { background: var(--bx-warn); }
+@keyframes bx-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .bx-live.on .bx-dot { animation: none; } }
+
+.bx-off-hint { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--bx-warn); font-weight: 600; }

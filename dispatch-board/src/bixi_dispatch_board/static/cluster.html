@@ -192,15 +192,23 @@
       const response = await fetch("/api/cluster", { cache: "no-store" });
       const view = await response.json();
       if (!response.ok) { meta.textContent = view.error; return; }
+      show(view);
+    } catch (error) {
+      meta.textContent = "Cluster View unreachable: " + error;
+    }
+  }
+  function show(view) {
+    const meta = document.getElementById("meta");
+    lastView = view;
+    {
       const now = new Date(view.generated_at);
       meta.textContent = `The ring, this board's reads and each node's roles, refreshed at ${now.toLocaleTimeString()}.`;
       showNodes(view.nodes, now);
       showHosts(view.hosts);
       showRequests(view.requests, view.window_seconds);
-    } catch (error) {
-      meta.textContent = "Cluster View unreachable: " + error;
     }
   }
+  let lastView = null;
   async function loadStations() {
     try {
       const response = await fetch("/api/board", { cache: "no-store" });
@@ -230,16 +238,17 @@
     const marks = el("div", null, "d-flex flex-wrap gap-2");
     marks.append(...result.replicas.map(r => nodeMark(names[r] || r)));
     out.append(marks, el("div", `Token ${result.token}`, "bx-label small mt-2"));
-    refresh();
+    if (lastView) show(lastView);
   }
   // Today in Montreal, since station-days use the local day.
   document.getElementById("day").value =
     new Intl.DateTimeFormat("en-CA", { timeZone: "America/Montreal" }).format(new Date());
   document.getElementById("replica-form").addEventListener("submit", lookup);
-  refresh();
+  App.live(["cluster", "board"], (topic, snapshot) => {
+    if (topic === "cluster") show(snapshot);
+    else App.setLevel(snapshot.consistency, snapshot.stale);
+  }, refresh);
   loadStations();
-  setInterval(refresh, 2000);
-  setInterval(loadStations, 10000);
 </script>
 </body>
 </html>

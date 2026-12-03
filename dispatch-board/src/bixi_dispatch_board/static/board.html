@@ -125,6 +125,14 @@
       const response = await fetch("/api/board", { cache: "no-store" });
       const board = await response.json();
       if (!response.ok) { meta.textContent = board.error; return; }
+      show(board);
+    } catch (error) {
+      meta.textContent = "Board unreachable: " + error;
+    }
+  }
+  function show(board) {
+    const meta = document.getElementById("meta");
+    {
       App.setLevel(board.consistency, board.stale);
       const read = new Date(board.generated_at).toLocaleTimeString();
       meta.textContent = `Live station status and the next hour's forecast, read at ${read}. `
@@ -142,13 +150,10 @@
         .toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
       lastRows = board.rows;
       showRows();
-    } catch (error) {
-      meta.textContent = "Board unreachable: " + error;
     }
   }
   document.getElementById("more").addEventListener("click", () => { showAll = !showAll; showRows(); });
-  refresh();
-  setInterval(refresh, 3000);
+  App.live(["board"], (topic, board) => show(board), refresh);
 </script>
 </body>
 </html>

@@ -88,23 +88,6 @@ class BoardRefresher:
             self._snapshot = snapshot
         return snapshot
 
-    def run(self, stop: threading.Event, interval_seconds: float) -> None:
-        """Refresh repeatedly until asked to stop.
-
-        Args:
-            stop: Set to end the loop.
-            interval_seconds: Time between the starts of two refreshes.
-        """
-        while not stop.is_set():
-            started = self._clock()
-            try:
-                self.refresh()
-            # The page must keep serving, so an unexpected fault is logged and retried.
-            except Exception:
-                logger.exception("Board refresh failed")
-            elapsed = (self._clock() - started).total_seconds()
-            stop.wait(max(0.0, interval_seconds - elapsed))
-
     def _failed(
         self, now: datetime, hour: datetime, requests: int, failures: int, error: str
     ) -> BoardSnapshot:

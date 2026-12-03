@@ -78,7 +78,11 @@
     const theme = el("button", "Light", "btn btn-outline-secondary btn-sm");
     theme.id = "bx-theme";
     theme.type = "button";
-    tools.append(el("span", "Reads at", "bx-label"), level, present, theme);
+    const live = el("span", "Connecting", "bx-live");
+    live.id = "bx-live";
+    live.setAttribute("role", "status");
+    live.prepend(el("span", null, "bx-dot"));
+    tools.append(live, el("span", "Reads at", "bx-label"), level, present, theme);
     bar.append(brand, nav, tools);
     header.replaceChildren(bar);
 
@@ -103,8 +107,33 @@
     level.className = "bx-level" + (consistency ? (stale ? " stale" : " ok") : "");
   }
 
+  function setLive(state, text) {
+    const live = document.getElementById("bx-live");
+    if (!live) return;
+    live.className = "bx-live " + state;
+    live.lastChild.textContent = text;
+  }
+
+  // Each new snapshot is pushed by the board as it happens. While the stream is down, the page
+  // falls back to asking every few seconds, and the stream reconnects by itself.
+  function live(topics, onSnapshot, poll) {
+    let connected = false;
+    const source = new EventSource("/api/events?topics=" + topics.join(","));
+    source.onopen = () => { connected = true; setLive("on", "Live"); };
+    source.onerror = () => { connected = false; setLive("off", "Reconnecting"); };
+    for (const topic of topics) {
+      source.addEventListener(topic, event => {
+        connected = true;
+        setLive("on", "Live");
+        onSnapshot(topic, JSON.parse(event.data));
+      });
+    }
+    poll();
+    setInterval(() => { if (!connected) poll(); }, 3000);
+  }
+
   // The theme is set before the page paints, so a dark page never flashes white.
   document.documentElement.setAttribute("data-bs-theme", storageGet("bixi-theme") || "dark");
 
-  window.App = { storageGet, storageSet, el, colour, nodeMark, time, shell, setLevel };
+  window.App = { storageGet, storageSet, el, colour, nodeMark, time, shell, setLevel, live };
 })();
