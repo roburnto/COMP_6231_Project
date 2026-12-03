@@ -71,6 +71,27 @@ Stack: Apache Cassandra (replication factor 3) and Ray in Docker, with a local o
 
 An older course spec asks for a dataset of at least 1 GB and a 4-page report in PVLDB style (<http://vldb.org/pvldb/vol14-formatting/>). Aim to satisfy both versions.
 
+## Course Requirements
+
+The course statement, as given to the team on 2026-12-03:
+
+- Objectives: practise distributed-systems concepts on real applications, such as agentic AI systems and NoSQL systems for big data, and show how distributed systems make AI and data systems scalable and fault tolerant.
+- This term strongly encourages agentic AI frameworks studied from a distributed-systems angle: scalability, fault tolerance, replication and consistency of shared agent memory, messaging, and coordination. Suggested frameworks: LangGraph, Microsoft Agent Framework or AutoGen, Google ADK with A2A, Ray, Temporal, Dapr Agents and MCP tool servers, with infrastructure such as Kubernetes, Kafka, vLLM or vector stores (Milvus, Qdrant).
+- Another distributed AI or data system is allowed, such as NoSQL systems (Elasticsearch, Neo4j, Couchbase, Flink, Bigtable, BigQuery and others). MongoDB is not accepted. Discuss other systems with the TAs.
+- Each member demos one distributed feature, at least 3 per team, deployed with containers, VMs or the cloud, on a real dataset of at least 1 GB.
+- Deliverables: a live demo (15%), a presentation (7%) and a 4-page report in the PVLDB style (3%).
+
+How this project maps to the agentic emphasis:
+
+|Course theme|Where it is in this project|
+|-|-|
+|Shared agent memory, replicated and consistent|Plans, tenders, leases and anomalies in Cassandra, replication factor 3, read and written at `QUORUM`, with a stale marker at `ONE`|
+|Messaging|Contract net through `dispatch_tenders`: calls, bids and awards|
+|Coordination|Zone and suspect leases, and awards, as Paxos lightweight transactions|
+|Fault tolerance|Lease takeover after an agent dies, and the rules fallback when a model fails|
+|Scalability|Zones and suspects spread over every agent, and nodes join live|
+|Framework|Ray for distributed training. The agents use their own small framework on Cassandra, not one from the list|
+
 ## Distributed Features
 
 Nothing is assigned to a specific member yet.
