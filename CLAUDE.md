@@ -107,14 +107,16 @@ Nothing is assigned to a specific member yet.
 
 ## Demo Plan
 
-The demo is on 14 December 2026. The presentation and demo are 5 minutes each. The four distributed features are the course's, one per member, in this order in both: sharding, horizontal scaling, replication and fault tolerance. The AI agents are the application the cluster keeps running, shown live in every step, not a feature of their own. The talk runs from separate slides. The demo console at `/demo` on every board is a guided live demo: one step per item below, each saying what to click and what to watch for, with buttons from the `control` profile (#37, #85). Plan: https://claude.ai/artifact/Gvnv3VFoKW8tMQCzpCzZ8Z
+The demo is on 14 December 2026. The presentation and demo are 5 minutes each. The four distributed features are the course's, one per member, in this order in both: sharding, horizontal scaling, replication and fault tolerance. The AI agents are the application the cluster keeps running, shown live in every step, not a feature of their own. The talk runs from separate slides. The demo console at `/demo` on every board is one live screen: the map, the ring, the counters and the zones stay in view, and five feature buttons (0 The agents, 1 Sharding, 2 Horizontal scaling, 3 Replication, 4 Fault tolerance) change the caption, the panels outlined and the buttons shown, with buttons from the `control` profile (#37, #85). So node 5's leave runs while the other features are shown, instead of waiting at its own step. Plan: https://claude.ai/artifact/PiayCJKKC8VWPPkfcsfg4w
 
 1. Before the talk: node 5 (on the PC) is outside the ring with its agent stopped, and node 3 (the Proxmox VM) stays in the ring throughout. Press Join as the talk starts, so its 2-minute join ends before the demo.
-2. The agents at work: the map with the stations at risk and the agents' truck moves, then the model's reasons and the trades between zones.
-3. Sharding: two station-days land on different sets of 3 nodes.
-4. Horizontal scaling: node 5 joined and every share fell. Press Leave, which streams its data back out in about 100 s, and the shares grow back.
-5. Replication: `QUORUM` reads and their failures, counted live while node 5 leaves, with why a read sees the latest write. No run has checked yet that none fail during a leave.
-6. Fault tolerance: stop one node, and the board keeps updating at `QUORUM`. With that one node down, kill an agent container, and another claims its zones. Claims need `QUORUM`, so this comes before the second stop. Stop a second node and some `QUORUM` queries fail, so the board switches to `ONE` and marks its data as possibly stale, and the agents label their plans the same way. Restart the second node, then the first, then the agent, and confirm the station updates written during the outage are present.
+2. 0:00 to 0:15: press Leave the cluster on node 5, under 2 Horizontal scaling. It streams its data back out in about 100 s while the next steps run.
+3. 0:15 to 0:50, the agents: the map with the stations at risk, the agents' truck moves and one move's AI reason.
+4. 0:50 to 1:40, sharding: two station-days land on different sets of 3 nodes.
+5. 1:40 to 2:10, horizontal scaling: node 5 has left or is leaving, and every share grows back.
+6. 2:10 to 2:50, replication: `QUORUM` reads and their failures, counted live while node 5 left, with why a read sees the latest write. No run has checked yet that none fail during a leave.
+7. 2:50 to 4:30, fault tolerance: stop one node, and the board keeps updating at `QUORUM`. With that one node down, kill an agent container, and another claims its zones. Claims need `QUORUM`, so this comes before the second stop. Stop a second node and some `QUORUM` queries fail, so the board switches to `ONE` and marks its data as possibly stale, and the agents label their plans the same way. Restart the second node, then the first, then the agent, and confirm the station updates written during the outage are present. The stops wait until the leave has finished.
+8. 4:30 to 5:00: recap on the same screen.
 
 No node is stopped while another joins or leaves, since that can fail the streaming, and node control refuses it. Ray's worker kill during training is reported from `results/task-3/`, not shown live.
 

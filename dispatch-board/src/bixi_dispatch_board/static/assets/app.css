@@ -303,7 +303,8 @@ body.deck .bx-moves { max-height: calc(100vh - 470px); min-height: 180px; }
   background: var(--bx-warn); color: #1b1b1b; font-weight: 700; font-size: .8rem; white-space: nowrap;
   box-shadow: 0 2px 6px rgba(0, 0, 0, .4); pointer-events: none; }
 .bx-truck svg { width: 22px; height: 15px; fill: currentColor; }
-.bx-zone { display: grid; justify-items: center; gap: 0; padding: 3px 9px; border-radius: 10px; font: inherit;
+/* The map's zone bubbles, scoped to the map so the lease tiles elsewhere keep their own look. */
+.bx-map .bx-zone { display: grid; justify-items: center; gap: 0; padding: 3px 9px; border-radius: 10px; font: inherit;
   font-size: .72rem; line-height: 1.3; color: var(--tblr-body-color); background: var(--tblr-bg-surface);
   border: 2px solid var(--bx-warn); box-shadow: 0 2px 8px rgba(0, 0, 0, .35); cursor: pointer; visibility: hidden; }
 .bx-zone-name { font-weight: 700; font-size: .8rem; display: flex; align-items: center; gap: 5px; }
@@ -332,3 +333,52 @@ body:not(.presenter) .bx-presenter,
 body:not(.presenter) .bx-do,
 body:not(.presenter) .bx-watch,
 body:not(.presenter) .bx-off-hint { display: none !important; }
+
+/* The live demo: one screen. A caption on top, the map beside the ring, counters and zones, and a bar
+   of features on top. The feature shown highlights the panels it is about. */
+body.bx-single .bx-dots, body.bx-single .bx-deck-only, body.bx-single #view-deck, body.bx-single #view-grid { display: none !important; }
+.bx-stage { padding: 16px 20px; }
+.bx-live-caption { margin-bottom: 12px; }
+.bx-live-caption .bx-title { margin-bottom: 6px; }
+.bx-live-caption .bx-claim { margin: 0 0 4px; max-width: 110ch; }
+.bx-live-status { min-height: 1.5em; }
+.bx-live-body { display: grid; gap: 16px; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: start; }
+.bx-live-side { display: grid; gap: 12px; }
+.bx-panel { border: 2px solid transparent; border-radius: 10px; padding: 8px; transition: border-color .3s, opacity .3s; }
+.bx-stage .bx-map, body.deck .bx-slide.bx-stage .bx-map { height: calc(100vh - 570px); min-height: 280px; }
+body.deck .bx-stage .bx-title { font-size: 1.7rem; }
+body.deck .bx-stage .bx-claim { font-size: 1.05rem; }
+.bx-live-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; align-items: stretch; }
+.bx-live-ring { display: grid; gap: 8px; align-content: center; }
+.bx-live-ring .bx-ring, body.deck .bx-live-ring .bx-ring { max-width: none; max-height: 26vh; }
+.bx-live-counters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; align-content: center; }
+.bx-live-counters .bx-figure { font-size: clamp(1.3rem, 1.6vw, 1.8rem); overflow-wrap: anywhere; }
+.bx-live-window { grid-column: 1 / -1; }
+.bx-live-shares { grid-column: 1 / -1; display: grid; gap: 2px; font-size: .85rem; }
+.bx-stage .bx-zones { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.bx-stage .bx-zone { padding: 3px 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.bx-stage .bx-zone .name { font-size: .88rem; }
+.bx-stage .bx-zone .who { font-size: .78rem; white-space: nowrap; }
+.bx-live-log .bx-log { max-height: 5.5em; }
+.bx-live-reason { margin: 6px 0 2px; font-size: 1rem; }
+.bx-live-actions { border-top: 1px solid var(--tblr-border-color); padding: 10px 8px 0; }
+.bx-features { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.bx-features .btn { font-size: 1.05rem; padding: 8px 16px; border: 1px solid var(--tblr-border-color); }
+.bx-features .btn[aria-pressed="true"] { background: var(--tblr-primary); border-color: var(--tblr-primary); color: #fff; }
+.bx-tray[hidden] { display: none !important; }
+.bx-stage[data-focus="shard"] [data-panel="ring"],
+.bx-stage[data-focus="scale"] [data-panel="ring"],
+.bx-stage[data-focus="scale"] [data-panel="counters"],
+.bx-stage[data-focus="repl"] [data-panel="counters"],
+.bx-stage[data-focus="fault"] [data-panel="ring"],
+.bx-stage[data-focus="fault"] [data-panel="counters"],
+.bx-stage[data-focus="fault"] [data-panel="zones"],
+.bx-stage[data-focus="agents"] [data-panel="map"] { border-color: var(--tblr-primary); }
+.bx-stage:not([data-focus="agents"]) [data-panel="map"] .bx-map { opacity: .55; }
+@media (max-width: 1100px) {
+  .bx-live-body { grid-template-columns: 1fr; }
+  .bx-stage .bx-map, body.deck .bx-slide.bx-stage .bx-map { height: 55vh; }
+}
+@media (max-width: 600px) {
+  .bx-live-top { grid-template-columns: 1fr; }
+}
