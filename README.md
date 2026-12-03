@@ -577,7 +577,7 @@ When the live feed has few suspects, loosen the rules for the comparison, for ex
 
 ### Plan review
 
-After a zone's plan is stored, the hosted model reviews it on a background job, so planning never waits. It may keep, drop or reorder the solver's moves, but never add or change one, and it gives each move one plain-language reason. The verdict, order, reason, model and the level it was written at go onto each move's row in `dispatch_plans`, at `QUORUM` with a fallback to `ONE`, and the board's agent data shows them as each move's `review`. If no model gives a valid answer, the solver's order stands and the review says `rules`. A plan with the same moves as the zone's last one reuses that review without asking again. On a keyspace created before plan reviews, add the columns with the `ALTER TABLE` in `cassandra/schema.cql` first; until then, reviews stay off and the board shows plans without them.
+After a zone's plan is stored, the hosted model reviews it on a background job, so planning never waits. It may keep, drop or reorder the solver's moves, but never add or change one, and it gives each move one plain-language reason. The verdict, order, reason, model and the level it was written at go onto each move's row in `dispatch_plans`, at `QUORUM` with a fallback to `ONE`, and the board's agent data shows them as each move's `review`. If no model gives a valid answer, the solver's order stands and the review says `rules`. A plan with the same moves as the zone's last one reuses that review without asking again. On a keyspace created before plan reviews, run `cassandra-init` again, which adds the columns with an `ALTER TABLE ... ADD IF NOT EXISTS`. Until then, reviews stay off and the board shows plans without them.
 
 ### Replay scoring
 

@@ -111,9 +111,7 @@ CREATE TABLE IF NOT EXISTS station_pair_flows (
 -- keeps the move (review_verdict keep or drop), its order (review_rank, from 1, null when
 -- dropped), a plain-language reason, the model ("rules" when none answered and the solver's
 -- order stands) and the level the review was written at. They stay null until a review lands.
--- On a keyspace created earlier, add them with ALTER TABLE dispatch_plans ADD (review_verdict
--- text, review_rank int, review_reason text, review_model text, reviewed_at timestamp,
--- review_consistency text).
+-- A keyspace created earlier gets them from the ALTER TABLE after this table.
 CREATE TABLE IF NOT EXISTS dispatch_plans (
   zone text,
   day date,
@@ -133,6 +131,10 @@ CREATE TABLE IF NOT EXISTS dispatch_plans (
   review_consistency text,
   PRIMARY KEY ((zone, day), planned_at, move_id)
 ) WITH CLUSTERING ORDER BY (planned_at DESC, move_id ASC);
+
+-- Adds the review columns to a table created before they existed.
+ALTER TABLE dispatch_plans ADD IF NOT EXISTS (review_verdict text, review_rank int,
+  review_reason text, review_model text, reviewed_at timestamp, review_consistency text);
 
 -- Stations the anomaly agent flags as broken rather than busy. llm is false when the rules
 -- alone reported it, and model names the model that decided and where it ran, local or hosted.
