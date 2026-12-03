@@ -9,6 +9,7 @@ node "<<device>>\nHost" as host {
       artifact "<<container>>\nCassandra node" as cas
       artifact "<<container>>\nDispatch board" as board
       artifact "<<container>>\nRay worker" as ray
+      artifact "<<container>>\nNode control {optional}" as ctl
       artifact "<<container>>\nDispatch agent" as agent
       artifact "<<container>>\nOverlay sidecar" as vpn
       artifact "<<container>>\nCollector" as col
@@ -20,6 +21,7 @@ node "<<device>>\nOther hosts {1..*}" as others
 node "<<external system>>\nGBFS feeds" as gbfs
 cas -[hidden]right- board
 board -[hidden]right- ray
+ray -[hidden]right- ctl
 cas -[hidden]down- agent
 board -[hidden]down- vpn
 ray -[hidden]down- col

@@ -12,10 +12,12 @@ db -> db : Paxos:\nprepare,\npropose,\ncommit
 db --> a : applied
 b -> db : same INSERT
 db --> b : not applied
-loop each cycle
-  a -> db : renew IF\nholder = A
+loop
+  a -> db : renew IF\nholder = A,\neach cycle
 end
-a -[#gray]x a : dies
+|||
+destroy a
+note right of a : crashes
 ...
 note over db : TTL expires
 b -> db : INSERT … IF\nNOT EXISTS\nUSING TTL

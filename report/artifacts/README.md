@@ -13,7 +13,7 @@ The figures are UML, written in PlantUML like `progress/diagrams/`. They come in
 
 |File|UML type|Shows|Report width|
 |-|-|-|-|
-|`uml/report/deployment.puml`|Deployment|A host device runs a container engine, directly or in an optional VM. The engine runs one or more cluster nodes, each a set of containers (artifacts): Cassandra, agent, board, collector, Ray worker and overlay sidecar. Communication paths go from the overlay sidecar to the other hosts, from the collector to the feed and from the agent to the hosted model|Both columns (`figure*`)|
+|`uml/report/deployment.puml`|Deployment|A host device runs a container engine, directly or in an optional VM. The engine runs one or more cluster nodes, each a set of containers (artifacts): Cassandra, agent, board, collector, Ray worker, overlay sidecar and the optional node control. Communication paths go from the overlay sidecar to the other hosts, from the collector to the feed and from the agent to the hosted model|Both columns (`figure*`)|
 |`uml/report/ingestion.puml`|Activity|The map-reduce on Ray that cleans the trip files, matches stations and writes final counts once per key, in two partitions: driver and workers|One column|
 |`uml/report/sharding.puml`|Sequence|Feature 1. A key hashes to a token, the next 3 nodes clockwise hold it, and two keys land on different sets|One column|
 |`uml/report/scaling.puml`|Sequence|Feature 2. Join starts the node's Cassandra and its agent together; Cassandra gossips, takes tokens and streams its ranges, and the agents rebalance zones to a fair share. Leave decommissions Cassandra, then stops the agent, which releases its zones for the others. This matches node control's Join and Leave (#87)|One column|

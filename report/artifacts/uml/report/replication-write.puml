@@ -13,7 +13,7 @@ w -> co : write at\nQUORUM
 par
   co -> r1 : mutation
   co -> r2 : mutation
-  co -[#gray]x r3 : mutation
+  co -[#gray]>o r3 : mutation\n(lost)
 end
 r1 --> co : ack
 r2 --> co : ack
