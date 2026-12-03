@@ -37,12 +37,13 @@
 </style>
 </head>
 <body>
+<main>
 <h1>BIXI Cluster View</h1>
 <div class="meta"><span id="meta">Waiting for the first refresh…</span> · <a href="/">Dispatch board</a> · <a href="/agents">Agent View</a></div>
 <div class="grid">
   <section>
     <h2>Cassandra ring <span class="note" id="ring-summary"></span></h2>
-    <div class="wrap"><table>
+    <div class="wrap" tabindex="0"><table>
       <thead><tr><th>Address</th><th>State</th><th>Rack</th>
         <th class="num">Tokens</th><th class="num">Owns (effective)</th></tr></thead>
       <tbody id="hosts"></tbody>
@@ -55,7 +56,7 @@
     <form id="replica-form">
       <input id="station" list="stations" placeholder="Station ID" required size="12">
       <datalist id="stations"></datalist>
-      <input id="day" type="date" required>
+      <input id="day" type="date" required aria-label="Day">
       <button>Find replicas</button>
     </form>
     <div id="replicas" class="note">The nodes holding a partition of station_status_history,
@@ -63,7 +64,7 @@
   </section>
   <section>
     <h2>This board's reads <span class="note" id="window"></span></h2>
-    <div class="wrap"><table>
+    <div class="wrap" tabindex="0"><table>
       <thead><tr><th>Level</th><th class="num">Succeeded</th><th class="num">Failed</th><th>Errors</th></tr></thead>
       <tbody id="requests"></tbody>
     </table></div>
@@ -76,12 +77,13 @@
   </section>
   <section style="grid-column: 1 / -1">
     <h2>Nodes and roles <span class="note">(node_registry)</span></h2>
-    <div class="wrap"><table>
+    <div class="wrap" tabindex="0"><table>
       <thead><tr><th>Node</th><th>Roles</th><th>Offers</th><th class="num">Last seen</th></tr></thead>
       <tbody id="nodes"></tbody>
     </table></div>
   </section>
 </div>
+</main>
 <script>
   let replicaSet = new Set();
   function cell(text, className) {
