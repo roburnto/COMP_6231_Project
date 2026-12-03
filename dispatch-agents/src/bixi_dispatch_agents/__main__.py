@@ -684,7 +684,13 @@ def _replay_window(
         else review_report.to_dict(datetime.now(UTC))["plan_review"],
         trade_advice=None
         if trade_report is None
-        else trade_report.to_dict(datetime.now(UTC))["contract_net"],
+        else {
+            # Trades that ran are counted per policy in its result, since only the
+            # simulator knows which awards found a truck.
+            key: value
+            for key, value in trade_report.to_dict(datetime.now(UTC))["contract_net"].items()
+            if key not in ("traded_moves", "traded_bikes")
+        },
     )
 
 
