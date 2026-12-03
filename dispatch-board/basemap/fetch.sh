@@ -18,8 +18,7 @@ image="protomaps/go-pmtiles:v1.31.2"
 for days_ago in 1 2 3 4 5 6 7; do
   day="$(date -u -d "-${days_ago} day" +%Y%m%d)"
   echo "Trying the ${day} build"
-  # Git Bash on Windows would rewrite the /out paths into Windows paths, so path conversion is off.
-  if MSYS_NO_PATHCONV=1 docker run --rm -v "${here}:/out" "${image}" extract \
+  if docker run --rm -v "${here}:/out" "${image}" extract \
       "https://build.protomaps.com/${day}.pmtiles" /out/montreal.pmtiles.part \
       --bbox="${bbox}" --maxzoom="${maxzoom}"; then
     mv "${here}/montreal.pmtiles.part" "${here}/montreal.pmtiles"
