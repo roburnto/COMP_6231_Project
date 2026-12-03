@@ -1,2 +1,0 @@
-[console_scripts]
-bixi-dispatch-board = bixi_dispatch_board.__main__:main
