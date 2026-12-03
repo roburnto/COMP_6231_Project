@@ -140,13 +140,13 @@ Keys are chosen so that one query reads one partition. History is partitioned by
 
 \subsection{Horizontal Scaling}
 
-Every node is started from one definition, so scaling out means starting one more copy of it. Figure~\ref{fig:scaling} shows a join and a leave. A new Cassandra node learns the ring by gossip, takes token ranges from the others and streams the data for them, and each node's share of the data falls from $3/N$ to $3/(N+1)$. A node leaves by decommissioning: it streams its ranges to their new owners before it stops. The agents scale separately from the storage. Each agent aims for a fair share of the zones, the number of zones divided by the live agents, so when an agent starts the others release zones for it, and when an agent stops its leases expire and the others claim them, each claim a lightweight transaction. Neither a join nor a leave stops the service. The board and the agents keep reading throughout, since the ring changes ownership range by range.
+Every node is started from one definition, so scaling out means starting one more copy of it. Figure~\ref{fig:scaling} shows a join and a leave. A new Cassandra node learns the ring by gossip, takes token ranges from the others and streams the data for them, and each node's share of the data falls from $3/N$ to $3/(N+1)$. A node leaves by decommissioning: it streams its ranges to their new owners before it stops. A node's agent follows its storage, starting once the node has joined and stopping once it has left. Each agent aims for a fair share of the zones, the number of zones divided by the live agents, so when an agent starts the others release zones for it, and when an agent stops its leases expire and the others claim its zones, each claim a lightweight transaction. Neither a join nor a leave stops the service. The board and the agents keep reading throughout, since the ring changes ownership range by range.
 
 \begin{figure}
   \centering
   \includegraphics[width=\columnwidth]{build/diagrams/scaling.pdf}
-  \caption{UML sequence diagram of a node joining and later leaving the ring, and of the agents rebalancing zones when an agent is added or removed.}
-  \Description{A new node gossips with the existing nodes, takes tokens, receives streamed data and becomes normal; on leave it decommissions and streams its ranges to new owners. Agents compute a fair share of zones and release or claim zones by lightweight transaction.}
+  \caption{UML sequence diagram of a node joining and later leaving the ring. Its agent starts after the join and stops after the leave, and the agents rebalance the zones each time.}
+  \Description{A new node gossips with the existing nodes, takes tokens, receives streamed data and becomes normal, then its agent starts and the agents rebalance zones to a fair share; on leave it decommissions, streams its ranges to new owners, its agent stops, and the other agents take its zones once its leases expire.}
   \label{fig:scaling}
 \end{figure}
 
@@ -209,7 +209,7 @@ The demonstration follows one rush-hour story and lasts five minutes, after a fi
 
 \textbf{Step 1: Sharding.} The presenter asks where two stations' data for today is stored. The console shows the token ranges and the three replica nodes of each key, read from the cluster's own metadata, and the two keys land on different sets of nodes. It also shows the zones spread over the agents.
 
-\textbf{Step 2: Horizontal scaling.} The ring now has five nodes, and every node's share of the data has fallen from about 75\% to about 60\%. The agents have spread the zones evenly over themselves. The presenter then asks node~3 to leave. While it streams its ranges to the other nodes, the next step runs, and afterwards the shares grow back, with no downtime either way.
+\textbf{Step 2: Horizontal scaling.} The ring now has five nodes, and every node's share of the data has fallen from about 75\% to about 60\%. Node~3's agent started after the join, and the agents have spread the zones evenly over all five. The presenter then asks node~3 to leave. While it streams its ranges to the other nodes, the next step runs. Afterwards the shares grow back, node~3's agent stops, and the other agents take its zones once its leases expire, with no downtime either way.
 
 \textbf{Step 3: Replication.} The console shows the replication factor and the live count of quorum reads per minute, with none failing, while node~3 is leaving. The presenter explains why a quorum read sees the latest write, using the agents' shared plans and trades as the example.
 
