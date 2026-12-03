@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -18,6 +19,8 @@ from bixi_dispatch_agents.services.tool_validator import ToolValidator
 logger = logging.getLogger(__name__)
 
 ANSWER_TOOL = "answer"
+# A run of \uXXXX escapes left as text, which a model copies from JSON it was shown.
+ESCAPE = re.compile(r"(?:\\u[0-9a-fA-F]{4})+")
 REASON_MAX_LENGTH = 300
 ANSWER_RULE = (
     "Answer only by calling the answer tool once, with arguments that match its schema. "
@@ -47,6 +50,38 @@ class ModelAsker:
         self._model = model
         self._metrics = metrics
         self._max_attempts = max_attempts
+
+    @classmethod
+    def unescape(cls, value: Any) -> Any:
+        """Turn Unicode escapes left as text in a model's answer back into their characters.
+
+        Args:
+            value: A string, or a list or mapping holding strings, as parsed from an answer.
+
+        Returns:
+            The same structure, with every escape in every string replaced, so a reason reads
+            "Côte" rather than its six-character escape for the ô.
+        """
+        if isinstance(value, str):
+            return ESCAPE.sub(cls._decode, value)
+        if isinstance(value, Mapping):
+            return {key: cls.unescape(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [cls.unescape(item) for item in value]
+        return value
+
+    @staticmethod
+    def _decode(match: re.Match[str]) -> str:
+        """Decode one run of escapes, joining surrogate pairs and replacing lone halves.
+
+        Args:
+            match: A run of Unicode escapes.
+
+        Returns:
+            The characters they stand for.
+        """
+        units = "".join(chr(int(code, 16)) for code in match.group(0).split("\\u")[1:])
+        return units.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
 
     @property
     def enabled(self) -> bool:
@@ -94,7 +129,7 @@ class ModelAsker:
         validator = ToolValidator(tools)
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": f"{instructions}\n\n{ANSWER_RULE}"},
-            {"role": "user", "content": json.dumps(facts, default=str)},
+            {"role": "user", "content": json.dumps(facts, default=str, ensure_ascii=False)},
         ]
         prompt = completion = 0
         latency = 0.0
@@ -126,7 +161,9 @@ class ModelAsker:
                 logger.info("Model %s gave an invalid %s answer: %s", model.label, task, error)
                 continue
             self._metrics.record_outcome(task, True)
-            return ModelAnswer(data, model.label, attempt, prompt, completion, latency)
+            return ModelAnswer(
+                self.unescape(data), model.label, attempt, prompt, completion, latency
+            )
         self._metrics.record_outcome(task, False, "invalid")
         return None
 

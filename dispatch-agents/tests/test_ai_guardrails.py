@@ -1,20 +1,25 @@
 """Tests for the shared AI client: budget, metrics, guarded model, asker and queue."""
 
 import threading
+import uuid
 from collections.abc import Mapping, Sequence
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
+from bixi_common.domain.station import Station
 
 from bixi_dispatch_agents.domain.chat_reply import ChatReply
 from bixi_dispatch_agents.domain.model_option import ModelOption
+from bixi_dispatch_agents.domain.tender import Tender
+from bixi_dispatch_agents.domain.tender_bid import TenderBid
 from bixi_dispatch_agents.domain.tool_call import ToolCall
 from bixi_dispatch_agents.ports.model_blocked_error import ModelBlockedError
 from bixi_dispatch_agents.ports.model_unavailable_error import ModelUnavailableError
 from bixi_dispatch_agents.services.ai_budget import AiBudget
 from bixi_dispatch_agents.services.ai_metrics import AiMetrics
 from bixi_dispatch_agents.services.ai_queue import AiQueue
+from bixi_dispatch_agents.services.asker_trade_advisor import AskerTradeAdvisor
 from bixi_dispatch_agents.services.guarded_chat_model import GuardedChatModel
 from bixi_dispatch_agents.services.model_asker import ModelAsker
 
@@ -253,3 +258,26 @@ def test_queue_workers_run_jobs_off_the_calling_thread() -> None:
     assert ran.wait(5)
     stop.set()
     assert threads == ["ai-0"]
+
+
+def test_accents_reach_the_model_as_text_and_escapes_in_answers_are_decoded() -> None:
+    """A station like Côte-Ste-Catherine is never sent or stored as an escape."""
+    station = Station("s1", "Côte-Ste-Catherine / Darlington", "Côte-des-Neiges", 45.5, -73.6)
+    bid = TenderBid("cdn", "s2", 6, 410.0)
+    posted = datetime.now(UTC)
+    tender = Tender(DAY, uuid.UUID(int=1), "plateau", "bikes", "s1", 6, posted, bids=(bid,))
+    # The model echoes an escape it saw elsewhere, as JSON text, so its parsed reason holds one.
+    reply = r'{"option": "cdn", "reason": "C\\u00f4te-des-Neiges is 410 m away \\ud83d\\ude9a"}'
+    asker, model, _, _, _ = setup(answer(reply))
+
+    choice = AskerTradeAdvisor(asker).advise(tender, {"s1": station})
+
+    assert "Côte-Ste-Catherine" in model.seen[0][1]["content"]
+    assert "\\u00f4" not in model.seen[0][1]["content"]
+    assert choice is not None
+    assert choice.reason == "Côte-des-Neiges is 410 m away 🚚"
+    review = {"moves": [{"reason": "Mont-Royal \\u00e0 pied"}], "keep": True}
+    assert ModelAsker.unescape(review) == {
+        "moves": [{"reason": "Mont-Royal à pied"}],
+        "keep": True,
+    }

@@ -12,6 +12,7 @@ from bixi_dispatch_agents.domain.suspect import Suspect
 from bixi_dispatch_agents.ports.anomaly_read_error import AnomalyReadError
 from bixi_dispatch_agents.ports.chat_model import ChatModel
 from bixi_dispatch_agents.ports.model_unavailable_error import ModelUnavailableError
+from bixi_dispatch_agents.services.model_asker import ModelAsker
 from bixi_dispatch_agents.services.station_tools import DEFINITIONS, REPORT_TOOL, StationTools
 from bixi_dispatch_agents.services.tool_validator import ToolValidator
 
@@ -96,7 +97,10 @@ class AnomalyInvestigator:
         """
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": json.dumps(self._briefing(suspect, tools))},
+            {
+                "role": "user",
+                "content": json.dumps(self._briefing(suspect, tools), ensure_ascii=False),
+            },
         ]
         for _ in range(self._max_steps):
             try:
@@ -134,13 +138,17 @@ class AnomalyInvestigator:
                         result.report = AnomalyReport(
                             station_id=suspect.station.station_id,
                             kind=arguments["kind"],
-                            reason=arguments["reason"].strip()[:MAX_REASON_CHARS],
+                            reason=ModelAsker.unescape(arguments["reason"]).strip()[
+                                :MAX_REASON_CHARS
+                            ],
                             llm=True,
                             detected_at=self._clock(),
                             model=label,
                         )
                         return True
-                    content = json.dumps(tools.run(call.name, arguments))[:MAX_RESULT_CHARS]
+                    content = json.dumps(tools.run(call.name, arguments), ensure_ascii=False)[
+                        :MAX_RESULT_CHARS
+                    ]
                 # A bad call or a failed read goes back to the model as a tool error.
                 except (ValueError, AnomalyReadError) as error:
                     result.tool_errors += 1
