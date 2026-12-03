@@ -22,6 +22,8 @@ class Tender:
         awarded_to: The winning zone, or None while the call is open.
         awarded_at: UTC time of the award, or None while the call is open.
         bids: Bids received so far.
+        award_reason: Why the winner was chosen, or None while the call is open.
+        award_model: Model that chose the winner, "rules" if the rule chose, or None while open.
     """
 
     day: date
@@ -34,3 +36,5 @@ class Tender:
     awarded_to: str | None = None
     awarded_at: datetime | None = None
     bids: tuple[TenderBid, ...] = ()
+    award_reason: str | None = None
+    award_model: str | None = None

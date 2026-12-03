@@ -47,7 +47,13 @@ class TenderStore(Protocol):
         ...
 
     def award(
-        self, tender: Tender, bidder: str, awarded_at: datetime, ttl_seconds: int
+        self,
+        tender: Tender,
+        bidder: str,
+        awarded_at: datetime,
+        ttl_seconds: int,
+        reason: str | None = None,
+        model: str | None = None,
     ) -> bool | None:
         """Award a call to one bidder, only if it is still open.
 
@@ -56,6 +62,8 @@ class TenderStore(Protocol):
             bidder: The winning zone.
             awarded_at: UTC time of the award.
             ttl_seconds: Time after which the award disappears.
+            reason: Why the bidder won.
+            model: The model that chose the bidder, or "rules" if the rule chose.
 
         Returns:
             Whether this award was the one applied, or None if the request failed.
