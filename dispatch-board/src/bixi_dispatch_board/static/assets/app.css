@@ -200,3 +200,41 @@ body.deck .bx-map { height: calc(100vh - 240px); }
 .bx-legend .sw-calm { background: var(--tblr-secondary-color); opacity: .5; width: 8px; height: 8px; margin: 0 11px 0 3px; vertical-align: 1px; }
 .bx-legend .sw-move { border-radius: 2px; height: 4px; width: 22px; background: var(--tblr-body-color); vertical-align: 3px; }
 .bx-strip .bx-armbar { padding: 2px 8px; border-radius: 6px; }
+
+/* Screen sizes: phones, laptops, a 1080p projector and ultrawide monitors. */
+.bx-figure, .bx-figure-sm { overflow-wrap: normal; word-break: keep-all; }
+.bx-stations-table td:nth-child(2) { min-width: 11rem; }
+/* Large screens grow the type and the page width together, so a projector or an ultrawide
+   monitor shows the same layout bigger, not a narrow column in the middle. */
+@media (min-width: 1600px) {
+  html { font-size: clamp(16px, calc(6px + .6vw), 24px); }
+  .container-xl { max-width: 96rem; }
+  body.deck .container-xl { max-width: 112rem; }
+  .bx-slides { grid-template-columns: repeat(auto-fill, minmax(min(100%, 34rem), 1fr)); }
+  body.deck .bx-ring { max-width: 34rem; }
+  .bx-ring { max-width: 26rem; }
+  .bx-dot-btn { width: .9rem; height: .9rem; }
+}
+@media (max-width: 767px) {
+  /* The header and the step strip stay short, so a phone shows the page, not the controls. */
+  .bx-nav .container-xl { gap: 6px !important; }
+  .bx-nav nav { flex-wrap: nowrap; overflow-x: auto; width: 100%; order: 3; scrollbar-width: none; }
+  .bx-nav .nav-link { white-space: nowrap; padding: 4px 10px; }
+  .bx-tools { margin-left: auto; gap: 6px; }
+  .bx-tools .bx-label { display: none; }
+  #bx-present { display: none; }
+  .bx-strip { position: static; }
+  .bx-strip .container-xl { gap: 8px !important; }
+  .bx-dots { display: none; }
+  .bx-strip .bx-armbar { margin-left: 0 !important; width: 100%; justify-content: space-between; }
+  .bx-figure { font-size: 2rem; }
+  .bx-figure-sm { font-size: 1.3rem; }
+  body.deck .bx-slide, body.deck .bx-slide-body { min-height: 0; }
+  body.deck .bx-title, body.deck #s-story .bx-title { font-size: 1.7rem; }
+  body.deck .bx-lead { font-size: 1.1rem; }
+  body.deck .bx-map, .bx-map { height: 60vh; min-height: 320px; }
+  .bx-stations-table th:nth-child(n+6):nth-child(-n+8), .bx-stations-table td:nth-child(n+6):nth-child(-n+8) { display: none; }
+}
+@media (min-width: 768px) and (max-width: 1199px) {
+  .bx-stations-table th:nth-child(6), .bx-stations-table td:nth-child(6) { display: none; }
+}
