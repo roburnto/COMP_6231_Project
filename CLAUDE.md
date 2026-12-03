@@ -36,6 +36,7 @@ Stack: Apache Cassandra (replication factor 3) and Ray in Docker, with a local o
 ## Decisions and Constraints
 
 - Everything must be able to run across multiple devices. Paid services are allowed where they add value, and their keys live only in `.env`. The anomaly agent uses a local model, a hosted one through OpenRouter, or both, in the order `LLM_ORDER` sets, and always falls back to rules. Planning never depends on a model.
+- The model now also reviews the solver's truck plans and settles trades between zones, and the solver remains the base: its plan is always written first, trucks never wait on the model, and every model call goes through shared guardrails (timeout, schema check, token budget, cost caps, a breaker that falls back to the rules), with live AI metrics per agent in `agent_ai_metrics` (#68).
 - Flink and Couchbase were considered and rejected. MongoDB is not accepted by the course.
 - The AI part has two layers. The first is one shared gradient-boosted demand model, trained across all the workers with Ray and LightGBM on CPUs, with the data split between them. Station is a model input. The second is the dispatch agents in containers, which consume its forecasts and the live state to plan truck moves, trade moves between zones by contract net, and use a language model, local or hosted, to investigate anomalies (Task 5).
 - The cluster runs either on one device or across several devices. Application code only reads `CASSANDRA_CONTACT_POINTS`, `RAY_ADDRESS` and `TRIP_DATA_DIR`, so it never knows which one it is on. `cluster/node.yml` is the single definition of a node, and every node runs the same stack: there is no separate service host or model host.
@@ -70,6 +71,27 @@ Stack: Apache Cassandra (replication factor 3) and Ray in Docker, with a local o
 |Writing|Clarity and quality of writing|1|
 
 An older course spec asks for a dataset of at least 1 GB and a 4-page report in PVLDB style (<http://vldb.org/pvldb/vol14-formatting/>). Aim to satisfy both versions.
+
+## Course Requirements
+
+The course statement, as given to the team on 2026-12-03:
+
+- Objectives: practise distributed-systems concepts on real applications, such as agentic AI systems and NoSQL systems for big data, and show how distributed systems make AI and data systems scalable and fault tolerant.
+- This term strongly encourages agentic AI frameworks studied from a distributed-systems angle: scalability, fault tolerance, replication and consistency of shared agent memory, messaging, and coordination. Suggested frameworks: LangGraph, Microsoft Agent Framework or AutoGen, Google ADK with A2A, Ray, Temporal, Dapr Agents and MCP tool servers, with infrastructure such as Kubernetes, Kafka, vLLM or vector stores (Milvus, Qdrant).
+- Another distributed AI or data system is allowed, such as NoSQL systems (Elasticsearch, Neo4j, Couchbase, Flink, Bigtable, BigQuery and others). MongoDB is not accepted. Discuss other systems with the TAs.
+- Each member demos one distributed feature, at least 3 per team, deployed with containers, VMs or the cloud, on a real dataset of at least 1 GB.
+- Deliverables: a live demo (15%), a presentation (7%) and a 4-page report in the PVLDB style (3%).
+
+How this project maps to the agentic emphasis:
+
+|Course theme|Where it is in this project|
+|-|-|
+|Shared agent memory, replicated and consistent|Plans, tenders, leases and anomalies in Cassandra, replication factor 3, read and written at `QUORUM`, with a stale marker at `ONE`|
+|Messaging|Contract net through `dispatch_tenders`: calls, bids and awards|
+|Coordination|Zone and suspect leases, and awards, as Paxos lightweight transactions|
+|Fault tolerance|Lease takeover after an agent dies, and the rules fallback when a model fails|
+|Scalability|Zones and suspects spread over every agent, and nodes join live|
+|Framework|Ray for distributed training. The agents use their own small framework on Cassandra, not one from the list|
 
 ## Distributed Features
 
@@ -412,6 +434,8 @@ On 2026-12-01 the anomaly work was sharded across agents, and OpenRouter became 
 - The earlier test runs' rules-only anomalies (222 rows) and suspect leases were deleted.
 
 On 2026-12-03 a model review of each zone's plan was added (#69), checked only in unit tests. After the solver stores a plan, a background job asks the hosted model to keep, drop or reorder its moves, choosing only among them, and stores one plain-language reason per move on the move's row at `QUORUM`, with a fallback to `ONE`. With no valid answer the solver's order stands, marked `rules`. The replay scorer can add the reviewed agents as a fourth policy with `REPLAY_PLAN_REVIEW=true`. No run has used it yet.
+
+On 2026-12-03 a shared AI client was added for the agents (#68): one guarded hosted model (Gemini 3.5 Flash Lite by default) behind a per-call timeout, a per-minute token budget, daily cost caps per agent and for the cluster, and a breaker after repeated failures. It asks for answers checked against a JSON schema, or for one of a list of options, on worker threads after the solver's plan is written. Each agent writes its calls per minute, tokens, p50 and p95 latency, cost and fallback rate to `agent_ai_metrics`, and every board serves them at `/api/ai`. Checked only in unit tests, not on the cluster.
 
 The award reason written by the model and the precision check are still to do.
 

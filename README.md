@@ -362,7 +362,7 @@ Cassandra has no dashboard, so every board also serves a Cluster View at `/clust
 
 ### Agent View
 
-Every board also serves an Agent View at `/agents`, with its data at `/api/agents`, refreshed every `CLUSTER_REFRESH_SECONDS`. It reads at `QUORUM`, or at `ONE` with a stale banner, like the board. Each agent has its own colour, so a takeover shows as zones and suspects changing colour:
+Every board also serves an Agent View at `/agents`, with its data at `/api/agents` and the agents' AI metrics alone at `/api/ai`, refreshed every `CLUSTER_REFRESH_SECONDS`. It reads at `QUORUM`, or at `ONE` with a stale banner, like the board. Each agent has its own colour, so a takeover shows as zones and suspects changing colour:
 
 |Panel|What it shows|Source|
 |-|-|-|
@@ -529,12 +529,27 @@ On a keyspace made before these columns were added, run `ALTER TABLE bixi.statio
 |`LLM_TIMEOUT_SECONDS`|`120`|Longest wait for one model reply|
 |`LLM_MAX_STEPS`|`6`|Model requests per suspect|
 |`LLM_ORDER`|`hosted,local`|Kinds of model to try, in order. Either may be left out. Set in `.env`|
-|`HOSTED_LLM_MODEL`|None|Hosted model name. No hosted model unless set. Set in `.env`|
+|`HOSTED_LLM_MODEL`|`google/gemini-3.5-flash-lite`|Hosted model name, used only on a node with `HOSTED_LLM_API_KEY`. Set in `.env`|
 |`HOSTED_LLM_URL`|`https://openrouter.ai/api/v1`|Base URL of an OpenAI-compatible API. Set in `.env`|
 |`HOSTED_LLM_API_KEY`|None|Key for the hosted API, only in `.env`|
 |`HOSTED_LLM_COMPARE_MODELS`|None|Hosted models to compare, separated by commas. Set in `.env`|
 |`COMPARE_SUSPECTS`|`10`|Suspects each model is asked about in a comparison|
 |`PLAN_REVIEW`|`true`|Whether the hosted model reviews each zone's stored plan. Set `false` to plan with the solver alone|
+|`AI_TIMEOUT_SECONDS`|`15`|Longest wait for one reply to a plan review or trade question|
+|`AI_TOKENS_PER_MINUTE`|`60000`|Most tokens one agent uses in any 60 seconds|
+|`AI_COST_CAP_USD`|`1.0`|Most one agent spends on the hosted model per Montreal day|
+|`AI_CLUSTER_COST_CAP_USD`|`3.0`|Most all agents together spend per Montreal day|
+|`AI_FAILURES_TO_TRIP`|`3`|Model failures in a row after which the rules decide alone|
+|`AI_COOLDOWN_SECONDS`|`120`|How long the rules decide alone before one more model try|
+|`AI_PRICE_IN_PER_M`, `AI_PRICE_OUT_PER_M`|`0.10`, `0.40`|US dollars per million prompt and completion tokens, used only when the provider reports no cost|
+|`AI_WORKERS`, `AI_QUEUE_SIZE`|`2`, `32`|Model jobs run at once, and waiting at most before new ones are dropped|
+|`AI_METRICS_SECONDS`|`10`|Time between writes of an agent's AI metrics|
+
+### AI guardrails and metrics
+
+Every hosted-model request from an agent goes through the same guardrails: a per-call timeout, a per-minute token budget, a daily cost cap per agent and for the cluster, and a breaker that leaves decisions to the rules after repeated failures. Plan reviews and trades ask for answers that must match a JSON schema, or for one of a given list of options, and an invalid answer gets one retry with the error shown to the model. These questions run on their own worker threads after the solver's plan is written, so trucks never wait on the model, and any refusal, timeout or invalid answer leaves the rules' result in place.
+
+Each agent writes its counters to `agent_ai_metrics` every `AI_METRICS_SECONDS`, at `QUORUM` or else `ONE`: calls per minute, tokens, p50 and p95 latency, cost so far, and how often and why the rules answered instead. A restarted agent continues its day's counters and cost cap from its row, and each agent reads the others' rows for the cluster cap. Every board serves them, per agent and in total, at `/api/ai` and inside `/api/agents`. On a keyspace made earlier, the schema job creates the table on its next run.
 
 ### Comparing models
 

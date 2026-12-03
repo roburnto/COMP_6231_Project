@@ -26,6 +26,9 @@ REVIEW_COLUMNS = (
     ", review_verdict, review_rank, review_reason, review_model, reviewed_at, review_consistency"
 )
 PLAN_FROM = " FROM dispatch_plans WHERE zone = ? AND day = ? LIMIT 40"
+# An agent whose AI metrics are older than this is shown as not reporting, and its per-minute
+# figures leave the totals.
+AI_FRESH_SECONDS = 60
 # Tenders live 10 minutes, so 20 minutes of calls covers every live one and the latest awards.
 TENDER_WINDOW_MINUTES = 20
 
@@ -51,6 +54,12 @@ class CassandraAgentSource:
         self._anomalies = session.prepare(
             "SELECT detected_at, station_id, kind, reason, llm, model FROM station_anomalies "
             "WHERE day = ? LIMIT 20"
+        )
+        self._ai = session.prepare(
+            "SELECT agent, updated_at, model, consistency, calls, failures, asks, fallbacks, "
+            "prompt_tokens, completion_tokens, cost_usd, calls_last_minute, "
+            "tokens_last_minute, p50_ms, p95_ms, breaker_open, calls_by_task, fallback_reasons "
+            "FROM agent_ai_metrics WHERE day = ?"
         )
 
     def read(self, consistency: str, day: date, now: datetime) -> AgentSnapshot:
@@ -84,6 +93,7 @@ class CassandraAgentSource:
         zones = sorted(groups["zone"], key=lambda z: z["name"])
         plans = self._plans_of([z["name"] for z in zones], day, consistency)
         anomalies = self._reader.run(self._anomalies, (day,), "read_anomalies", consistency)
+        ai_rows = self._reader.run(self._ai, (day,), "read_ai_metrics", consistency)
         return AgentSnapshot(
             generated_at=now,
             consistency=consistency,
@@ -130,6 +140,7 @@ class CassandraAgentSource:
                 }
                 for row in anomalies
             ],
+            ai=None if ai_rows is None else _ai_of(ai_rows, now),
         )
 
     def _plans_of(self, zones: list[str], day: date, consistency: str) -> list[dict[str, Any]]:
@@ -263,6 +274,80 @@ def _review(row: Any) -> dict[str, Any] | None:
         "model": row.review_model,
         "reviewed_at": _iso(row.reviewed_at),
         "consistency": row.review_consistency,
+    }
+
+
+def _ai_of(rows: list[Any], now: datetime) -> dict[str, Any]:
+    """Summarize each agent's model use today, and the cluster's totals.
+
+    Args:
+        rows: agent_ai_metrics rows of the day.
+        now: UTC time of the refresh.
+
+    Returns:
+        "agents", one entry per agent sorted by name, and "totals". Totals add up every
+        agent's day, while calls and tokens per minute count only agents reporting in the last
+        minute. Percentiles cannot be merged, so the totals give the slowest agent's.
+    """
+    agents = []
+    for row in sorted(rows, key=lambda r: r.agent):
+        updated = row.updated_at.replace(tzinfo=UTC)
+        age = (now - updated).total_seconds()
+        asks = row.asks or 0
+        fallbacks = row.fallbacks or 0
+        agents.append(
+            {
+                "agent": row.agent,
+                "updated_at": updated.isoformat(),
+                "age_s": round(age, 1),
+                "reporting": age <= AI_FRESH_SECONDS,
+                "model": row.model,
+                "consistency": row.consistency,
+                "calls": row.calls or 0,
+                "failures": row.failures or 0,
+                "asks": asks,
+                "fallbacks": fallbacks,
+                "fallback_rate": round(fallbacks / asks, 3) if asks else None,
+                "prompt_tokens": row.prompt_tokens or 0,
+                "completion_tokens": row.completion_tokens or 0,
+                "cost_usd": round(row.cost_usd or 0.0, 6),
+                "calls_last_minute": row.calls_last_minute or 0,
+                "tokens_last_minute": row.tokens_last_minute or 0,
+                "p50_ms": row.p50_ms,
+                "p95_ms": row.p95_ms,
+                "breaker_open": bool(row.breaker_open),
+                "calls_by_task": dict(row.calls_by_task or {}),
+                "fallback_reasons": dict(row.fallback_reasons or {}),
+            }
+        )
+    live = [a for a in agents if a["reporting"]]
+    asks = sum(a["asks"] for a in agents)
+    fallbacks = sum(a["fallbacks"] for a in agents)
+    p50s = [a["p50_ms"] for a in live if a["p50_ms"] is not None]
+    p95s = [a["p95_ms"] for a in live if a["p95_ms"] is not None]
+    reasons: dict[str, int] = defaultdict(int)
+    for a in agents:
+        for reason, count in a["fallback_reasons"].items():
+            reasons[reason] += count
+    return {
+        "agents": agents,
+        "totals": {
+            "agents_reporting": len(live),
+            "calls": sum(a["calls"] for a in agents),
+            "failures": sum(a["failures"] for a in agents),
+            "asks": asks,
+            "fallbacks": fallbacks,
+            "fallback_rate": round(fallbacks / asks, 3) if asks else None,
+            "prompt_tokens": sum(a["prompt_tokens"] for a in agents),
+            "completion_tokens": sum(a["completion_tokens"] for a in agents),
+            "cost_usd": round(sum(a["cost_usd"] for a in agents), 6),
+            "calls_last_minute": sum(a["calls_last_minute"] for a in live),
+            "tokens_last_minute": sum(a["tokens_last_minute"] for a in live),
+            "p50_ms_worst": max(p50s, default=None),
+            "p95_ms_worst": max(p95s, default=None),
+            "breakers_open": sum(1 for a in live if a["breaker_open"]),
+            "fallback_reasons": dict(reasons),
+        },
     }
 
 

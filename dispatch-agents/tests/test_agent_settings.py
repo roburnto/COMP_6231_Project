@@ -45,8 +45,8 @@ def test_tender_must_outlast_its_bid_window() -> None:
         )
 
 
-def test_hosted_model_is_off_unless_named_and_its_key_is_never_shown() -> None:
-    """No hosted model without a name, and the key is left out of the settings' text form."""
+def test_hosted_model_defaults_to_the_chosen_one_and_its_key_is_never_shown() -> None:
+    """The comparison's pick is the default model, and the key stays out of the text form."""
     plain = AgentSettings.from_env({"CASSANDRA_CONTACT_POINTS": "a"})
     hosted = AgentSettings.from_env(
         {
@@ -57,7 +57,8 @@ def test_hosted_model_is_off_unless_named_and_its_key_is_never_shown() -> None:
         }
     )
 
-    assert plain.hosted_llm_model is None and plain.llm_order == ("hosted", "local")
+    assert plain.hosted_llm_model == "google/gemini-3.5-flash-lite"
+    assert plain.hosted_llm_api_key is None and plain.llm_order == ("hosted", "local")
     assert hosted.hosted_llm_url == "https://openrouter.ai/api/v1"
     assert hosted.llm_order == ("local", "hosted")
     assert "secret-value" not in repr(hosted)
@@ -75,3 +76,15 @@ def test_plan_reviews_are_on_unless_turned_off() -> None:
     assert AgentSettings.from_env({"CASSANDRA_CONTACT_POINTS": "a"}).plan_review
     off = AgentSettings.from_env({"CASSANDRA_CONTACT_POINTS": "a", "PLAN_REVIEW": "false"})
     assert not off.plan_review
+
+
+def test_ai_guardrails_have_defaults_and_reject_bad_numbers() -> None:
+    """The guardrails work with no settings, and a cap must be a positive number."""
+    plain = AgentSettings.from_env({"CASSANDRA_CONTACT_POINTS": "a"})
+    capped = AgentSettings.from_env({"CASSANDRA_CONTACT_POINTS": "a", "AI_COST_CAP_USD": "0.25"})
+
+    assert (plain.ai_timeout_seconds, plain.ai_cost_cap_usd) == (15, 1.0)
+    assert capped.ai_cost_cap_usd == 0.25
+    for bad in ("0", "-1", "lots"):
+        with pytest.raises(ValueError, match="AI_COST_CAP_USD"):
+            AgentSettings.from_env({"CASSANDRA_CONTACT_POINTS": "a", "AI_COST_CAP_USD": bad})
