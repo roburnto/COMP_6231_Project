@@ -11,7 +11,7 @@ from bixi_common.domain.demand_forecast import DemandForecast
 from bixi_common.domain.station import Station
 
 from bixi_dispatch_agents.domain.replay_input import ReplayInput
-from bixi_dispatch_agents.domain.station_event import StationEvent
+from bixi_dispatch_agents.domain.station_event import ARRIVAL, DEPARTURE, StationEvent
 from bixi_dispatch_agents.ports.replay_read_error import ReplayReadError
 
 MONTREAL = ZoneInfo("America/Montreal")
@@ -47,7 +47,7 @@ class CassandraReplaySource:
             "WHERE station_id = ?"
         )
         self._trips = session.prepare(
-            "SELECT event_time, direction FROM station_trips_by_day "
+            "SELECT event_time, direction, trip_id FROM station_trips_by_day "
             "WHERE station_id = ? AND day = ? AND event_time >= ? AND event_time < ?"
         )
         self._forecast = session.prepare(
@@ -152,16 +152,24 @@ class CassandraReplaySource:
         results = self._run_each(self._trips, [(i, d, start_at, end_at) for i, d in keys])
         events: list[StationEvent] = []
         skipped = 0
+        # Trips that start at a station with no start state, whose bike is never simulated.
+        unsimulated: set[str] = set()
         for (station_id, _), rows in zip(keys, results, strict=True):
             for row in rows or ():
+                trip_id = None if row.trip_id is None else str(row.trip_id)
                 if station_id not in start:
                     skipped += 1
+                    if row.direction == DEPARTURE and trip_id is not None:
+                        unsimulated.add(trip_id)
                     continue
                 at = row.event_time.replace(tzinfo=UTC)
                 minute = int((at - start_at).total_seconds() // 60)
-                events.append(StationEvent(minute, station_id, row.direction))
-        events.sort(key=lambda e: (e.minute, e.station_id, e.direction))
-        return tuple(events), skipped
+                events.append(StationEvent(minute, station_id, row.direction, trip_id))
+        # Their returns are skipped too, so no bike appears that never left a station.
+        kept = [e for e in events if e.direction != ARRIVAL or e.trip_id not in unsimulated]
+        skipped += len(events) - len(kept)
+        kept.sort(key=lambda e: (e.minute, e.station_id, e.direction))
+        return tuple(kept), skipped
 
     def _forecasts(
         self, stations: Sequence[Station], start_at: datetime, end_at: datetime

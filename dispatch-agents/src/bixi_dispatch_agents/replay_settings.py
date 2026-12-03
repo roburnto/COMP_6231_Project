@@ -12,6 +12,8 @@ from bixi_common.env_values import contact_points, deployment, positive_int
 TRUE_VALUES = ("1", "true", "yes")
 # The policies a replay can run without a model, in the order they run.
 BASE_POLICIES = ("nothing", "greedy", "bixi-priority", "central", "agents")
+# Run when REPLAY_POLICIES is not set: the central planner runs only when named.
+DEFAULT_POLICIES = tuple(name for name in BASE_POLICIES if name != "central")
 
 MONTREAL = ZoneInfo("America/Montreal")
 
@@ -75,7 +77,7 @@ class ReplaySettings:
     days: tuple[date, ...] = ()
     metro_gtfs: Path | None = None
     allow_average_forecasts: bool = False
-    policies: tuple[str, ...] = BASE_POLICIES
+    policies: tuple[str, ...] = DEFAULT_POLICIES
 
     def accepts(self, forecast_sources: Mapping[str, int]) -> bool:
         """Whether a day's forecasts are fit to score.
@@ -216,7 +218,7 @@ def _policies(env: Mapping[str, str]) -> tuple[str, ...]:
         env: Environment variables to read from.
 
     Returns:
-        The chosen policies in BASE_POLICIES order, or all of them when REPLAY_POLICIES is
+        The chosen policies in BASE_POLICIES order, or DEFAULT_POLICIES when REPLAY_POLICIES is
         not set.
 
     Raises:
@@ -225,7 +227,7 @@ def _policies(env: Mapping[str, str]) -> tuple[str, ...]:
     raw = env.get("REPLAY_POLICIES", "")
     names = {name.strip() for name in raw.split(",") if name.strip()}
     if not names:
-        return BASE_POLICIES
+        return DEFAULT_POLICIES
     unknown = sorted(names - set(BASE_POLICIES))
     if unknown:
         raise ValueError(f"REPLAY_POLICIES has unknown policies: {', '.join(unknown)}")

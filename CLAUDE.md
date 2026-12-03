@@ -450,6 +450,8 @@ On 2026-12-03 contract-net awards moved to the model, checked only in unit tests
 
 On 2026-12-03 the replay scorer gained the evaluations the design review asked for (#110), checked only in unit tests and a synthetic smoke run, with no real run yet: `bixi-priority`, an emulation of BIXI's own priority rules from Silva, Aloise and Jena (CIRRELT-2022-16), `central`, one min-cost flow over every station, `agents-ai-trades`, where the hosted model picks contract-net winners (`REPLAY_TRADE_ADVICE`), and several mornings in one run (`REPLAY_DAYS`) with a summary of each policy's spread and paired 95% intervals. A run needs the 2026 trip rows, which the tailnet ring does not hold. `bixi-judge-anomalies` (#111) scores a model-compare report's verdicts against BIXI's own later flags (not installed, renting or returning, or an alert), beside the base rate among other stations.
 
+On 2026-12-03 the replay's trucks became more realistic, checked only in unit tests: a move's bikes leave its origin when the truck loads them, after half the handling time, bikes that find no free dock go back, and each truck drives empty from its last drop to its next pickup. The replay then stopped failed trips from creating or losing bikes (#116): a failed rental drops that trip's return, and a failed return docks at the nearest free dock. Trips crossing the window's edges still add or remove bikes. The first evaluation run on the PC that day predates this, so its numbers are provisional until the replays are rerun.
+
 The precision check is still to do.
 
 ### Shared by All Tasks
