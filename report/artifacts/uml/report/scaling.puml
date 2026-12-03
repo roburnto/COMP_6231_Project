@@ -11,12 +11,12 @@ participant "Its\nagent" as ag
 participant "Other\nagents" as oa
 
 == Join ==
-nn -> ag : start, beside\nthe Cassandra node
+nn -> ag : start agent
 nn -> ex : gossip: join,\nlearn the ring
 nn -> nn : take tokens\n(JOINING)
 ex -> nn : stream data of\nits new ranges
 nn -> ex : NORMAL (UN)
-oa -> oa : release\nextra zones
+oa -> oa : release\nextra\nzones
 ag -> ag : claim\nfree zones
 note over nn, ex : Share per node:\n3/N → 3/(N+1)
 == Leave ==
@@ -25,6 +25,6 @@ nn -> ex : stream its ranges\nto new owners
 nn -> ex : gossip: left
 nn -> ag : stop
 ag -> ag : release\nits zones
-oa -> oa : claim\nfree zones
+oa -> oa : claim\nfree\nzones
 
 @enduml

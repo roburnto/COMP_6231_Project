@@ -19,7 +19,8 @@ r1 --> co : ack
 r2 --> co : ack
 co -> co : 2 of 3:\nstore hint
 co --> w : success
-... replica 3 returns ...
+...
+note over r3 : back up
 co -> r3 : replay hint
 r3 --> co : ack
 

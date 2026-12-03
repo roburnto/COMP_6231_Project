@@ -14,10 +14,10 @@ chunk in parallel:
 clean rows, add trip
 ID and duration,
 match stations;
-:Reduce: merge counts
-per station group,
-write final values
-at QUORUM;
+:Reduce: merge
+counts per station
+group, write final
+values at QUORUM;
 |Ray driver|
 :Reconcile input rows
 with loaded, skipped

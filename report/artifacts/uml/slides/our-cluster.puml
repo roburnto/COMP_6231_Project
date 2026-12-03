@@ -10,6 +10,11 @@ node "<<device>>\nPC at home" as pc {
     node "Node 5" as n5
   }
 }
+node "<<device>>\nLaptop at school" as lap {
+  node "<<executionEnvironment>>\nDocker Desktop" as dl {
+    node "Node 4\n{shows the demo}" as n4
+  }
+}
 node "<<device>>\nProxmox server at home" as pve {
   node "<<executionEnvironment>>\nDebian VM" as vm {
     node "<<executionEnvironment>>\nDocker" as dvm {
@@ -17,20 +22,17 @@ node "<<device>>\nProxmox server at home" as pve {
     }
   }
 }
-node "<<device>>\nLaptop at school" as lap {
-  node "<<executionEnvironment>>\nDocker Desktop" as dl {
-    node "Node 4\n{shows the demo}" as n4
-  }
-}
 node "<<network>>\nTailscale tailnet\n{one address per node}" as net
 
 n1 -[hidden]right- n2
 n2 -[hidden]right- n5
-pc -down- net
-pve -down- net
-lap -down- net
+n1 -down- net
+n2 -down- net
+n5 -down- net
+n3 -down- net
+n4 -down- net
 
-note right of net
+note bottom of net
   Every node runs the same containers:
   Cassandra (one ring, RF 3), dispatch agent,
   board, collector, Ray worker, Tailscale sidecar

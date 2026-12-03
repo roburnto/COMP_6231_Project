@@ -13,7 +13,7 @@ The figures are UML, written in PlantUML like `progress/diagrams/`. They come in
 
 |File|UML type|Shows|Report width|
 |-|-|-|-|
-|`uml/report/deployment.puml`|Deployment|A host device runs a container engine, directly or in an optional VM. The engine runs one or more cluster nodes, each a set of containers (artifacts): Cassandra, agent, board, collector, Ray worker and overlay sidecar. Communication paths go to the other hosts over the overlay network, and over HTTPS to the feed and the hosted model|Both columns (`figure*`)|
+|`uml/report/deployment.puml`|Deployment|A host device runs a container engine, directly or in an optional VM. The engine runs one or more cluster nodes, each a set of containers (artifacts): Cassandra, agent, board, collector, Ray worker and overlay sidecar. Communication paths go from the overlay sidecar to the other hosts, from the collector to the feed and from the agent to the hosted model|Both columns (`figure*`)|
 |`uml/report/ingestion.puml`|Activity|The map-reduce on Ray that cleans the trip files, matches stations and writes final counts once per key, in two partitions: driver and workers|One column|
 |`uml/report/sharding.puml`|Sequence|Feature 1. A key hashes to a token, the next 3 nodes clockwise hold it, and two keys land on different sets|One column|
 |`uml/report/scaling.puml`|Sequence|Feature 2. Join starts the node's Cassandra and its agent together; Cassandra gossips, takes tokens and streams its ranges, and the agents rebalance zones to a fair share. Leave decommissions Cassandra, then stops the agent, which releases its zones for the others. This matches node control's Join and Leave (#87)|One column|
@@ -23,7 +23,7 @@ The figures are UML, written in PlantUML like `progress/diagrams/`. They come in
 |`uml/report/lease-failover.puml`|Sequence|How agents coordinate: a lease claimed by a lightweight transaction (Paxos), renewed, then taken over after its holder dies|One column|
 |`uml/slides/our-cluster.puml`|Deployment|Our five nodes: three in Docker Desktop on the PC, one in a Debian VM on the Proxmox server (joins and leaves live) and one on the laptop, all on one Tailscale tailnet|Slides only|
 
-All figures share `uml/style.iuml`: plain UML notation, Helvetica 13, no colour, and standard stereotypes (`<<device>>`, `<<executionEnvironment>>`, `<<container>>` artifacts). `check.sh` prints the size each report figure's text prints at in PVLDB's one-column (241 pt) and two-column (506 pt) widths. Every figure prints at 7.2 pt or more at its planned width.
+All figures share `uml/style.iuml`: plain UML notation, size 13 text, no colour, and standard stereotypes (`<<device>>`, `<<executionEnvironment>>`, `<<container>>` artifacts). They are laid out by Graphviz, which ships in the renderer image, so render them through `report/docker-compose.yml` rather than a local PlantUML. Message labels sit next to their sender, so they stay off other lifelines. `check.sh` prints the size each report figure's text prints at in PVLDB's one-column (241 pt) and two-column (506 pt) widths. Every figure prints at 7.2 pt or more at its planned width.
 
 Rendered files go in `out/`:
 
