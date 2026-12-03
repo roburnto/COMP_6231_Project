@@ -7,7 +7,7 @@ node "<<device>>\nPC at home" as pc {
   node "<<executionEnvironment>>\nDocker Desktop" as dd {
     node "Node 1\n{seed, Ray head}" as n1
     node "Node 2" as n2
-    node "Node 5" as n5
+    node "Node 5\n{joins and\nleaves live}" as n5
   }
 }
 node "<<device>>\nLaptop at school" as lap {
@@ -18,7 +18,7 @@ node "<<device>>\nLaptop at school" as lap {
 node "<<device>>\nProxmox server at home" as pve {
   node "<<executionEnvironment>>\nDebian VM" as vm {
     node "<<executionEnvironment>>\nDocker" as dvm {
-      node "Node 3\n{joins and\nleaves live}" as n3
+      node "Node 3" as n3
     }
   }
 }
@@ -26,11 +26,11 @@ node "<<network>>\nTailscale tailnet\n{one address per node}" as net
 
 n1 -[hidden]right- n2
 n2 -[hidden]right- n5
-n1 -down- net
-n2 -down- net
-n5 -down- net
-n3 -down- net
-n4 -down- net
+n1 -down--- net
+n2 -down--- net
+n5 -down--- net
+n3 -down--- net
+n4 -down--- net
 
 note bottom of net
   Every node runs the same containers:
