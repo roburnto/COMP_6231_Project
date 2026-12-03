@@ -20,23 +20,22 @@ from bixi_dispatch_agents.services.move_planner import MovePlanner
 class ReplaySimulator:
     """Applies trips and truck moves to station counts, and counts empty and full minutes.
 
-    Each minute, moves that reach their destination unload, trucks due at their origin load,
-    the policy is asked for moves at the start of each cycle, then the minute's trips are
-    applied, returns first, except a return whose own rental is in the same minute. A rental
-    from an empty station fails, and that trip's return is dropped too, since the bike never
-    left. A return to a full station fails, and the rider docks at the nearest station with a
-    free dock, at once, with no distance limit, so no bike is created or lost by a failed
-    trip. Every policy gets the same trucks: each zone has a fixed number, a move needs a free
-    truck of its origin's zone, and the truck is busy until the move lands. The nearest free truck takes a move. It first drives
-    empty from where it last unloaded (no drive for its first move), loads at the origin after
-    half the handling time,
-    taking what the planned bikes and the origin's bikes allow at that moment, drives the
-    distance at truck speed, and unloads after the other half, leaving what the destination's
-    docks allow. Bikes that find no free dock stay on the truck, which drives them back to the
-    origin and unloads them there, busy until then. Any that find no dock there either stay on
-    the truck and are counted as stranded, so no bike is lost. Stranded bikes are never
-    unloaded later, and the truck takes its next move as if it were empty. Distances are
-    straight lines.
+    Each minute, moves that reach their destination unload, trucks due at their origin load, the
+    policy is asked for moves at the start of each cycle, then the minute's trips are applied,
+    returns first, except a return whose own rental is in the same minute. A rental from an
+    empty station fails, and that trip's return is dropped too, since the bike never left. A
+    return to a full station fails, and the rider docks at the nearest station with a free dock,
+    at once, with no distance limit, so no bike is created or lost by a failed trip. Every
+    policy gets the same trucks: each zone has a fixed number, a move needs a free truck of its
+    origin's zone, and the truck is busy until the move lands. The nearest free truck takes a
+    move. It first drives empty from where it last unloaded (no drive for its first move), loads
+    at the origin after half the handling time, taking what the planned bikes and the origin's
+    bikes allow at that moment, drives the distance at truck speed, and unloads after the other
+    half, leaving what the destination's docks allow. Bikes that find no free dock stay on the
+    truck, which drives them back to the origin and unloads them there, busy until then. Any
+    that find no dock there either stay on the truck and are counted as stranded, so no bike is
+    lost. Stranded bikes are never unloaded later, and the truck takes its next move as if it
+    were empty. Distances are straight lines.
     """
 
     def __init__(
