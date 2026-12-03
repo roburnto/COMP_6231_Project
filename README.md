@@ -22,7 +22,7 @@ flowchart LR
 |Sharding|Cassandra's consistent-hashing ring places each station-day partition on 3 of the nodes|`nodetool getendpoints` gives different replica sets for different keys|
 |Replication with quorum|Replication factor 3, with writes and reads at `QUORUM` (2 of 3)|`TRACING ON` shows a `QUORUM` read contacting 2 replicas|
 |Fault tolerance|The board falls back from `QUORUM` to `ONE` with a stale marker, and Ray retries a lost training worker from a checkpoint|Stop Cassandra nodes or a Ray worker while the board and training run|
-|Horizontal scaling|Every node runs the same stack, so a fifth node joins with the same command as the others and Cassandra streams its share of the data|`nodetool status` shows token ownership before and after|
+|Horizontal scaling|Every node runs the same stack, so a node joins or leaves with one command and Cassandra streams its share of the data. In the demo all five start in the ring and node 5 leaves live|`nodetool status` shows token ownership before and after|
 |Lease failover|Agents claim zones, and nodes claim single-holder roles such as the collector, with Cassandra lightweight transactions, which use Paxos|Kill an agent or the collector holding its role, and another node takes over|
 
 ## Measured Results
@@ -203,16 +203,17 @@ A node is the same stack whatever it runs on: Docker Desktop on the PC, a laptop
 
 Ray's ports are pinned in `cluster/node.yml`: the worker uses 6380, 8076, 8090, 52365–52367 and 10002–10029 (10030–10031 are left for LightGBM's training workers, `FORECAST_LISTEN_PORT`), the head 6381, 8077, 8091, 52368–52370 and 10032–10061, and a job's driver 6382, 8078, 8092, 52371–52373 and 10062–10091, so run one job at a time per node.
 
-The demo happens at school, with replication factor 3, so it starts with three nodes and one can stop while `QUORUM` holds. A fourth joins live:
+The demo happens at school, with replication factor 3, so one node can stop while `QUORUM` holds. All five nodes start in the ring, and node 5 leaves live for the scaling step:
 
 |Node|Runs on|When|
 |-|-|-|
-|1|Docker Desktop on the PC at home, seed and Ray head|From the start|
-|2|Docker Desktop on the PC at home, beside node 1|From the start|
-|4|The laptop, at school|From the start|
-|3|The homelab's `bixi-vm` on Proxmox at home (roburnto/homelab#54)|Joins live, for the scaling step|
+|1|Docker Desktop on the PC at home, seed and Ray head|In the ring throughout|
+|2|Docker Desktop on the PC at home, beside node 1|In the ring throughout|
+|3|The homelab's `bixi-vm` on Proxmox at home (roburnto/homelab#54)|In the ring throughout|
+|4|The laptop, at school|In the ring throughout|
+|5|Docker Desktop on the PC at home, beside nodes 1 and 2|From the start, then leaves live for the scaling step|
 
-Traffic between the laptop and home goes over the tailnet, directly or through a Tailscale relay if the school network blocks direct connections, so expect higher latency than on one LAN. Load the trip data and train the forecasts before the demo, at home. Two of the three base nodes share the PC, so stopping one node is safe, but the PC or its internet link going down takes two replicas and `QUORUM` with it. A node needs about 3.5 GB with the small sizes in `cluster/lan.env.example`. Copy the trip CSVs to `data/raw/trip_history/` on every machine that runs a Ray worker.
+Traffic between the laptop and home goes over the tailnet, directly or through a Tailscale relay if the school network blocks direct connections, so expect higher latency than on one LAN. Load the trip data and train the forecasts before the demo, at home. Three of the five nodes share the PC, so stopping one node is safe, but the PC or its internet link going down can take two or three replicas of a key and `QUORUM` with it. A node needs about 3.5 GB with the small sizes in `cluster/lan.env.example`. Copy the trip CSVs to `data/raw/trip_history/` on every machine that runs a Ray worker.
 
 To start a node on the tailnet:
 

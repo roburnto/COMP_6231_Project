@@ -32,7 +32,7 @@ Raw data collection, the cluster setup, the trip pipeline, the live Cassandra wr
 
 A live dispatch board that warns BIXI Montréal crews which stations are about to run out of bikes or docks. Live station status is the centre of the project, and trip history supports it. Agents running in light containers across the devices read the live state, forecasts and trip flows, plan truck moves and flag broken stations, with a language model, local or hosted, investigating anomalies.
 
-Stack: Apache Cassandra (replication factor 3) and Ray in Docker, with a local open model served by Ollama, a hosted model through OpenRouter, or both, for the agents. The system is generic over N nodes, and a node is the same whatever it runs on. The demo, at school, runs five nodes on the tailnet: nodes 1, 2 and 5 in Docker Desktop on a personal PC at home (Ryzen 7 5700X, 48 GB, NVMe SSD), node 3 in a Proxmox VM on a small server at home (Ryzen 5 2400G, hard disks), and node 4 on a personal laptop at school (Ubuntu, 14 GiB). Node 3 stays in the ring, and node 5 joins and leaves live.
+Stack: Apache Cassandra (replication factor 3) and Ray in Docker, with a local open model served by Ollama, a hosted model through OpenRouter, or both, for the agents. The system is generic over N nodes, and a node is the same whatever it runs on. The demo, at school, runs five nodes on the tailnet: nodes 1, 2 and 5 in Docker Desktop on a personal PC at home (Ryzen 7 5700X, 48 GB, NVMe SSD), node 3 in a Proxmox VM on a small server at home (Ryzen 5 2400G, hard disks), and node 4 on a personal laptop at school (Ubuntu, 14 GiB). All five start in the ring. Node 3 stays in the ring throughout, and node 5 leaves live during the demo.
 
 ## Decisions and Constraints
 
@@ -479,7 +479,7 @@ Numbers for the Demo Scenario text: time for a stopped node to return to `UN`, o
   - Electing heads would take several hours and add no new distributed feature, since the collector role already shows leader election, and zones and suspects show leases.
 - Disk use: each trip is stored twice with 3 copies, so about 6 times the CSV size before Cassandra's compression, spread over the nodes. Loading only 2026 trips keeps this to about 11 GB, and 2025 goes in only as hourly counts.
 - The one-device cluster cannot test Wi-Fi latency, clock drift or a device losing power. An idle local node already uses about 1.7 GB of its 2 GB limit, so watch for out-of-memory restarts under heavy load.
-- Loading and streaming over Wi-Fi will be slow. Load data before the demo, and rehearse and time the fifth node joining, since it may not finish within the demo.
+- Loading and streaming over Wi-Fi will be slow. Load data before the demo, join every node before the talk, and rehearse and time node 5 leaving, since it may not finish within the demo.
 - Campus Wi-Fi may block traffic between devices. The nodes talk over the tailnet, which falls back to Tailscale's relays when direct connections are blocked, at a higher latency. Keep a phone hotspot as a fallback for the laptop.
 - Cassandra has no built-in dashboard, so the demo relies on the Cluster View page from Task 2. Ray has its own dashboard on port 8265.
 - The local model needs about 2 GB of RAM beyond its host's nodes, and is slow on CPUs, so cap the suspect stations investigated per cycle and keep the rules fallback. Pull the model weights before the demo, since there may be no internet, and with no internet the hosted model falls back too. The Proxmox server cannot run the model, so run it on the PC.
