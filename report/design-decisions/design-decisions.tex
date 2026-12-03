@@ -290,6 +290,27 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
   \end{tabularx}
 \end{table}
 
+\subsection{How the replay scores a policy}
+\label{sec:replay-scoring}
+
+The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simulator.py}) runs each policy on its own copy of the same morning, so the only difference between rows of Table~\ref{tab:replay} is the policy.
+
+\begin{enumerate}[itemsep=0.2em]
+  \item Every policy starts from the same snapshot of each station's bikes and docks, and gets the same 29,401 real trips.
+  \item The morning runs minute by minute. Each minute, trucks that have arrived unload first, the policy is asked for moves at the start of each 10-minute cycle, and then that minute's trips happen, returns before rentals.
+  \item A rental at a station with no bike, or a return to a station with no free dock, fails and is counted. The bike does not move.
+  \item Each zone has 2 trucks of 20 bikes. A move needs a free truck from its origin's zone, or it is dropped. The truck is then busy for 10 minutes of handling plus the straight-line distance at 20\,km/h.
+  \item When the truck arrives, it carries only what is really there: at most the planned bikes, the bikes left at the origin, and the free docks at the destination.
+  \item The policy sees each station as it will be once the trucks already on their way arrive, and never sees future trips.
+  \item At the end of each minute the replay counts the stations with no bikes and with no docks. The totals are the empty and full station-minutes, and the failed trips are the failed rentals plus failed returns.
+\end{enumerate}
+
+``Doing nothing'' is the same replay with no moves, so it shows what the trips alone do to the stations.
+
+\begin{description}[leftmargin=0pt, labelsep=0.5em, font=\normalfont\bfseries]
+  \item[Limits.] Riders who find a station empty or full are counted once and do not try a nearby station. The starting counts come from a snapshot recorded on 11 November, while the trips are from August, because trips do not record how many bikes a station held. Trucks drive straight lines at a fixed speed. It is a simulation of one morning, so it compares policies under the same conditions, and it is not proof of what would happen on the street.
+\end{description}
+
 \begin{decision}{A min-cost flow solver plans the moves}
   \item[Chosen.] Each zone's moves come from a min-cost flow over its surplus and deficit stations, within its trucks' capacity (\sref{services/move_planner.py:104}).
   \item[Alternatives.] Let a language model plan, or use a greedy rule.
