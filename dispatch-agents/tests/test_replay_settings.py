@@ -132,15 +132,11 @@ def test_days_with_average_forecasts_are_refused_unless_allowed() -> None:
     assert lenient.accepts({"model": 4000, "average": 324})
 
 
-def test_policies_default_to_all_and_keep_their_order() -> None:
-    """REPLAY_POLICIES picks the policies without a model, always in the same order."""
-    assert ReplaySettings.from_env(ENV).policies == (
-        "nothing",
-        "greedy",
-        "bixi-priority",
-        "central",
-        "agents",
-    )
+def test_policies_default_to_all_but_central_and_keep_their_order() -> None:
+    """REPLAY_POLICIES picks the policies without a model, and central runs only when named."""
+    assert ReplaySettings.from_env(ENV).policies == ("nothing", "greedy", "bixi-priority", "agents")
+    named = ReplaySettings.from_env(ENV | {"REPLAY_POLICIES": "central,greedy"})
+    assert named.policies == ("greedy", "central")
     chosen = ReplaySettings.from_env(ENV | {"REPLAY_POLICIES": "agents, nothing"})
     assert chosen.policies == ("nothing", "agents")
 

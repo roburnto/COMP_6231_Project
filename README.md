@@ -628,7 +628,7 @@ The replay scorer replays a window of real 2026 trips minute by minute and count
 |`nothing`|Moves no bikes, the reference|
 |`greedy`|Serves the stations most at risk now, each from its nearest neighbour in its zone|
 |`bixi-priority`|An emulation of BIXI's own priority rules as published by Silva, Aloise and Jena (CIRRELT-2022-16, section 5.1): critical stations first (empty or full, with every station within 600 m the same), then stations within 600 m of a metro, then stations next to those already chosen. Each is served as greedy serves it. Without `REPLAY_METRO_GTFS` the metro part is left out|
-|`central`|The agents' min-cost flow over every station at once, with no zones and no contract net, then each move takes a truck of its origin's zone, largest first. It shows what splitting into zones costs|
+|`central`|Off unless named in `REPLAY_POLICIES`. The agents' min-cost flow over every station at once, with no zones and no contract net, then each move takes a truck of its origin's zone, largest first|
 |`agents`|The agents' own planner with contract net, with no model|
 |`agents-reviewed`|With `REPLAY_PLAN_REVIEW=true`: the hosted model reviews each zone's moves before they run|
 |`agents-ai-trades`|With `REPLAY_TRADE_ADVICE=true`: the hosted model picks each contract-net winner, in the same cycle, instead of the nearest bid|
@@ -661,7 +661,7 @@ To replay several mornings, set `REPLAY_DAYS` to a comma-separated list of dates
 NODE_NUMBER=1 $NODE --profile tools run --rm -e REPLAY_START=2026-08-18T06:00 -e REPLAY_END=2026-08-18T10:00 -e REPLAY_STATE_AT=2026-11-11T06:15 -e REPLAY_DAYS=2026-08-18,2026-08-19,2026-08-20,2026-08-25,2026-08-27 -e REPLAY_METRO_GTFS=/data/raw/gtfs/gtfs_stm.zip dispatch-replay-scorer
 ```
 
-The report is written to `results/task-5/replay-score-<UTC time>.json`, one per day. A run of several days, or one that uses the model, also writes `results/task-5/replay-summary-<UTC time>.json`, with each policy's mean, standard deviation, minimum and maximum over the days, paired day-by-day comparisons (agents against greedy and the BIXI-style rules, central against agents, and each model policy against the agents alone) with a 95% t interval, and what the model calls cost and how often the rules answered instead. All model calls go through the agents' guardrails and daily cost caps, so a run that hits a cap shows it as fallbacks with the reason `cost_cap`. It holds the settings, the input counts, each policy's totals with the share prevented compared with doing nothing, and the per-minute counts of empty and full stations for Figure F4. Trips do not record starting counts or truck moves, so the replayed counts drift from what riders saw, as the report states.
+The report is written to `results/task-5/replay-score-<UTC time>.json`, one per day. A run of several days, or one that uses the model, also writes `results/task-5/replay-summary-<UTC time>.json`, with each policy's mean, standard deviation, minimum and maximum over the days, paired day-by-day comparisons (agents against greedy and the BIXI-style rules, central against agents when it runs, and each model policy against the agents alone) with a 95% t interval, and what the model calls cost and how often the rules answered instead. All model calls go through the agents' guardrails and daily cost caps, so a run that hits a cap shows it as fallbacks with the reason `cost_cap`. It holds the settings, the input counts, each policy's totals with the share prevented compared with doing nothing, and the per-minute counts of empty and full stations for Figure F4. Trips do not record starting counts or truck moves, so the replayed counts drift from what riders saw, as the report states.
 
 |Setting|Default|Purpose|
 |-|-|-|
@@ -673,7 +673,7 @@ The report is written to `results/task-5/replay-score-<UTC time>.json`, one per 
 |`REPLAY_PLAN_REVIEW`|`false`|Adds `agents-reviewed`, where the hosted model reviews each zone's moves. Needs `HOSTED_LLM_MODEL` and `HOSTED_LLM_API_KEY`, and costs tokens|
 |`REPLAY_TRADE_ADVICE`|`false`|Adds `agents-ai-trades`, where the hosted model picks each contract-net winner. Needs the same keys, and costs tokens|
 |`REPLAY_DAYS`|Empty|Dates to replay, each over the local hours of `REPLAY_START` to `REPLAY_END`|
-|`REPLAY_POLICIES`|All|Comma-separated policies to run without the model, of `nothing`, `greedy`, `bixi-priority`, `central` and `agents`|
+|`REPLAY_POLICIES`|All but `central`|Comma-separated policies to run without the model, of `nothing`, `greedy`, `bixi-priority`, `central` and `agents`|
 |`REPLAY_ALLOW_AVERAGE_FORECASTS`|`false`|Scores days whose forecasts partly fall back to the weekday-and-hour averages|
 |`REPLAY_METRO_GTFS`|Empty|A GTFS zip with the metro, inside `data/raw/gtfs/` (or `GTFS_DATA_HOST_DIR`), for `bixi-priority`|
 |`AGENT_TRUCK_CAPACITY`, `AGENT_TRUCKS_PER_ZONE`, `AGENT_RISK_THRESHOLD`, `AGENT_MAX_MOVE_M`, `AGENT_CALLS_PER_ZONE`|As for the agents|The same dispatch settings as the live agents|
@@ -695,7 +695,7 @@ bash scripts/eval/run.sh judge model-compare-<UTC time>.json --enable   # a day 
 |`EVAL_ENABLED`|`--enable`|`false`|Lets any evaluation run|
 |`EVAL_STOP_DEMO`|`--stop-demo`|`false`|Lets `replay` stop the demo nodes running on this machine and restart them after. Without it, `replay` refuses while any run|
 |`EVAL_DAYS`, `EVAL_HOURS`|`--days`|Five August weekdays, `06:00-10:00`|Mornings to replay without the model|
-|`EVAL_POLICIES`|`--policies`|All five|Policies without the model (`REPLAY_POLICIES`)|
+|`EVAL_POLICIES`|`--policies`|All but `central`|Policies without the model (`REPLAY_POLICIES`)|
 |`EVAL_AI`|`--ai`, `--no-ai`|`false`|Adds the model's policies|
 |`EVAL_AI_DAYS`, `EVAL_AI_POLICIES`|`--ai-days`, `--ai-policies`|Three of the days, `review,trades`|Mornings and policies with the model, each run beside the agents alone|
 |`EVAL_COST_CAP_USD`|`--cost-cap`|`1`|Most the replay's model calls may spend|
