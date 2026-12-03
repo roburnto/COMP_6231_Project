@@ -40,9 +40,10 @@ class TradeAwards:
     """Lets an advisor, usually a model, choose each call's winner without slowing planning.
 
     The first time a call is ready to award, it is sent to the advisor on the work queue and
-    stays open. A later cycle awards it to the advisor's pick, if that bid is still there.
-    If the advisor declines, the queue is full, or no answer comes within the wait, the rule
-    picks the nearest bid. The award itself stays a lightweight transaction either way.
+    stays open, unless the queue ran the advisor at once. A later cycle awards it to the
+    advisor's pick, if that bid is still there. If the advisor declines, the queue is full, or
+    no answer comes within the wait, the rule picks the nearest bid. The award itself stays a
+    lightweight transaction either way.
     """
 
     def __init__(self, advisor: TradeAdvisor, queue: WorkQueue, wait: timedelta) -> None:
@@ -112,7 +113,11 @@ class TradeAwards:
                 with self._lock:
                     self._requests.pop(tender.tender_id, None)
                 return self.by_rule(tender)
-            return None
+            with self._lock:
+                answered = request.done
+            # A queue that runs the work at once, as in a replay, has the answer already.
+            if not answered:
+                return None
         with self._lock:
             done, choice = request.done, request.choice
         if done or now - request.asked_at >= self._wait:

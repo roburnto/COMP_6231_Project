@@ -446,6 +446,8 @@ On 2026-12-03 a shared AI client was added for the agents (#68): one guarded hos
 
 On 2026-12-03 contract-net awards moved to the model, checked only in unit tests (#67). When a call's bid window passes, its poster sends the bids to the shared model client as a queued job, and keeps the call open until the answer arrives, at most the model timeout plus one cycle. The model can only pick a zone that bid, and writes one line of reason. If it declines, fails or is late, or the queue is full, the nearest bid wins as before. The award is still the same lightweight transaction, and it now stores `award_reason` and `award_model` (the model's label, or `rules`) in `dispatch_tenders`, and the reason in the traded move's plan. The run report counts awards by model and by rules.
 
+On 2026-12-03 the replay scorer gained the evaluations the design review asked for (#110), checked only in unit tests and a synthetic smoke run, with no real run yet: `bixi-priority`, an emulation of BIXI's own priority rules from Silva, Aloise and Jena (CIRRELT-2022-16), `central`, one min-cost flow over every station, `agents-ai-trades`, where the hosted model picks contract-net winners (`REPLAY_TRADE_ADVICE`), and several mornings in one run (`REPLAY_DAYS`) with a summary of each policy's spread and paired 95% intervals. A run needs the 2026 trip rows, which the tailnet ring does not hold. `bixi-judge-anomalies` (#111) scores a model-compare report's verdicts against BIXI's own later flags (not installed, renting or returning, or an alert), beside the base rate among other stations.
+
 The precision check is still to do.
 
 ### Shared by All Tasks

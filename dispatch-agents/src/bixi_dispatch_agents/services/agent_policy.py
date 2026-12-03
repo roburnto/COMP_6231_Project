@@ -24,7 +24,7 @@ class AgentPolicy:
     reviewer, a model then keeps, drops or reorders each zone's own moves before they run.
 
     Attributes:
-        name: "agents", or "agents-reviewed" with a reviewer.
+        name: "agents", "agents-reviewed" with a reviewer, or the name given.
     """
 
     name = "agents"
@@ -39,6 +39,7 @@ class AgentPolicy:
         risk_threshold: int,
         max_move_m: int,
         reviewer: PlanReviewer | None = None,
+        name: str | None = None,
     ) -> None:
         """Initialize the policy.
 
@@ -51,6 +52,8 @@ class AgentPolicy:
             risk_threshold: Projected bikes or docks below which a station is at risk.
             max_move_m: Longest move allowed, in metres.
             reviewer: Has a model review each zone's own moves, or None for the solver alone.
+            name: Name in the report, such as "agents-ai-trades" when the contract net lets
+                a model pick winners, or None for the default.
         """
         self._zones = {zone: tuple(stations) for zone, stations in zones.items()}
         self._stations = {s.station_id: s for stations in zones.values() for s in stations}
@@ -63,6 +66,8 @@ class AgentPolicy:
         self._reviewer = reviewer
         if reviewer is not None:
             self.name = "agents-reviewed"
+        if name is not None:
+            self.name = name
 
     def plan(
         self,

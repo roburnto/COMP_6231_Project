@@ -99,3 +99,24 @@ def test_the_reviewed_policy_runs_only_when_asked() -> None:
     """REPLAY_PLAN_REVIEW adds the model-reviewed agents, since it costs tokens."""
     assert not ReplaySettings.from_env(ENV).plan_review
     assert ReplaySettings.from_env(ENV | {"REPLAY_PLAN_REVIEW": "true"}).plan_review
+
+
+def test_trade_advice_runs_only_when_asked() -> None:
+    """REPLAY_TRADE_ADVICE adds the agents with model-picked trades, since it costs tokens."""
+    assert not ReplaySettings.from_env(ENV).trade_advice
+    assert ReplaySettings.from_env(ENV | {"REPLAY_TRADE_ADVICE": "yes"}).trade_advice
+
+
+def test_days_replay_the_same_local_hours_on_each_day() -> None:
+    """Each day in REPLAY_DAYS gets 06:00 to 10:00 Montreal time, in order and once."""
+    settings = ReplaySettings.from_env(ENV | {"REPLAY_DAYS": "2026-08-20, 2026-08-18,2026-08-20"})
+
+    assert settings.windows() == [
+        (datetime(2026, 8, 18, 10, tzinfo=UTC), datetime(2026, 8, 18, 14, tzinfo=UTC)),
+        (datetime(2026, 8, 20, 10, tzinfo=UTC), datetime(2026, 8, 20, 14, tzinfo=UTC)),
+    ]
+    assert ReplaySettings.from_env(ENV).windows() == [
+        (datetime(2026, 8, 12, 10, tzinfo=UTC), datetime(2026, 8, 12, 14, tzinfo=UTC))
+    ]
+    with pytest.raises(ValueError):
+        ReplaySettings.from_env(ENV | {"REPLAY_DAYS": "August 18"})
