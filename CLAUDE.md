@@ -91,7 +91,7 @@ How this project maps to the agentic emphasis:
 |Messaging|Contract net through `dispatch_tenders`: calls, bids and awards|
 |Coordination|Zone and suspect leases, and awards, as Paxos lightweight transactions|
 |Fault tolerance|Lease takeover after an agent dies, and the rules fallback when a model fails|
-|Scalability|Zones and suspects spread over every agent, and nodes join live|
+|Scalability|Zones and suspects spread over every agent, and nodes join and leave live|
 |Framework|Ray for distributed training. The agents use their own small framework on Cassandra, not one from the list|
 
 ## Distributed Features
@@ -301,9 +301,9 @@ Status: built, and checked on the one-device cluster on 2026-11-13 with four wor
 Done when:
 
 - `nodetool status` shows three nodes `UN` across three devices, with Ray workers on the same VMs.
-- The fourth node's join is rehearsed and timed, with token ownership shown before and after.
-- There is a fallback for a join that outlasts the demo slot.
-- The capture command records the fault-tolerance run and the fourth node's join (Figures F2 and F3).
+- Node 5's leave is rehearsed and timed, with token ownership shown before and after.
+- There is a fallback for a leave that outlasts the demo slot.
+- The capture command records the fault-tolerance run and node 5's leave (Figures F2 and F3).
 
 Status: on 2026-11-27 the cluster was refactored so every node runs the same stack from `cluster/node.yml`, and it was checked on the one-device cluster.
 
