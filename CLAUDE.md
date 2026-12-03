@@ -31,7 +31,7 @@ Raw data collection, the cluster setup, the trip pipeline, the live Cassandra wr
 
 A live dispatch board that warns BIXI Montréal crews which stations are about to run out of bikes or docks. Live station status is the centre of the project, and trip history supports it. Agents running in light containers across the devices read the live state, forecasts and trip flows, plan truck moves and flag broken stations, with a language model, local or hosted, investigating anomalies.
 
-Stack: Apache Cassandra (replication factor 3) and Ray in Docker, with a local open model served by Ollama, a hosted model through OpenRouter, or both, for the agents. The system is generic over N nodes, and a node is the same whatever it runs on. The demo, at school, starts with three nodes on the tailnet: one in Docker Desktop on a personal PC at home (Ryzen 7 5700X, 48 GB, NVMe SSD), and two on a personal laptop at school (Ubuntu, 14 GiB). A fourth node, a Proxmox VM on a small server at home (Ryzen 5 2400G, hard disks), joins live during the demo.
+Stack: Apache Cassandra (replication factor 3) and Ray in Docker, with a local open model served by Ollama, a hosted model through OpenRouter, or both, for the agents. The system is generic over N nodes, and a node is the same whatever it runs on. The demo, at school, runs five nodes on the tailnet: nodes 1, 2 and 5 in Docker Desktop on a personal PC at home (Ryzen 7 5700X, 48 GB, NVMe SSD), node 3 in a Proxmox VM on a small server at home (Ryzen 5 2400G, hard disks), and node 4 on a personal laptop at school (Ubuntu, 14 GiB). Node 3 stays in the ring, and node 5 joins and leaves live.
 
 ## Decisions and Constraints
 
@@ -108,11 +108,11 @@ Nothing is assigned to a specific member yet.
 
 The demo is on 14 December 2026. The presentation and demo are 5 minutes each. The four distributed features are the course's, one per member, in this order in both: sharding, horizontal scaling, replication and fault tolerance. The AI agents are the application the cluster keeps running, shown live in every step, not a feature of their own. The talk runs from separate slides. The demo console at `/demo` on every board is a guided live demo: one step per item below, each saying what to click and what to watch for, with buttons from the `control` profile (#37, #85). Plan: https://claude.ai/artifact/Gvnv3VFoKW8tMQCzpCzZ8Z
 
-1. Before the talk: node 3 (the Proxmox VM) is outside the ring with its agent stopped. Press Join as the talk starts, so its 2-minute join ends before the demo.
+1. Before the talk: node 5 (on the PC) is outside the ring with its agent stopped, and node 3 (the Proxmox VM) stays in the ring throughout. Press Join as the talk starts, so its 2-minute join ends before the demo.
 2. The agents at work: the map with the stations at risk and the agents' truck moves, then the model's reasons and the trades between zones.
 3. Sharding: two station-days land on different sets of 3 nodes.
-4. Horizontal scaling: node 3 joined and every share fell. Press Leave, which streams its data back out in about 100 s, and the shares grow back.
-5. Replication: `QUORUM` reads succeed while node 3 leaves, with why a read sees the latest write.
+4. Horizontal scaling: node 5 joined and every share fell. Press Leave, which streams its data back out in about 100 s, and the shares grow back.
+5. Replication: `QUORUM` reads succeed while node 5 leaves, with why a read sees the latest write.
 6. Fault tolerance: stop one node, and the board keeps updating at `QUORUM`. Stop a second node and some `QUORUM` queries fail, so the board switches to `ONE` and marks its data as possibly stale, and the agents label their plans the same way. Kill an agent container, and another claims its zones. Restart everything and confirm the station updates written during the outage are present.
 
 No node is stopped while another joins or leaves, since that can fail the streaming, and node control refuses it. Ray's worker kill during training is reported from `results/task-3/`, not shown live.

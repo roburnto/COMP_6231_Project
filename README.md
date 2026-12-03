@@ -12,7 +12,7 @@ flowchart LR
   training -->|forecasts| cassandra
   cassandra -->|QUORUM, falls back to ONE| board[Dispatch board]
   cassandra <-->|leases, plans, tenders| agents[Agent containers<br/>leases and contract net]
-  agents -.-> llm[Local open model]
+  agents -.->|plan reviews, trade picks, anomalies| llm[Hosted model through OpenRouter<br/>or an optional local model]
 ```
 
 ## Distributed Features
@@ -55,7 +55,7 @@ You only need Docker with Compose.
 |`pipeline/`|Ray jobs that clean the trip CSVs and load Cassandra|Built|
 |`forecasting/`|Distributed LightGBM training on Ray|Built|
 |`dispatch-board/`|Page that ranks stations about to run out of bikes or docks, and the Cluster View of the ring, replicas and node roles|Built|
-|`dispatch-agents/`|Agent containers that lease zones, plan truck moves, trade moves between zones and investigate anomalies with a local or hosted model|Built, except the model's award reasons and the replay scorer|
+|`dispatch-agents/`|Agent containers that lease zones, plan truck moves, trade moves between zones and investigate anomalies with a local or hosted model|Built|
 |`results/`|JSON reports from every run|Built|
 |`data/`|Raw data, not tracked by git ([format](data/README.md))|Not tracked|
 |`proposal/`|Project proposal (LaTeX)|Built|
@@ -408,7 +408,7 @@ With the `control` profile, each node also runs `node-control` (port 8095), and 
 - Stopping Cassandra is refused if it would leave fewer than 2 nodes up, unless "Show the QUORUM failure" is ticked.
 - Only one action runs at a time on a node, and only one job at a time on a machine.
 - Each node finds the others through `control_url` in `node_registry`, from `NODE_IP` or `CONTROL_PUBLIC_URL`. The tailnet policy lets Roberto's devices reach port 8095, while the other nodes cannot.
-- A node started with `CONTROL_ALLOW_LEAVE=true` (node 3, for the scaling step) also offers "Join the cluster" and "Leave the cluster" (the console sends the node name the service checks, so leaving acts in one click). Join starts Cassandra, which bootstraps and streams its share, then the node's agent. Leave runs `nodetool decommission`, empties Cassandra's state once its data has streamed away, stops the container, then stops the agent, so the agents shown always match the nodes in the ring. Leave is refused unless every node is up and 3 would remain. Never on the Ray head's node.
+- A node started with `CONTROL_ALLOW_LEAVE=true` (node 5, on the PC, for the scaling step) also offers "Join the cluster" and "Leave the cluster" (the console sends the node name the service checks, so leaving acts in one click). Join starts Cassandra, which bootstraps and streams its share, then the node's agent. Leave runs `nodetool decommission`, empties Cassandra's state once its data has streamed away, stops the container, then stops the agent, so the agents shown always match the nodes in the ring. Leave is refused unless every node is up and 3 would remain. Never on the Ray head's node.
 - Stop Cassandra and Leave are refused while any node is joining, leaving or moving (`nodetool status` shows `J`, `L` or `M`), because a stop during streaming can fail the join or leave. The force switch doesn't lift this.
 - Every request, done or refused, is appended to `results/demo/console-<n>.jsonl`, which also marks the events for the report's figures.
 - The job buttons start existing containers, so create them once on the machine that runs them, with the same files and env file as the node: `docker compose -f cluster/node.yml -f cluster/tailnet.yml --env-file <node env> --profile jobs create trip-data-pipeline demand-forecasting`. A finished job's container is started again for the next run.
@@ -433,14 +433,56 @@ For each zone it holds, the agent reads every station's latest state and forecas
 
 Moves are written to `dispatch_plans` at the level the state was read at.
 
+Each cycle, for each zone it holds, an agent plans with the solver first and only then asks the model, so a slow or failed model never holds up a truck:
+
+```mermaid
+flowchart TD
+  read[Read the zone's stations and forecasts<br/>QUORUM, or ONE marked stale] --> solve[Solver: min-cost flow<br/>within the zone's trucks]
+  solve --> store[(Store the plan in dispatch_plans)]
+  store --> queued{Review job<br/>queued?}
+  queued -->|no, queue full| solver[Solver's plan stands]
+  queued -->|yes| same{Same moves as the<br/>zone's last review?}
+  same -->|yes| reuse[Reuse that review]
+  same -->|no| guard{Guardrails allow a call?<br/>breaker, tokens per minute,<br/>$1 per agent and $3 per cluster per day}
+  guard -->|no| rules[Rules: keep every move<br/>in the solver's order]
+  guard -->|yes| model[Hosted model: keep, drop or reorder<br/>the solver's moves, never add one,<br/>one reason per move]
+  model -->|timeout, error, or an answer<br/>that fails its schema twice| rules
+  model -->|valid answer| verdicts[Store verdict, order and reason<br/>on each move's row]
+  rules --> verdicts
+  reuse --> verdicts
+```
+
+Trades between zones then run by contract net, as below.
+
 Stations a zone cannot fix by itself are traded with other zones by contract net, through `dispatch_tenders`, with no coordinator. Only zones read at `QUORUM` take part:
 
 - **Call:** a zone posts a call for each station at risk that its own moves left short of bikes or docks, up to `AGENT_CALLS_PER_ZONE` each cycle.
 - **Bid:** holders of other zones bid from their nearest station that can spare bikes or docks within `AGENT_MAX_MOVE_M`. The cost is the distance in metres, and bikes already offered in live bids are not offered again.
-- **Award:** after one cycle, the posting zone awards the lowest-cost bid with a lightweight transaction (`IF awarded_to = null`), so a call is awarded once even if two agents briefly hold the zone.
+- **Award:** after one cycle, the posting zone sends the bids to the hosted model on a background job and keeps the call open. The model can only pick a zone that bid, and gives a one-line reason. If it declines, fails, or has not answered within `AI_TIMEOUT_SECONDS` plus one cycle, or the job queue is full, the nearest bid wins. Either way the award is a lightweight transaction (`IF posted_by = ? AND awarded_to = null`), so a call is awarded once even if two agents briefly hold the zone, and it stores `award_reason` and `award_model` (the model's name, or `rules`).
 - **Plans:** the poster and the winner both store the awarded move in their own zone's `dispatch_plans`, under an ID fixed by the tender, so an agent taking over a zone rewrites the same row.
 
 Tenders expire after `AGENT_TENDER_TTL_SECONDS`, and a station is not called for again while a call for it is live.
+
+```mermaid
+sequenceDiagram
+  participant P as Poster zone's agent
+  participant T as dispatch_tenders
+  participant B as Bidding zones' agents
+  participant M as Hosted model
+  P->>T: call for a station its own moves left short
+  B->>T: bid from the nearest spare station, cost in metres
+  Note over P,T: one cycle later, the bid window has passed
+  P->>M: the bids, on a background job
+  alt the model picks a zone that bid, in time
+    M-->>P: winner and one-line reason
+  else declined, failed, late, or the queue is full
+    P->>P: the nearest bid wins, model "rules"
+  end
+  P->>T: award with a lightweight transaction<br/>IF posted_by = ? AND awarded_to = null
+  T-->>P: applied, or lost to another holder
+  P->>P: store the move in the poster's plan
+  B->>B: the winner stores it in its own plan
+```
 
 `dispatch_tenders` is partitioned by Montreal day and 10-minute bucket of the posting time, and agents read only the buckets a live tender can be in. Each expired call and bid leaves a tombstone. With one partition per day, a busy day collected more than the 100,000 tombstones Cassandra lets one read scan, so every read failed. The table also purges expired rows sooner, with a 1-hour `gc_grace_seconds` and hourly time-window compaction. On a keyspace created before this change, drop `dispatch_tenders` and apply the schema again; the tenders are throwaway.
 
