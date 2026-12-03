@@ -1,0 +1,30 @@
+%% F1 Architecture: five identical nodes on the tailnet, Cassandra RF 3.
+flowchart LR
+  subgraph pc["PC at home: Docker Desktop"]
+    n1["Node 1<br/>seed + Ray head"]
+    n2["Node 2"]
+    n5["Node 5"]
+  end
+  subgraph vm["Proxmox server: Debian VM"]
+    n3["Node 3<br/>joins and leaves live"]
+  end
+  subgraph lap["Laptop at school: Docker"]
+    n4["Node 4<br/>serves the demo page"]
+  end
+  subgraph node["Every node runs the same containers"]
+    direction TB
+    cas[("Cassandra<br/>one ring, RF 3")]
+    agent["Dispatch agent<br/>zones, trades, anomalies"]
+    board["Dispatch board<br/>and demo console"]
+    coll["GBFS collector<br/>one elected writer"]
+    ray["Ray worker<br/>load and training"]
+  end
+  ts{{"Tailscale tailnet<br/>one address per node"}}
+  bixi(["BIXI GBFS feeds<br/>every 10 s"])
+  llm(["Hosted model<br/>OpenRouter"])
+  pc --- ts
+  vm --- ts
+  lap --- ts
+  ts -.- node
+  bixi --> coll
+  agent --> llm

@@ -1,0 +1,9 @@
+%% Feature 2, horizontal scaling: node 3 joins, then leaves, with no downtime.
+flowchart LR
+  a["4 nodes<br/>each holds about 75%<br/>of the data"]
+  j["Node 3 joins<br/>takes token ranges,<br/>streams about 110 MiB"]
+  b["5 nodes<br/>each holds about 60%"]
+  l["Node 3 leaves<br/>streams its ranges<br/>back to the others"]
+  a -- "start Cassandra" --> j --> b -- "decommission" --> l --> a
+  ag["Agents follow:<br/>zone leases spread over<br/>one more or one fewer agent"]
+  b -.- ag

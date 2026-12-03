@@ -1,0 +1,57 @@
+% Tables for the PVLDB report, built from the values in README.md.
+% Use with \input{artifacts/tables} inside the report; needs booktabs and tabularx, which acmart loads or the report adds.
+
+\begin{table}
+  \caption{Dataset and ingestion}
+  \label{tab:dataset}
+  \small
+  \begin{tabularx}{\columnwidth}{@{}lX@{}}
+    \toprule
+    Item & Value \\
+    \midrule
+    Trip history & 2 CSVs, 4.66\,GB, 23,753,414 trips (2025 and January to August 2026) \\
+    Live feed & 5 GBFS feeds every 10\,s; about 57 hours recorded, one file per feed and hour \\
+    Preparation & Split at line boundaries, cleaned, given IDs and durations, matched to stations by name or within 100\,m \\
+    Match rate & 95.7\% (2026) and 90.9\% (2025) of trip endpoints; all rows reconciled \\
+    Stored & 5.9\,M hourly counts, 182\,K demand rows, 8.3\,M station-pair flows; about 90 to 140\,MiB per node \\
+    Load time & 966\,s on one device; 1,307\,s across devices (aggregates) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}
+  \caption{Replayed rush hour, 06:00 to 10:00 on 27 August 2026 (29,401 trips)}
+  \label{tab:replay}
+  \small
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    Policy & Empty min & Full min & Failed trips & Bikes moved \\
+    \midrule
+    Doing nothing & 32,882 & 4,610 & 3,772 & 0 \\
+    Greedy rules & 26,829 & 3,879 & 3,579 & 604 \\
+    Agents & 30,335 & 3,860 & 3,516 & 891 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table*}
+  \caption{Measured behaviour of the four distributed features}
+  \label{tab:features}
+  \small
+  \begin{tabularx}{\textwidth}{@{}llXl@{}}
+    \toprule
+    Feature & Measurement & Value & Setting \\
+    \midrule
+    Sharding & Replicas of 4 station-days & Matched \texttt{nodetool getendpoints}; different keys, different replica sets & One device \\
+    Sharding & Suspects over 1, 2, 4 agents & 54.4\,s, 30.3\,s, 5.0\,s, none investigated twice & One device \\
+    Scaling & Node joins & About 108\,s (120\,MiB streamed in 19\,s); share per node 75\% to 60\% & One device \\
+    Scaling & Node joins over the tailnet & About 70\,s & Tailnet \\
+    Scaling & Node leaves & 72\,s & One device \\
+    Replication & p50 write and read & \texttt{ONE} 16 and 20\,ms, \texttt{QUORUM} 17 and 22\,ms, \texttt{ALL} 18 and 23\,ms & One device \\
+    Replication & \texttt{QUORUM} read & Contacts 2 of 3 replicas & One device \\
+    Fault tolerance & 1, then 2 nodes down & 1 down: all \texttt{QUORUM}. 2 down: 1,117 of 2,227 reads failed, board switched to \texttt{ONE} & One device \\
+    Fault tolerance & Restart & Nodes \texttt{UN} again after 18 to 26\,s & One device \\
+    Fault tolerance & Agent killed & Zones taken in 28.7\,s (one device), 17.3\,s (tailnet) & Both \\
+    \bottomrule
+  \end{tabularx}
+\end{table*}

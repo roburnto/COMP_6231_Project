@@ -1,0 +1,23 @@
+%% Feature 3, replication: RF 3, writes and reads at QUORUM (2 of 3) always overlap.
+sequenceDiagram
+  autonumber
+  participant W as Agent writes a plan
+  participant C as Coordinator node
+  participant R1 as Replica 1
+  participant R2 as Replica 2
+  participant R3 as Replica 3
+  participant Rd as Board reads it
+  W->>C: write at QUORUM
+  C->>R1: write
+  C->>R2: write
+  C->>R3: write
+  R1-->>C: ack
+  R2-->>C: ack
+  C-->>W: done after 2 of 3
+  Rd->>C: read at QUORUM
+  C->>R2: read
+  C->>R3: read
+  R2-->>C: newest value
+  R3-->>C: older value
+  C-->>Rd: newest of 2 of 3
+  Note over R1,R3: 2 + 2 > 3, so every read meets at least one copy of the latest write
