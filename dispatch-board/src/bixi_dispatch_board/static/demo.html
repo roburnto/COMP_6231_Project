@@ -51,11 +51,6 @@
                 <input class="form-check-input" type="checkbox" id="armed">
                 <span class="form-check-label fw-bold">Demo mode</span>
               </label>
-              <label class="d-flex align-items-center gap-2 m-0">
-                <span>Control token</span>
-                <input type="password" id="token" class="form-control form-control-sm" style="width:12em"
-                  autocomplete="off" placeholder="CONTROL_TOKEN">
-              </label>
               <label class="form-check form-switch m-0">
                 <input class="form-check-input" type="checkbox" id="force">
                 <span class="form-check-label">Allow fewer than 2 nodes up, to show QUORUM failing</span>
@@ -397,8 +392,11 @@
   async function lookup(event) {
     if (event) event.preventDefault();
     const day = document.getElementById("day").value;
-    const stations = [document.getElementById("station-a").value.trim(),
-      document.getElementById("station-b").value.trim()];
+    // An empty field uses its suggested station.
+    const stations = ["station-a", "station-b"].map(id => {
+      const input = document.getElementById(id);
+      return input.value.trim() || (input.placeholder === "Station" ? "" : input.placeholder);
+    });
     state.shard = await Promise.all(stations.map(async station => {
       if (!station || !day) return null;
       try {
@@ -634,11 +632,6 @@
   async function act(nodeId, action) {
     const node = control.status[nodeId];
     const force = document.getElementById("force").checked && action.stops_cassandra;
-    if (!document.getElementById("token").value) {
-      addLog(`${nodeId}: ${action.label} not sent. Enter the control token at the top first.`, true);
-      document.getElementById("token").focus();
-      return;
-    }
     followUntil = Date.now() + 20000;
     control.busy = true;
     renderControls();
@@ -646,7 +639,7 @@
     try {
       const response = await fetch(`${node.url}/actions/${action.name}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Control-Token": document.getElementById("token").value },
+        headers: { "Content-Type": "application/json" },
         // Clicks act at once in Demo mode, so the confirmation an action needs is sent with it.
         body: JSON.stringify({ force, confirm: action.confirm || "" }),
       });
@@ -712,7 +705,6 @@
         const box = document.getElementById("armed");
         box.checked = true;
         box.dispatchEvent(new Event("change"));
-        document.getElementById("token").focus();
       });
       hint.append("Buttons are off.", turnOn);
       rows.unshift(hint);
@@ -803,11 +795,11 @@
         option.label = r.name;
         return option;
       }));
+      // Suggest two stations as placeholders only, so the card stays empty until Find replicas.
       const a = document.getElementById("station-a");
       const b = document.getElementById("station-b");
-      if (!a.value && board.rows.length) a.value = board.rows[0].station_id;
-      if (!b.value && board.rows.length > 1) b.value = board.rows[board.rows.length - 1].station_id;
-      lookup();
+      if (board.rows.length) a.placeholder = board.rows[0].station_id;
+      if (board.rows.length > 1) b.placeholder = board.rows[board.rows.length - 1].station_id;
     } catch (error) { /* The list is only a convenience. */ }
   }
 
@@ -818,9 +810,6 @@
   document.getElementById("shard-form").addEventListener("submit", lookup);
   App.live(["cluster", "agents", "board", "ray"], apply, refresh);
   loadStations();
-  const tokenInput = document.getElementById("token");
-  tokenInput.value = storageGet("bixi-control-token");
-  tokenInput.addEventListener("input", () => storageSet("bixi-control-token", tokenInput.value));
   for (const id of ["armed", "force"]) document.getElementById(id).addEventListener("change", renderControls);
   setTimeout(controlLoop, 300);
 </script>

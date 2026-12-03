@@ -29,8 +29,12 @@ services:
     environment:
       LLM_URL: http://${NODE_IP}:11434
 
+  # Host networking would put node control on the LAN, and with no token only the tailnet policy
+  # guards it, so it listens on the machine's loopback alone.
   node-control:
     network_mode: host
+    environment:
+      CONTROL_BIND_ADDRESS: 127.0.0.1
 
   local-llm:
     network_mode: host
