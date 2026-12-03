@@ -14,6 +14,7 @@
 \usetikzlibrary{positioning, arrows.meta, shapes.geometric}
 \usepackage[hidelinks]{hyperref}
 
+\newcommand{\fillin}[1]{\textcolor{red}{[#1]}}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 \newcommand{\code}[1]{\texttt{#1}}
 \newcommand{\sref}[1]{{\small\path{#1}}}
@@ -132,7 +133,7 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
   \item[Alternative.] One central planner for the whole city, or one master that hands out work.
   \item[Why not the alternative.] A central planner is a single point of failure and a bottleneck: its node dying stops all planning, and adding nodes adds no planning capacity. With per-zone leases, every agent plans a share, a dead agent's share moves on its own, and a new agent takes a share.
   \item[Evidence.] Measured, for suspects (\sref{results/task-5/sharding-20261201T143300Z.json}): 1 agent decided 8 suspects in 54.4\,s, 2 agents in 30.3\,s, and 4 agents decided 7 in 5.0\,s, with no suspect handled twice.
-  \item[Cost.] Zones cost something: in the replay, 432 of the agents' moves were dropped because the origin zone had no free truck.
+  \item[Cost.] Zones cost something: in the 30 November replay, 432 of the agents' moves were dropped because the origin zone had no free truck.
 \end{decision}
 
 \section{Replication}
@@ -269,14 +270,14 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
   \item[Alternative.] Generate synthetic demand.
   \item[Why not the alternative.] Synthetic demand reflects our own assumptions, so a policy tuned to it can look good for the wrong reason. Real trips carry the real rush-hour pattern.
   \item[Assumptions, not sourced.] Each zone has 2 trucks of 20 bikes, plans every 10 minutes, and a move takes 10 minutes plus the straight-line distance at 20\,km/h. A station is at risk below 3 bikes or 3 docks. These are our estimates, not BIXI's figures.
-  \item[Limits.] Trips do not record starting counts or BIXI's own truck moves, so every station starts from a snapshot recorded on 11 November and counts drift. Riders who find a station empty or full are counted once and not sent elsewhere.
+  \item[Limits.] Trips do not record starting counts or BIXI's own truck moves, so every station starts from a snapshot recorded on 11 November and counts drift. Section~\ref{sec:replay-scoring} lists the other simplifications.
   \item[Evidence.] Measured, in Table~\ref{tab:replay} (\sref{results/task-5/replay-score-20261130T184134Z.json}).
   \item[Not proven yet.] One morning and one run. Greedy beats the agents on empty minutes. The agents row uses no language model, so the model's effect on outcomes has not been measured.
 \end{decision}
 
 \begin{table}[ht]
   \centering
-  \caption{Replayed rush hour, 06:00 to 10:00 on 27 August 2026, one device.}
+  \caption{Replayed rush hour, 06:00 to 10:00 on 27 August 2026, one device, run on 30 November with the earlier simulator (bikes moved at landing, no empty driving). The final rerun replaces it.}
   \label{tab:replay}
   \small
   \begin{tabularx}{\textwidth}{Yrrrr}
@@ -293,29 +294,30 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
 \subsection{How the replay scores a policy}
 \label{sec:replay-scoring}
 
-The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simulator.py}) runs each policy on its own copy of the same morning, so the only difference between rows of Table~\ref{tab:replay} is the policy.
+The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simulator.py}) runs each policy on its own copy of the same morning, so the only difference between the policies' results is the policy.
 
 \begin{enumerate}[itemsep=0.2em]
-  \item Every policy starts from the same snapshot of each station's bikes and docks, and gets the same 29,401 real trips.
-  \item The morning runs minute by minute. Each minute, trucks that have arrived unload first, the policy is asked for moves at the start of each 10-minute cycle, and then that minute's trips happen, returns before rentals.
-  \item A rental at a station with no bike, or a return to a station with no free dock, fails and is counted. The bike does not move.
-  \item Each zone has 2 trucks of 20 bikes. A move needs a free truck from its origin's zone, or it is dropped. The truck is then busy for 10 minutes of handling plus the straight-line distance at 20\,km/h.
-  \item When the truck arrives, it carries only what is really there: at most the planned bikes, the bikes left at the origin, and the free docks at the destination.
+  \item Every policy starts from the same snapshot of each station's bikes and docks, and gets the same real trips.
+  \item The morning runs minute by minute. Each minute, trucks that have arrived unload, trucks that have reached their pickup load, the policy is asked for moves at the start of each 10-minute cycle, and then that minute's trips happen, returns before rentals.
+  \item A rental at a station with no bike fails and is counted, and that trip's return never happens, since the bike never left. A return to a full station fails and is counted, and the rider docks at the nearest station with a free dock, so no bike is created or lost.
+  \item Each zone has 2 trucks of 20 bikes. A move needs a free truck from its origin's zone, or it is dropped, and the nearest free truck takes it. The truck drives empty from where it last unloaded, loads at the origin after half the 10-minute handling time, drives the straight-line distance at 20\,km/h, and unloads after the other half.
+  \item The truck loads only the bikes really at the origin when it gets there, and unloads only into free docks. Bikes that find no dock ride back to the origin.
+  \item In the agents' policy, moves awarded between zones get trucks before each zone's own moves, and an award whose station is no longer short is skipped. This order is the replay's choice: the live agents store awards beside each zone's plan, unordered.
   \item The policy sees each station as it will be once the trucks already on their way arrive, and never sees future trips.
   \item At the end of each minute the replay counts the stations with no bikes and with no docks. The totals are the empty and full station-minutes, and the failed trips are the failed rentals plus failed returns.
+  \item Each morning is scored only if every station-hour has the model's forecast, so all policies and days compare like for like.
 \end{enumerate}
 
 ``Doing nothing'' is the same replay with no moves, so it shows what the trips alone do to the stations.
 
 \begin{description}[leftmargin=0pt, labelsep=0.5em, font=\normalfont\bfseries]
-  \item[Limits.] Riders who find a station empty or full are counted once and do not try a nearby station. The starting counts come from a snapshot recorded on 11 November, while the trips are from August, because trips do not record how many bikes a station held. The trucks are simplified the same way for every policy, and the speed and handling time are settings:
+  \item[Limits.] A rider who finds a station empty does not try a nearby one, and a rider who finds one full docks at the nearest free dock however far it is. The starting counts come from a snapshot recorded on 11 November, while the trips are from August, because trips do not record how many bikes a station held. The trucks are simplified the same way for every policy, and the speed and handling time are settings:
     \begin{itemize}[itemsep=0.1em]
       \item Distance is a straight line, not a road route, at a fixed 20\,km/h (\code{REPLAY\_TRUCK\_SPEED\_KMH}).
       \item Handling takes a fixed 10 minutes, whatever the number of bikes (\code{REPLAY\_HANDLING\_MINUTES}).
-      \item Bikes leave the origin when the truck arrives at the destination, not when it loads.
-      \item A truck is free again as soon as it unloads, with no time to drive to its next pickup.
+      \item A truck does one pickup and one drop per move, with no multi-stop routes.
     \end{itemize}
-    It is a simulation of one morning, so it compares policies under the same conditions, and it is not proof of what would happen on the street.
+    It is a simulation of a few mornings, so it compares policies under the same conditions, and it is not proof of what would happen on the street.
 \end{description}
 
 \begin{decision}{A min-cost flow solver plans the moves}
@@ -396,6 +398,35 @@ The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simul
       \item In the replay, a policy sees only current counts and moves on their way, never future trips (\sref{services/replay_simulator.py:154-176}).
     \end{itemize}
   \item[Limits.] The run keeps whichever of LightGBM or the average scored better on August, then reports that score, a small bias with two fixed options. The comment at \sref{cassandra/schema.cql:80} says \code{station\_hourly\_demand} is a model input. The code does not use it as one, and that table stops at 31 July 2026 (\sref{pipeline/src/bixi_pipeline/settings.py:78}), so it holds no August data either way.
+\end{decision}
+
+\section{Where the model fits, and why test event days}
+\label{sec:flexibility}
+
+\begin{decision}{The model adds judgement on top of the solver}
+  \item[Chosen.] The model never plans a truck trip. The min-cost flow solver plans every move, one pickup and one drop per truck. The model then keeps, drops or reorders each zone's moves, picks the winner of each trade between zones from the bids, writes a plain-language reason for each move, and investigates stations that look broken. Every call has a timeout and a cost cap, and falls back to the rules if it fails.
+  \item[Alternatives.] Rules alone, such as the greedy rule, or the solver alone.
+  \item[Why not rules or the solver alone.] A rule or a solver sees only what it is given: bike counts, dock counts and an average forecast. A model can, in principle, read context a formula ignores, such as a fireworks night, a holiday, a festival, a metro outage, rain, a station flagged as broken or BIXI's own alerts, and turn it into which stations to put first while the solver still does the routing. Every choice it makes also comes with a reason a dispatcher can read and check.
+  \item[Evidence so far.] The model has made no measurable difference yet.
+    \begin{itemize}[itemsep=0.1em]
+      \item In the final replay, the agents with the model differ from the agents alone by \fillin{difference in failed trips and station-minutes, from the final rerun}.
+      \item \fillin{share from the final rerun} of awarded trades were dropped because the origin zone had no free truck, so the model's trade picks rarely change what happens.
+      \item In the 30 November replay (Table~\ref{tab:replay}), the greedy rule cut empty-station minutes more than the agents did.
+    \end{itemize}
+  \item[Not proven yet.] That the model's flexibility helps at all. Today it gets each station's name, bikes, docks, forecast and the solver's reason (\sref{services/plan_reviewer.py}), and no information about events, weather or alerts. So it has nothing a formula lacks, except the station names.
+\end{decision}
+
+\begin{decision}{Test on event days, not only ordinary mornings}
+  \item[Chosen.] Future work: replay summer evenings with a known event or holiday.
+  \item[Alternative.] Test only ordinary weekday mornings, as so far.
+  \item[Why not the alternative.] On an ordinary morning the forecast is close to right, so a fixed rule does well, and that is where a simple rule should win. On an unusual day the forecast still expects a normal day. That is where a fixed rule should do worst, and where reading context could pay off.
+  \item[What it takes.] \leavevmode
+    \begin{itemize}[itemsep=0.1em]
+      \item The trip data covers January to August 2026, so a summer event can be replayed by changing the dates and hours in \sref{scripts/eval/eval.env}.
+      \item A day is scored only with the model's forecasts. Days before August have none, so they need forecasting run for them, or \code{REPLAY\_ALLOW\_AVERAGE\_FORECASTS}, which falls back to weekday-and-hour averages.
+      \item A fair test needs a small hand-written list of events, with place and time, given to the model. Without it the model would only see demand running away from the forecast. That is about a day of work, plus a rerun.
+      \item Multi-stop truck routes belong to the solver, as a routing change, not to the model.
+    \end{itemize}
 \end{decision}
 
 \section{How AI was used to build this}
