@@ -16,14 +16,14 @@ The figures are UML, written in PlantUML like `progress/diagrams/`. They come in
 |`uml/report/deployment.puml`|Deployment|A host device runs a container engine, directly or in an optional VM. The engine runs one or more cluster nodes, each a set of containers (artifacts): Cassandra, agent, board, collector, Ray worker and overlay sidecar. Communication paths go to the other hosts over the overlay network, and over HTTPS to the feed and the hosted model|Both columns (`figure*`)|
 |`uml/report/ingestion.puml`|Activity|The map-reduce on Ray that cleans the trip files, matches stations and writes final counts once per key, in two partitions: driver and workers|One column|
 |`uml/report/sharding.puml`|Sequence|Feature 1. A key hashes to a token, the next 3 nodes clockwise hold it, and two keys land on different sets|One column|
-|`uml/report/scaling.puml`|Sequence|Feature 2. A node joins (gossip, tokens, streaming) and later leaves (decommission). Agents rebalance zones to a fair share on their own, separately from Cassandra|One column|
+|`uml/report/scaling.puml`|Sequence|Feature 2. A node joins (gossip, tokens, streaming), then its agent starts and the agents rebalance zones to a fair share. On leave (decommission) its agent stops and the others take its zones, as node control's Join and Leave do (#87)|One column|
 |`uml/report/replication-write.puml`|Sequence|Feature 3. A `QUORUM` write to replicas R1 to R3 with R3 down, and the hint replayed when it returns|One column|
 |`uml/report/replication-read.puml`|Sequence|Feature 3. A `QUORUM` read: a data read, a digest read, and read repair. Falls back to `ONE` with fewer than 2 replicas up|One column|
 |`uml/report/fault-tolerance.puml`|State machine|Feature 4. A reader moves between `QUORUM` and `ONE` (stale output), and a lease moves between free and held|One column|
 |`uml/report/lease-failover.puml`|Sequence|How agents coordinate: a lease claimed by a lightweight transaction (Paxos), renewed, then taken over after its holder dies|One column|
 |`uml/slides/our-cluster.puml`|Deployment|Our five nodes: three in Docker Desktop on the PC, one in a Debian VM on the Proxmox server (joins and leaves live) and one on the laptop, all on one Tailscale tailnet|Slides only|
 
-All figures share `uml/style.iuml`: plain UML notation, Helvetica 13, no colour, and standard stereotypes (`<<device>>`, `<<executionEnvironment>>`, `<<container>>` artifacts). `check.sh` prints the size each report figure's text prints at in PVLDB's one-column (241 pt) and two-column (506 pt) widths. Every figure prints at 7.4 pt or more at its planned width.
+All figures share `uml/style.iuml`: plain UML notation, Helvetica 13, no colour, and standard stereotypes (`<<device>>`, `<<executionEnvironment>>`, `<<container>>` artifacts). `check.sh` prints the size each report figure's text prints at in PVLDB's one-column (241 pt) and two-column (506 pt) widths. Every figure prints at 7.2 pt or more at its planned width.
 
 Rendered files go in `out/`:
 
