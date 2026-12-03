@@ -263,7 +263,7 @@ Trip and aggregate inserts use batches of at most 32 rows sharing the same parti
 
 |Setting (pass with `-e`)|Default|Purpose|
 |-|-|-|
-|`PIPELINE_TRIP_WRITE_YEARS`|`2026`|Years that write individual trip rows. Leave empty to write none|
+|`PIPELINE_TRIP_WRITE_YEARS`|Empty in `cluster/node.yml`, `2026` outside it|Years that write individual trip rows, which only the replay scorer reads. On the cluster it is empty, so loads write only the hourly summaries; set it to `2026` before a load to bring the trip rows back for the replay|
 |`PIPELINE_MAX_CHUNKS_PER_FILE`|None|Process only part of each file. Samples never change hourly counts or demand|
 |`PIPELINE_CHUNK_BYTES`|`67108864`|Size of each piece of a CSV|
 |`PIPELINE_PARTITIONS`|`16`|Number of reduce tasks|
