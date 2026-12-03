@@ -117,7 +117,15 @@
             <div class="bx-panel bx-live-sharebox" data-panel="shares">
               <div class="bx-subhead">Each node's share</div>
               <div id="sc-own" class="bx-live-shares" aria-label="Each node's share of the data"></div>
+              <div id="sc-state" class="bx-live-scstate fw-semibold" aria-live="polite"></div>
             </div>
+          </div>
+          <div class="bx-panel bx-live-levels" data-panel="levels">
+            <div class="bx-subhead">This board's reads by level, last minute</div>
+            <table class="table table-sm bx-levels mb-0">
+              <thead><tr><th>Level</th><th class="num">Succeeded</th><th class="num">Failed</th><th>Why they failed</th></tr></thead>
+              <tbody id="q-levels"></tbody>
+            </table>
           </div>
           <div class="bx-panel bx-live-zones" data-panel="zones">
             <div class="d-flex align-items-center gap-2 mb-2"><span class="bx-subhead m-0">Zones, by the agent holding them</span>
@@ -152,7 +160,6 @@
         <div class="bx-tray" data-tray="scale" hidden>
           <div class="bx-do"><span>Click:</span> at the very start of the demo, Leave the cluster on the scaling node. It takes about 100 s, so go on to the agents and sharding.</div>
           <div class="bx-watch">Watch for: the node fading out of the ring and every other share growing.</div>
-          <div id="sc-state" class="fw-semibold mb-2"></div>
           <div class="bx-controls" id="ctl-scaling"></div>
         </div>
         <div class="bx-tray" data-tray="repl" hidden>
@@ -373,6 +380,15 @@
     fail.className = "bx-figure" + (quorum.failures ? " text-down" : "");
     document.getElementById("q-window").textContent =
       `This board's own reads in the last ${view.window_seconds} s.`;
+    const levels = ["ONE", "QUORUM", "ALL"].filter(level => view.requests[level]);
+    document.getElementById("q-levels").replaceChildren(...levels.map(level => {
+      const r = view.requests[level];
+      const row = el("tr");
+      const why = Object.entries(r.errors || {}).map(([name, count]) => `${name} ${count}`).join(", ");
+      row.append(el("td", level, "fw-semibold"), el("td", String(r.successes), "num"),
+        el("td", String(r.failures), "num" + (r.failures ? " text-down" : "")), el("td", why || "–", "bx-label"));
+      return row;
+    }));
   }
 
   function showFaults() {
@@ -451,7 +467,8 @@
   function showScaleState() {
     const states = scalingStates();
     const box = document.getElementById("sc-state");
-    box.replaceChildren(...states.map(s => el("div", scaleText(s),
+    // Only a node outside the ring, joining or leaving is news: the ring already shows the rest.
+    box.replaceChildren(...states.filter(s => s.kind !== "in").map(s => el("div", scaleText(s),
       s.kind === "joining" || s.kind === "leaving" ? "text-warn" : "")));
     const agentIds = state.agents ? state.agents.agents.map(a => a.agent) : null;
     showStartChecks(states, agentIds);
