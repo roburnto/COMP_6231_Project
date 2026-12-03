@@ -1,10 +1,18 @@
-' Shared look for every figure: plain UML, Helvetica, no shadows.
+' Shared look for every figure: plain UML, one font and size, no shadows or colour.
 ' Smetana is PlantUML's built-in layout, so renders match with or without Graphviz.
+' Keep a one-column figure under about 450 px wide and a two-column one under 850 px,
+' so text stays at 7 pt or more in the PVLDB layout (check.sh prints this).
 !pragma layout smetana
 !theme plain
 skinparam defaultFontName Helvetica
 skinparam defaultFontSize 13
 skinparam shadowing false
 skinparam sequenceMessageAlign center
-skinparam nodesep 25
-skinparam ranksep 40
+skinparam sequenceReferenceAlign center
+skinparam maxMessageSize 180
+skinparam wrapWidth 300
+skinparam nodesep 20
+skinparam ranksep 30
+skinparam noteBackgroundColor white
+skinparam roundCorner 8
+hide footbox

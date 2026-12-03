@@ -1,30 +1,25 @@
 @startuml replication-read
-' UML sequence diagram of one QUORUM read, step by step: one full read and one digest, and the
-' read repair that runs when the two replicas disagree.
+' UML sequence diagram of one QUORUM read with RF 3: one data read, one digest read,
+' and read repair when they disagree. 2 + 2 > 3, so it overlaps the last QUORUM write.
 !include ../style.iuml
 
-participant "Reader\n(board or agent)" as board
-participant "Coordinator\n(any node)" as co
-participant "Replica 1" as r1
-participant "Replica 2" as r4
+participant "Reader" as rd
+participant "Coordinator" as co
+participant "R1" as r1
+participant "R2" as r2
 
-board -> co : 1. read a row at QUORUM
-co -> co : 2. token gives the replicas,\nQUORUM needs 2 of 3
-co -> r1 : 3. full data read
-co -> r4 : 3. digest read (hash only)
-r1 --> co : 4. row
-r4 --> co : 4. digest
+rd -> co : read at\nQUORUM
+co -> r1 : data read
+co -> r2 : digest read
+r1 --> co : row
+r2 --> co : digest
 alt digests match
-  co --> board : 5. row
+  co --> rd : row
 else digests differ
-  co -> r1 : 5a. full data read
-  co -> r4 : 5a. full data read
-  r1 --> co : row
-  r4 --> co : row
-  co -> co : 5b. newest write timestamp wins
-  co -> r4 : 5c. read repair: write the newest row
-  co --> board : 5d. newest row
+  co -> co : newest\ntimestamp wins
+  co -> r2 : read repair
+  co --> rd : newest row
 end
-note over board, r4 : Writes and reads each reach 2 of 3 replicas, and 2 + 2 > 3,\nso every QUORUM read overlaps the last QUORUM write.\nIf fewer than 2 replicas are up, step 2 fails with Unavailable\nand the reader retries at ONE, marking its data stale.
+note over rd, r2 : Under 2 replicas up: Unavailable;\nthe reader retries at ONE and\nmarks its output stale.
 
 @enduml

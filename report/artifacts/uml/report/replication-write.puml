@@ -1,29 +1,26 @@
 @startuml replication-write
-' UML sequence diagram of one QUORUM write, step by step: sharding by token, replication to three
-' nodes, success after two acknowledgements, and a hint replayed to the replica that was down.
+' UML sequence diagram of one QUORUM write with RF 3 while one replica is down,
+' and the hint the coordinator replays when it returns. R1 to R3 are the key's 3 replicas.
 !include ../style.iuml
 
-participant "Writer\n(collector or agent)" as col
-participant "Coordinator\n(any node)" as co
-participant "Replica 1" as r1
-participant "Replica 2" as r3
-participant "Replica 3\n(down)" as r4
+participant "Writer" as w
+participant "Coordinator" as co
+participant "R1" as r1
+participant "R2" as r2
+participant "R3\n(down)" as r3
 
-col -> co : 1. write a row at QUORUM
-co -> co : 2. hash partition key\nto a token
-co -> co : 3. token gives 3 replicas\non the ring
-par 4. send the mutation to every replica
+w -> co : write at\nQUORUM
+par
   co -> r1 : mutation
-  co -> r3 : mutation
-  co -[#gray]x r4 : mutation
+  co -> r2 : mutation
+  co -[#gray]x r3 : mutation
 end
-r1 --> co : 5. ack
-r3 --> co : 5. ack
-co -> co : 6. 2 of 3 acks = QUORUM met,\nstore a hint for replica 3
-co --> col : 7. success
-...replica 3 restarts, and gossip marks it up...
-co -> r4 : 8. replay the hint
-r4 --> co : ack
-note over r1, r4 : All 3 replicas hold the row again.\nAt ONE, step 7 would follow the first ack.
+r1 --> co : ack
+r2 --> co : ack
+co -> co : 2 of 3:\nstore hint
+co --> w : success
+... replica 3 returns ...
+co -> r3 : replay hint
+r3 --> co : ack
 
 @enduml
