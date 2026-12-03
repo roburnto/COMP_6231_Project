@@ -22,7 +22,7 @@ flowchart LR
 |Sharding|Cassandra's consistent-hashing ring places each station-day partition on 3 of the nodes|`nodetool getendpoints` gives different replica sets for different keys|
 |Replication with quorum|Replication factor 3, with writes and reads at `QUORUM` (2 of 3)|`TRACING ON` shows a `QUORUM` read contacting 2 replicas|
 |Fault tolerance|The board falls back from `QUORUM` to `ONE` with a stale marker, and Ray retries a lost training worker from a checkpoint|Stop Cassandra nodes or a Ray worker while the board and training run|
-|Horizontal scaling|Every node runs the same stack, so a fifth node joins with the same command as the others and Cassandra streams its share of the data|`nodetool status` shows token ownership before and after|
+|Horizontal scaling|Every node runs the same stack, so a node joins or leaves with one command and Cassandra streams its share of the data. In the demo all five start in the ring and node 5 leaves live|`nodetool status` shows token ownership before and after|
 |Lease failover|Agents claim zones, and nodes claim single-holder roles such as the collector, with Cassandra lightweight transactions, which use Paxos|Kill an agent or the collector holding its role, and another node takes over|
 
 ## Measured Results
@@ -203,16 +203,17 @@ A node is the same stack whatever it runs on: Docker Desktop on the PC, a laptop
 
 Ray's ports are pinned in `cluster/node.yml`: the worker uses 6380, 8076, 8090, 52365–52367 and 10002–10029 (10030–10031 are left for LightGBM's training workers, `FORECAST_LISTEN_PORT`), the head 6381, 8077, 8091, 52368–52370 and 10032–10061, and a job's driver 6382, 8078, 8092, 52371–52373 and 10062–10091, so run one job at a time per node.
 
-The demo happens at school, with replication factor 3, so it starts with three nodes and one can stop while `QUORUM` holds. A fourth joins live:
+The demo happens at school, with replication factor 3, so one node can stop while `QUORUM` holds. All five nodes start in the ring, and node 5 leaves live for the scaling step:
 
 |Node|Runs on|When|
 |-|-|-|
-|1|Docker Desktop on the PC at home, seed and Ray head|From the start|
-|2|Docker Desktop on the PC at home, beside node 1|From the start|
-|4|The laptop, at school|From the start|
-|3|The homelab's `bixi-vm` on Proxmox at home (roburnto/homelab#54)|Joins live, for the scaling step|
+|1|Docker Desktop on the PC at home, seed and Ray head|In the ring throughout|
+|2|Docker Desktop on the PC at home, beside node 1|In the ring throughout|
+|3|The homelab's `bixi-vm` on Proxmox at home (roburnto/homelab#54)|In the ring throughout|
+|4|The laptop, at school|In the ring throughout|
+|5|Docker Desktop on the PC at home, beside nodes 1 and 2|From the start, then leaves live for the scaling step|
 
-Traffic between the laptop and home goes over the tailnet, directly or through a Tailscale relay if the school network blocks direct connections, so expect higher latency than on one LAN. Load the trip data and train the forecasts before the demo, at home. Two of the three base nodes share the PC, so stopping one node is safe, but the PC or its internet link going down takes two replicas and `QUORUM` with it. A node needs about 3.5 GB with the small sizes in `cluster/lan.env.example`. Copy the trip CSVs to `data/raw/trip_history/` on every machine that runs a Ray worker.
+Traffic between the laptop and home goes over the tailnet, directly or through a Tailscale relay if the school network blocks direct connections, so expect higher latency than on one LAN. Load the trip data and train the forecasts before the demo, at home. Three of the five nodes share the PC, so stopping one node is safe, but the PC or its internet link going down can take two or three replicas of a key and `QUORUM` with it. A node needs about 3.5 GB with the small sizes in `cluster/lan.env.example`. Copy the trip CSVs to `data/raw/trip_history/` on every machine that runs a Ray worker.
 
 To start a node on the tailnet:
 
@@ -374,24 +375,19 @@ Every board also serves an Agent View at `/agents`, with its data at `/api/agent
 
 If the tender read fails, only the contract-net panel says so, and the rest still shows.
 
-Every board also serves a demo console at `/demo`, a guided live demo. The talk runs from its own slides, so the console holds only the live steps: the agents at work as the application, then the four course features in the talk's order (sharding, horizontal scaling, replication, fault tolerance). The audience sees this screen, so what to click and what to watch for, the Before you start and Setup steps, and the switch for going below 2 nodes up show only while the Presenter notes switch in the strip is on. It is off on every load, and the step numbers in the address count only the steps shown. Next and Back, the arrow keys, Page Up and Page Down, or the dots move between steps, and the step is kept in the address (`/demo#5`, `/demo#6.2` for a step's second part), so a refresh stays on the same step. Overview shows every step at once as cards. A strip on every step shows how many nodes are up, the Presenter notes and Demo mode switches and the last button's result, and the header shows the live indicator and the board's consistency level. Results such as replica lookups stay empty until their button is pressed. Open it on a node the demo does not stop, such as node 4 on the laptop.
+Every board also serves a demo console at `/demo`, a guided live demo on one screen. The talk runs from its own slides, so the console holds only the live demo: the map with the agents' truck moves, the ring, the counters (nodes up, `QUORUM` reads that worked and failed, the board's level and each node's share) and the zones by the agent holding them all stay in view. A row of feature buttons on top, "0 The agents", "1 Sharding", "2 Horizontal scaling", "3 Replication" and "4 Fault tolerance" (or the keys 0 to 4), changes only the caption, the panels outlined, and the buttons in the bar at the bottom, so a node can leave or fail while any feature is on screen. In the slide view the screen fits the window at any size, with the zones under the map, so nothing scrolls; on short windows and in Present mode the title is left out, since the pressed button names the feature. The audience sees this screen, so what to click and what to watch for, the Before you start and Setup steps, and the switch for going below 2 nodes up show only while the Presenter notes switch in the strip is on. It is off on every load. A strip shows how many nodes are up, the Presenter notes and Demo mode switches and the last button's result, and the header shows the live indicator and the board's consistency level. Open it on a node the demo does not stop, such as node 4 on the laptop.
 
-|Step|What it shows|Source|
-|-|-|-|
-|Before you start (presenter only)|Checks before the talk: nodes up, the scaling node outside the ring, one agent per node in the ring, the board at `QUORUM`. The Join button, pressed as the talk starts, and a Kill agent button for an agent left running outside the ring|The driver, the agents' heartbeats, the board and node control|
-|The agents at work: map|A street map of Montréal with every station in service, the most at risk coloured by what they run out of, and each zone's planned truck moves, from station to station, in its agent's colour|`/api/stations`, the agents' plans and the street map|
-|The agents at work: AI review and trades|Agents planning, the biggest planned moves with their reasons, trades between zones, and today's anomaly verdicts with the model that decided or rules only|`dispatch_plans`, `dispatch_tenders` and `station_anomalies`|
-|1 Sharding|Two station-days' replicas, tagged A and B on the nodes and the ring|The driver's token map|
-|2 Horizontal scaling|Nodes in the ring and agents, each node's effective ownership, whether the scaling node is in the ring, joining or leaving with a timer, and its Join and Leave buttons|The driver's token map, the agents' heartbeats and node control|
-|3 Replication|This board's `QUORUM` and `ONE` reads in the last 60 s, succeeded and failed|The board's request log|
-|4 Fault tolerance: a node fails|Nodes up, the board's level and stale marker, and the Cassandra buttons|The driver, the board and `node_registry`|
-|4 Fault tolerance: an agent dies|The zones coloured by holder with their lease countdown, and the agent buttons. Done with one node down, since claims need `QUORUM`|`zone:` leases|
-|4 Fault tolerance: a second node fails|The same figures as a node fails, with the switch for going below 2 nodes up|The driver, the board and `node_registry`|
-|4 Fault tolerance: recovery|The ring, nodes still down, the board's level, and the Start Cassandra and Start agent buttons|The driver and the board|
-|What you saw|The four features, and every button pressed|The console|
-|Setup: load trip data (presenter only)|The trip load's progress and its button, kept last, outside the demo|`node_registry`|
+|Feature button|Caption and panels|Buttons in the bar|Source|
+|-|-|-|-|
+|0 The agents|How many agents hold the zones. The ring gives way to the planned moves, each with its AI reason (pressing one shows it on the map), the latest trades between zones and the model's anomaly verdicts. The map and the moves are outlined|None|`/api/stations`, `dispatch_plans`, `dispatch_tenders`, `station_anomalies` and `zone:` leases|
+|1 Sharding|Two station-days' replicas, tagged A and B on the ring. The ring is outlined|Station A, Station B, a day and Show where they're stored|The driver's token map|
+|2 Horizontal scaling|Nodes in the ring and each node's share. The ring and counters are outlined|Join the cluster and Leave the cluster, for each node that offers them, with a timer while one runs|The driver's token map and node control|
+|3 Replication|This board's `QUORUM` reads in the last 60 s, succeeded and failed. The counters are outlined|None|The board's request log|
+|4 Fault tolerance|Nodes up, the board's level and stale marker, and lease countdowns on the zones. The ring, counters and zones are outlined|One row per node in the ring: Stop Cassandra, Start Cassandra, Kill agent, Start agent|The driver, the board and `zone:` leases|
 
-Any node with `CONTROL_ALLOW_LEAVE=true` offers Join and Leave. The stop, kill and Recovery buttons list only the nodes in the ring, and only nodes without Join until the ring is known, so a Start in Recovery never starts a join by mistake. Training is no longer a step. Its results are in `results/task-3/`.
+The presenter-only steps are Before you start (checks before the talk: every node in the ring, including the one that leaves during the demo, with a Join button for a node still outside it and a Kill agent button for an agent left running outside the ring) and Setup: load trip data, kept last, outside the demo.
+
+Any node with `CONTROL_ALLOW_LEAVE=true` offers Join and Leave. The stop, kill and start buttons list only the nodes in the ring, and only nodes without Join until the ring is known, so a Start never starts a join by mistake. Training is no longer a step. Its results are in `results/task-3/`.
 
 The map page draws the stations and truck moves over [OpenFreeMap](https://openfreemap.org)'s hosted street map, dark or light to match the page, which needs no account or key, so the board needs internet for it. The map library ships in the image. If the street map can't be reached within a few seconds, the stations show on a plain background and the page says so. Map data © OpenStreetMap contributors (ODbL), and the map shows that credit.
 
@@ -401,7 +397,7 @@ Each board announces its `NODE_IP` as `address` in `node_registry`, so the pages
 
 ### Demo controls
 
-With the `control` profile, each node also runs `node-control` (port 8095), and the console shows buttons for that node in the cards: stop or start Cassandra, kill or start the agent, stop or start the Ray worker, train forecasts and load the trip data. It accepts only that fixed list, on its own node's containers, through the Docker socket. It never offers the collector, the Ray head or any volume.
+With the `control` profile, each node also runs `node-control` (port 8095), and the console shows buttons for that node: stop or start Cassandra, kill or start the agent, stop or start the Ray worker, train forecasts and load the trip data. It accepts only that fixed list, on its own node's containers, through the Docker socket. It never offers the collector, the Ray head or any volume.
 
 - There is no token. Anyone who can reach port 8095 can press the buttons, so the tailnet policy is the only guard, and today it lets only Roberto's own devices reach that port. Never publish 8095 on a LAN or public address: `published.yml` publishes it on `127.0.0.1` only, and `lan.yml` sets `CONTROL_BIND_ADDRESS=127.0.0.1`, so on those overlays only the machine itself can use its buttons.
 - Buttons stay disabled until Demo mode is switched on, and then act at once, with no confirmation. A refused button explains why when hovered.

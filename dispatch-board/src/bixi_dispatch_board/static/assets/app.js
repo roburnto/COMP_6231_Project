@@ -17,11 +17,16 @@
   }
   // Friendly node names, so a projected page never shows an address, a hostname or a port.
   // Each board announces its node's address and label in node_registry, and setNodes records them.
-  const names = { byId: {}, byAddress: {} };
+  const names = { byId: {}, byAddress: {}, numbered: false };
+  // A page shown to an audience names nodes by number only, ignoring each node's own label.
+  function numberedNodes() {
+    names.numbered = true;
+    names.byId = {};
+  }
   function setNodes(nodes) {
     for (const n of nodes || []) {
       const c = n.capabilities || {};
-      if (c.label) names.byId[n.node_id] = c.label;
+      if (c.label && !names.numbered) names.byId[n.node_id] = c.label;
       if (c.address) names.byAddress[c.address] = n.node_id;
     }
   }
@@ -247,6 +252,6 @@
   // The theme is set before the page paints, so a dark page never flashes white.
   document.documentElement.setAttribute("data-bs-theme", storageGet("bixi-theme") || "dark");
 
-  window.App = { storageGet, storageSet, el, colour, nodeMark, time, shell, setLevel, live, setNodes, nodeId, label, scrub,
+  window.App = { storageGet, storageSet, el, colour, nodeMark, time, shell, setLevel, live, setNodes, numberedNodes, nodeId, label, scrub,
     decider, modelLabel, aiFigures, aiTable };
 })();
