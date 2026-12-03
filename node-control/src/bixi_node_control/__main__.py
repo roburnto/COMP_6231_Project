@@ -16,6 +16,7 @@ from bixi_node_control.adapters.control_http_server import ControlHttpServer
 from bixi_node_control.adapters.docker_engine import DockerEngine
 from bixi_node_control.adapters.driver_ring_view import DriverRingView
 from bixi_node_control.adapters.jsonl_audit_log import JsonlAuditLog
+from bixi_node_control.adapters.nodetool_ring_changes import NodetoolRingChanges
 from bixi_node_control.services.node_controller import NodeController, actions_for
 from bixi_node_control.settings import ControlSettings
 
@@ -34,13 +35,15 @@ def main() -> None:
     session = connection.open()
     reader = LoggedReader(session, request_log, 4)
     registry = CassandraNodeRegistry(session, reader)
+    engine = DockerEngine(settings.docker_socket)
     controller = NodeController(
         settings.node_id,
         actions_for(settings.node_number, settings.allow_leave and not settings.protected),
-        DockerEngine(settings.docker_socket),
+        engine,
         DriverRingView(session),
         JsonlAuditLog(settings.results_dir / f"console-{settings.node_number}.jsonl"),
         settings.protected,
+        changes=NodetoolRingChanges(engine),
     )
     server = ControlHttpServer((settings.bind_address, settings.port), controller)
     stop = threading.Event()
