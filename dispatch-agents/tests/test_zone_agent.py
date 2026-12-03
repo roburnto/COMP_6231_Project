@@ -7,6 +7,7 @@ from bixi_common.domain.station import Station
 from bixi_common.domain.station_status import StationStatus
 
 from bixi_dispatch_agents.domain.agent_run_report import AgentRunReport
+from bixi_dispatch_agents.domain.plan_review import PlanReview
 from bixi_dispatch_agents.domain.tender import Tender
 from bixi_dispatch_agents.domain.zone_map import ZoneMap
 from bixi_dispatch_agents.domain.zone_plan import ZonePlan
@@ -14,7 +15,9 @@ from bixi_dispatch_agents.domain.zone_reading import ZoneReading
 from bixi_dispatch_agents.ports.zone_read_error import ZoneReadError
 from bixi_dispatch_agents.services.contract_net import ContractNet
 from bixi_dispatch_agents.services.move_planner import MovePlanner
+from bixi_dispatch_agents.services.plan_reviewer import PlanReviewer
 from bixi_dispatch_agents.services.zone_agent import ZoneAgent
+from scripted_asker import ScriptedAsker
 
 NOW = datetime(2026, 11, 13, 20, 41, 7, tzinfo=UTC)
 STATIONS = [
@@ -273,3 +276,67 @@ def test_stations_are_read_again_until_found_and_then_every_hour() -> None:
     assert agent.run_once()[0].at_risk == 2
     seconds[0] = 10.0 + 3600
     assert agent.run_once()[0].at_risk == 1
+
+
+class InlineQueue:
+    """Runs a job when told to, or refuses it when full.
+
+    Attributes:
+        jobs: Queued jobs, not yet run.
+        full: Whether to refuse new jobs.
+    """
+
+    def __init__(self) -> None:
+        """Start empty and open."""
+        self.jobs: list[Callable[[], None]] = []
+        self.full = False
+
+    def submit(self, task: str, job: Callable[[], None]) -> bool:
+        """Queue a job unless full."""
+        if self.full:
+            return False
+        self.jobs.append(job)
+        return True
+
+
+class ListReviews:
+    """Keeps written reviews.
+
+    Attributes:
+        written: The plan and review of each write.
+    """
+
+    def __init__(self) -> None:
+        """Start empty."""
+        self.written: list[tuple[ZonePlan, PlanReview]] = []
+
+    def write(self, plan: ZonePlan, review: PlanReview) -> bool:
+        """Keep a review."""
+        self.written.append((plan, review))
+        return True
+
+
+def test_the_plan_is_stored_before_its_review_runs_beside_the_cycle() -> None:
+    """The cycle stores the plan with fixed move IDs and only queues the review."""
+    source = FakeSource()
+    sink = ListSink()
+    report = AgentRunReport("a", "one-device", NOW)
+    queue = InlineQueue()
+    reviews = ListReviews()
+    asker = ScriptedAsker(
+        {"moves": [{"move": 1, "keep": True, "reason": "Full gives Empty bikes."}]}
+    )
+    agent = make_agent(source, sink, report)
+    agent._reviewer = PlanReviewer(asker, reviews, report)
+    agent._queue = queue
+
+    [plan] = agent.run_once()
+
+    assert sink.plans == [plan] and plan.moves[0].move_id is not None
+    assert asker.asked == [] and len(queue.jobs) == 1
+    queue.jobs.pop()()
+    [(reviewed, review)] = reviews.written
+    assert reviewed is plan and review.moves[0].reason == "Full gives Empty bikes."
+    queue.full = True
+    agent.run_once()
+    assert report.reviews_not_queued == 1

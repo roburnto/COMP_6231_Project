@@ -107,6 +107,13 @@ CREATE TABLE IF NOT EXISTS station_pair_flows (
 );
 
 -- Truck moves planned by the dispatch agents, one partition per zone and day.
+-- A model reviews each zone's plan after it is stored, and adds to each move's row whether it
+-- keeps the move (review_verdict keep or drop), its order (review_rank, from 1, null when
+-- dropped), a plain-language reason, the model ("rules" when none answered and the solver's
+-- order stands) and the level the review was written at. They stay null until a review lands.
+-- On a keyspace created earlier, add them with ALTER TABLE dispatch_plans ADD (review_verdict
+-- text, review_rank int, review_reason text, review_model text, reviewed_at timestamp,
+-- review_consistency text).
 CREATE TABLE IF NOT EXISTS dispatch_plans (
   zone text,
   day date,
@@ -118,6 +125,12 @@ CREATE TABLE IF NOT EXISTS dispatch_plans (
   reason text,
   consistency text,
   stale boolean,
+  review_verdict text,
+  review_rank int,
+  review_reason text,
+  review_model text,
+  reviewed_at timestamp,
+  review_consistency text,
   PRIMARY KEY ((zone, day), planned_at, move_id)
 ) WITH CLUSTERING ORDER BY (planned_at DESC, move_id ASC);
 
