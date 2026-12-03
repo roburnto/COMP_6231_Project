@@ -345,6 +345,7 @@
       out.className = "bx-result";
       out.replaceChildren(...lines.map(line => el("div", line)));
     }
+    fitLevels();
   }
 
   async function lookup(event) {
@@ -465,11 +466,18 @@
     if (s.kind === "in") return `${name} is in the ring.`;
     return `${name} is outside the ring, waiting to join.`;
   }
+  // One short line under the shares, so a join or leave stays in view on every feature.
+  function shortScaleText(s) {
+    const time = s.seconds === null || s.seconds === undefined ? "" : `, ${s.seconds} s so far`;
+    if (s.kind === "leaving") return `${label(s.id)} leaving${time} (about 100 s in all)`;
+    if (s.kind === "joining") return `${label(s.id)} joining${time}`;
+    return `${label(s.id)} outside the ring`;
+  }
   function showScaleState() {
     const states = scalingStates();
     const box = document.getElementById("sc-state");
     // Only a node outside the ring, joining or leaving is news: the ring already shows the rest.
-    box.replaceChildren(...states.filter(s => s.kind !== "in").map(s => el("div", scaleText(s),
+    box.replaceChildren(...states.filter(s => s.kind !== "in").map(s => el("div", shortScaleText(s),
       s.kind === "joining" || s.kind === "leaving" ? "text-warn" : "")));
     const agentIds = state.agents ? state.agents.agents.map(a => a.agent) : null;
     showStartChecks(states, agentIds);
@@ -1193,6 +1201,7 @@
     }
     out.textContent = text;
     out.className = "bx-live-status fw-semibold" + (warn ? " text-warn" : "");
+    fitLevels();
   }
   // Trades between zones and the model's anomaly verdicts, newest first, beside the moves.
   function feedItem(main, detail, holder) {
