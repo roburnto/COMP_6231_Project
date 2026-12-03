@@ -44,6 +44,8 @@ class BoardRequestHandler(BaseHTTPRequestHandler):
             self._send_snapshot(self.server.agent_refresher.snapshot())
         elif url.path == "/api/ray":
             self._send_snapshot(self.server.ray_refresher.snapshot())
+        elif url.path == "/api/stations":
+            self._send_json(HTTPStatus.OK, self.server.refresher.stations())
         elif url.path == "/api/cluster/replicas":
             self._send_replicas(parse_qs(url.query))
         elif url.path == "/api/events":

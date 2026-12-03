@@ -212,6 +212,8 @@ services:
       RAY_ADDRESS: ${RAY_ADDRESS:-}
       # Announced so the pages can name each ring host by its node.
       NODE_IP: ${NODE_IP:-}
+      # The node's name on the pages, such as "Node 1 (PC)", shown in place of its address.
+      NODE_LABEL: ${NODE_LABEL:-}
       BOARD_FORECAST_HOUR: ${BOARD_FORECAST_HOUR:-}
       BOARD_REFRESH_SECONDS: ${BOARD_REFRESH_SECONDS:-10}
       BOARD_TOP: ${BOARD_TOP:-25}

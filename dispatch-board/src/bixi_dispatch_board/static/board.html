@@ -124,7 +124,7 @@
     try {
       const response = await fetch("/api/board", { cache: "no-store" });
       const board = await response.json();
-      if (!response.ok) { meta.textContent = board.error; return; }
+      if (!response.ok) { meta.textContent = App.scrub(board.error); return; }
       show(board);
     } catch (error) {
       meta.textContent = "Board unreachable: " + error;
@@ -140,7 +140,7 @@
       const banner = document.getElementById("banner");
       banner.hidden = !board.stale;
       banner.textContent = board.stale
-        ? "Possibly stale: the board fell back to reading at ONE." + (board.error ? ` ${board.error}` : "")
+        ? "Possibly stale: the board fell back to reading at ONE." + (board.error ? ` ${App.scrub(board.error)}` : "")
         : "";
       document.getElementById("n-empty").textContent = board.rows.filter(r => r.kind === "empty").length;
       document.getElementById("n-full").textContent = board.rows.filter(r => r.kind !== "empty").length;

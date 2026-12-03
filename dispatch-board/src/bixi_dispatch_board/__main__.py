@@ -122,6 +122,9 @@ def main() -> None:
         capabilities = {"board_port": str(settings.port)}
         if settings.node_ip is not None:
             capabilities["address"] = settings.node_ip
+        # The pages show this name in place of the address, so nothing sensitive is projected.
+        if settings.node_label is not None:
+            capabilities["label"] = settings.node_label
         RoleRunner(
             "dispatch-board",
             roles.node_id,

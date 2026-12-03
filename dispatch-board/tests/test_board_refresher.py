@@ -43,7 +43,8 @@ class FakeSource:
         if consistency in self.failing:
             raise BoardReadError("3 of 3 reads failed", requests=3, failed_requests=3)
         status = StationStatus(4, 6, True, True, True, None)
-        return BoardReading((Station("a", "A", None),), {"a": status}, {}, requests=3)
+        stations = (Station("a", "A", None, 45.5, -73.57), Station("b", "B", None))
+        return BoardReading(stations, {"a": status, "b": status}, {}, requests=3)
 
 
 def test_reads_at_quorum_for_the_current_hour() -> None:
@@ -53,7 +54,7 @@ def test_reads_at_quorum_for_the_current_hour() -> None:
 
     assert source.calls == [("QUORUM", datetime(2026, 11, 13, 20, tzinfo=UTC))]
     assert (snapshot.consistency, snapshot.stale, snapshot.error) == ("QUORUM", False, None)
-    assert [row.station_id for row in snapshot.rows] == ["a"]
+    assert [row.station_id for row in snapshot.rows] == ["a", "b"]
 
 
 def test_falls_back_to_one_and_recovers() -> None:
@@ -83,7 +84,7 @@ def test_keeps_the_last_rows_when_every_level_fails() -> None:
     kept = refresher.refresh()
 
     assert (kept.consistency, kept.stale) == ("QUORUM", True)
-    assert [row.station_id for row in kept.rows] == ["a"]
+    assert [row.station_id for row in kept.rows] == ["a", "b"]
     assert kept.failed_requests == 6
     assert refresher.snapshot() is kept
 
@@ -98,3 +99,20 @@ def test_an_empty_board_when_nothing_was_ever_read() -> None:
     data = json.loads(json.dumps(snapshot.to_dict()))
     assert data["forecast_hour"] == "2026-11-13T20:00:00+00:00"
     assert data["consistency"] is None
+
+
+def test_the_map_lists_only_stations_with_a_position_and_keeps_them_on_failure() -> None:
+    """Every in-service station with a position is on the map, and a failed refresh keeps it."""
+    source = FakeSource()
+    refresher = BoardRefresher(source, top=1, forecast_hour=None, clock=lambda: NOW)
+    assert refresher.stations()["stations"] == []
+    refresher.refresh()
+    source.failing = {"QUORUM", "ONE"}
+    refresher.refresh()
+
+    stations = refresher.stations()
+    assert stations["top"] == 1
+    assert [(s["id"], s["lat"], s["lon"], s["rank"]) for s in stations["stations"]] == [
+        ("a", 45.5, -73.57, 1)
+    ]
+    json.dumps(stations)

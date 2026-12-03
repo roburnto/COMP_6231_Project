@@ -101,6 +101,13 @@ class FakeReader:
                 lease("suspect:2026-12-01:660", "node-1", 41),
                 lease("suspect:2026-12-01:166", "node-2", 30000),
             ]
+        if "station_anomalies" in statement:
+            return [
+                SimpleNamespace(
+                    detected_at=NOW, station_id="660", kind="stuck", reason="No change for 3 h",
+                    llm=True, model="hosted:gemini",
+                )
+            ]  # fmt: skip
         return [
             tender("", posted_by="downtown", kind="bikes", station_id="s1", bikes=10,
                    posted_at=datetime(2026, 12, 1, 14, 59), awarded_to="plateau"),
@@ -138,7 +145,7 @@ class FakeReader:
         def move(at: datetime, bikes: int) -> SimpleNamespace:
             return SimpleNamespace(
                 planned_at=at, from_station_id="a", to_station_id="b", bikes=bikes,
-                consistency="QUORUM", stale=False,
+                reason="b runs out", consistency="QUORUM", stale=False,
             )  # fmt: skip
 
         return [
@@ -168,6 +175,9 @@ def test_groups_leases_trades_and_latest_plans() -> None:
     assert call["awarded_to"] == "plateau" and call["bids"][0]["cost_m"] == 812
     [plan] = view["plans"]
     assert plan["zone"] == "downtown" and [m["bikes"] for m in plan["moves"]] == [5, 3]
+    assert plan["moves"][0]["reason"] == "b runs out"
+    [anomaly] = view["anomalies"]
+    assert anomaly["station_id"] == "660" and anomaly["llm"] and anomaly["model"] == "hosted:gemini"
     assert view["consistency"] == "QUORUM" and not view["stale"]
 
 

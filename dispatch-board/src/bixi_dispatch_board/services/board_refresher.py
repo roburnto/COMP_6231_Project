@@ -4,6 +4,7 @@ import logging
 import threading
 from collections.abc import Callable
 from datetime import UTC, datetime
+from typing import Any
 
 from bixi_dispatch_board.domain.board_snapshot import BoardSnapshot
 from bixi_dispatch_board.ports.board_read_error import BoardReadError
@@ -37,6 +38,7 @@ class BoardRefresher:
         self._clock = clock
         self._lock = threading.Lock()
         self._snapshot: BoardSnapshot | None = None
+        self._stations: list[dict[str, Any]] = []
 
     def snapshot(self) -> BoardSnapshot | None:
         """Return the latest content.
@@ -46,6 +48,22 @@ class BoardRefresher:
         """
         with self._lock:
             return self._snapshot
+
+    def stations(self) -> dict[str, Any]:
+        """Return every in-service station with a position, for the map.
+
+        Returns:
+            The latest snapshot's time, and each station's ID, name, position, risk kind, rank
+            and bikes and docks now and in an hour, most at risk first.
+        """
+        with self._lock:
+            snapshot = self._snapshot
+            stations = self._stations
+        return {
+            "generated_at": None if snapshot is None else snapshot.generated_at.isoformat(),
+            "top": self._top,
+            "stations": stations,
+        }
 
     def refresh(self) -> BoardSnapshot:
         """Read and rank once, trying QUORUM first so the board recovers on its own.
@@ -68,6 +86,22 @@ class BoardRefresher:
                 logger.warning("Board read at %s failed: %s", consistency, error)
                 continue
             ranked, out_of_service, without_status = rank_stations(reading)
+            stations = [
+                {
+                    "id": row.station_id,
+                    "name": row.name,
+                    "lat": row.latitude,
+                    "lon": row.longitude,
+                    "kind": row.kind,
+                    "rank": rank,
+                    "bikes": row.bikes_available,
+                    "docks": row.docks_available,
+                    "bikes_1h": round(row.projected_bikes, 1),
+                    "docks_1h": round(row.projected_docks, 1),
+                }
+                for rank, row in enumerate(ranked, start=1)
+                if row.latitude is not None and row.longitude is not None
+            ]
             snapshot = BoardSnapshot(
                 generated_at=now,
                 forecast_hour=hour,
@@ -84,8 +118,11 @@ class BoardRefresher:
             break
         else:
             snapshot = self._failed(now, hour, requests, failures, "; ".join(errors))
+            stations = None
         with self._lock:
             self._snapshot = snapshot
+            if stations is not None:
+                self._stations = stations
         return snapshot
 
     def _failed(

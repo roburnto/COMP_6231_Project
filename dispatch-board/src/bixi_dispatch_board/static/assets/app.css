@@ -145,3 +145,61 @@ a:not(.nav-link):not(.bx-brand):not(.btn) { text-decoration: underline; text-und
 @media (prefers-reduced-motion: reduce) { .bx-live.on .bx-dot { animation: none; } }
 
 .bx-off-hint { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--bx-warn); font-weight: 600; }
+
+/* The demo console as slides: a strip with the steps, then one page per step. */
+.bx-strip { position: sticky; top: 0; z-index: 10; background: var(--tblr-bg-surface);
+  border-bottom: 1px solid var(--tblr-border-color); }
+.bx-last { min-height: 0; font-size: .9rem; padding-bottom: 6px; color: var(--tblr-secondary-color); }
+.bx-last:empty { display: none; }
+.bx-dots { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.bx-dot-btn { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--tblr-secondary-color);
+  background: transparent; padding: 0; }
+.bx-dot-btn.active { background: var(--tblr-primary); border-color: var(--tblr-primary); transform: scale(1.2); }
+.bx-dot-btn:hover { border-color: var(--tblr-body-color); }
+body:not(.deck) .bx-deck-only, body.deck .bx-grid-only { display: none !important; }
+
+.bx-slides { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); }
+.bx-slide-body { display: grid; gap: 20px; }
+.bx-title { font-size: 1.35rem; font-weight: 700; line-height: 1.15; margin: 0 0 10px; }
+.bx-kicker { color: var(--tblr-secondary-color); font-weight: 600; letter-spacing: .02em; margin-bottom: 10px; }
+.bx-lead { font-size: 1.1rem; max-width: 60ch; }
+.bx-watch { border-left: 4px solid var(--bx-warn); padding: 6px 12px; margin: 0 0 14px; font-weight: 600;
+  background: color-mix(in srgb, var(--bx-warn) 10%, transparent); border-radius: 0 6px 6px 0; }
+.bx-agenda, .bx-recap { padding-left: 1.3em; margin: 0; display: grid; gap: 4px; font-weight: 500; }
+.bx-subhead { font-size: .95rem; font-weight: 600; color: var(--tblr-secondary-color); margin: 0 0 6px; }
+.bx-feed { display: grid; gap: 8px; }
+.bx-feed-item { display: flex; gap: 10px; align-items: flex-start; }
+.bx-feed-item .bx-node { flex: none; }
+.ring-slot:empty { display: none; }
+
+body.deck .bx-slides { display: block; }
+body.deck .bx-slide { display: none; min-height: calc(100vh - 150px); }
+body.deck .bx-slide.active { display: block; }
+body.deck .bx-slide-body { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: center;
+  min-height: calc(100vh - 190px); padding: 24px 32px; gap: 40px; }
+body.deck .bx-slide-body.wide { grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); }
+body.deck .bx-title { font-size: 2.4rem; margin-bottom: 18px; }
+body.deck #s-story .bx-title { font-size: 3.2rem; }
+body.deck .bx-claim { font-size: 1.15rem; color: var(--tblr-body-color); }
+body.deck .bx-lead { font-size: 1.35rem; }
+body.deck .bx-agenda, body.deck .bx-recap { font-size: 1.2rem; gap: 8px; }
+body.deck .bx-ring { max-width: 520px; }
+@media (max-width: 900px) {
+  body.deck .bx-slide-body, body.deck .bx-slide-body.wide { grid-template-columns: 1fr; padding: 16px; gap: 20px; }
+  body.deck .bx-title { font-size: 1.8rem; }
+}
+
+/* The station map, drawn from the stations' own positions so it works offline. */
+.bx-map { width: 100%; max-height: calc(100vh - 230px); display: block; margin: 0 auto; }
+.bx-map .dot.calm { fill: var(--tblr-secondary-color); opacity: .45; }
+.bx-map .dot.short-bikes { fill: var(--bx-down); stroke: var(--tblr-bg-surface); stroke-width: 1.5; }
+.bx-map .dot.short-docks { fill: var(--bx-a); stroke: var(--tblr-bg-surface); stroke-width: 1.5; }
+.bx-map .move { opacity: .9; stroke-linecap: round; }
+.bx-map .map-empty { fill: var(--tblr-secondary-color); font-size: 16px; }
+.bx-legend { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 6px; font-weight: 500; }
+.bx-legend .sw { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 8px; vertical-align: -2px; }
+.bx-legend .sw-bikes { background: var(--bx-down); }
+.bx-legend .sw-docks { background: var(--bx-a); }
+.bx-legend .sw-calm { background: var(--tblr-secondary-color); opacity: .5; width: 8px; height: 8px; margin: 0 11px 0 3px; vertical-align: 1px; }
+.bx-legend .sw-move { border-radius: 2px; height: 4px; width: 22px; background: var(--tblr-body-color); vertical-align: 3px; }
+.bx-strip .bx-armbar { padding: 2px 8px; border-radius: 6px; }
