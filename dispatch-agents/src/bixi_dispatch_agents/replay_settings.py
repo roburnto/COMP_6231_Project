@@ -10,6 +10,8 @@ from bixi_common.domain.cassandra_config import CassandraConfig
 from bixi_common.env_values import contact_points, deployment, positive_int
 
 TRUE_VALUES = ("1", "true", "yes")
+# The policies a replay can run without a model, in the order they run.
+BASE_POLICIES = ("nothing", "greedy", "bixi-priority", "central", "agents")
 
 MONTREAL = ZoneInfo("America/Montreal")
 
@@ -45,6 +47,7 @@ class ReplaySettings:
             end_at, or empty for the one window from start_at to end_at.
         allow_average_forecasts: Whether to score a day where some station-hours fall back to
             the weekday-and-hour averages. Off by default, so every day uses the model.
+        policies: Policies to run without a model, from BASE_POLICIES, in that order.
         metro_gtfs: GTFS zip of the metro, for the BIXI-style priority baseline, or None to
             run it without its metro part.
     """
@@ -72,6 +75,7 @@ class ReplaySettings:
     days: tuple[date, ...] = ()
     metro_gtfs: Path | None = None
     allow_average_forecasts: bool = False
+    policies: tuple[str, ...] = BASE_POLICIES
 
     def accepts(self, forecast_sources: Mapping[str, int]) -> bool:
         """Whether a day's forecasts are fit to score.
@@ -162,6 +166,7 @@ class ReplaySettings:
             metro_gtfs=Path(env["REPLAY_METRO_GTFS"]) if env.get("REPLAY_METRO_GTFS") else None,
             allow_average_forecasts=env.get("REPLAY_ALLOW_AVERAGE_FORECASTS", "").strip().lower()
             in TRUE_VALUES,
+            policies=_policies(env),
         )
 
 
@@ -202,3 +207,26 @@ def _days(env: Mapping[str, str]) -> tuple[date, ...]:
     raw = env.get("REPLAY_DAYS", "")
     days = {date.fromisoformat(part.strip()) for part in raw.split(",") if part.strip()}
     return tuple(sorted(days))
+
+
+def _policies(env: Mapping[str, str]) -> tuple[str, ...]:
+    """Read the optional policies to run without a model.
+
+    Args:
+        env: Environment variables to read from.
+
+    Returns:
+        The chosen policies in BASE_POLICIES order, or all of them when REPLAY_POLICIES is
+        not set.
+
+    Raises:
+        ValueError: If a name is not one of BASE_POLICIES.
+    """
+    raw = env.get("REPLAY_POLICIES", "")
+    names = {name.strip() for name in raw.split(",") if name.strip()}
+    if not names:
+        return BASE_POLICIES
+    unknown = sorted(names - set(BASE_POLICIES))
+    if unknown:
+        raise ValueError(f"REPLAY_POLICIES has unknown policies: {', '.join(unknown)}")
+    return tuple(name for name in BASE_POLICIES if name in names)

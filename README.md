@@ -671,9 +671,38 @@ The report is written to `results/task-5/replay-score-<UTC time>.json`, one per 
 |`REPLAY_PLAN_REVIEW`|`false`|Adds `agents-reviewed`, where the hosted model reviews each zone's moves. Needs `HOSTED_LLM_MODEL` and `HOSTED_LLM_API_KEY`, and costs tokens|
 |`REPLAY_TRADE_ADVICE`|`false`|Adds `agents-ai-trades`, where the hosted model picks each contract-net winner. Needs the same keys, and costs tokens|
 |`REPLAY_DAYS`|Empty|Dates to replay, each over the local hours of `REPLAY_START` to `REPLAY_END`|
+|`REPLAY_POLICIES`|All|Comma-separated policies to run without the model, of `nothing`, `greedy`, `bixi-priority`, `central` and `agents`|
 |`REPLAY_ALLOW_AVERAGE_FORECASTS`|`false`|Scores days whose forecasts partly fall back to the weekday-and-hour averages|
 |`REPLAY_METRO_GTFS`|Empty|A GTFS zip with the metro, inside `data/raw/gtfs/` (or `GTFS_DATA_HOST_DIR`), for `bixi-priority`|
 |`AGENT_TRUCK_CAPACITY`, `AGENT_TRUCKS_PER_ZONE`, `AGENT_RISK_THRESHOLD`, `AGENT_MAX_MOVE_M`, `AGENT_CALLS_PER_ZONE`|As for the agents|The same dispatch settings as the live agents|
+
+### Running the evaluation
+
+`scripts/eval/run.sh` runs the whole evaluation from one place, with its settings in `scripts/eval/eval.env`. It is off by default: nothing runs until `EVAL_ENABLED=true`, no demo node is stopped until `EVAL_STOP_DEMO=true`, and the model is not called until `EVAL_AI=true`. Change a setting in the file, or for one run in the environment or with a flag, which wins over both:
+
+```bash
+bash scripts/eval/run.sh config                                    # print the settings, run nothing
+bash scripts/eval/run.sh replay --enable                           # replays without the model
+bash scripts/eval/run.sh replay --enable --ai --ai-days 2026-08-20 # plus the model on one morning
+bash scripts/eval/run.sh compare --enable                          # model comparison on the live ring
+bash scripts/eval/run.sh judge model-compare-<UTC time>.json --enable   # a day after compare
+```
+
+|Setting|Flag|Default|Purpose|
+|-|-|-|-|
+|`EVAL_ENABLED`|`--enable`|`false`|Lets any evaluation run|
+|`EVAL_STOP_DEMO`|`--stop-demo`|`false`|Lets `replay` stop the demo nodes running on this machine and restart them after. Without it, `replay` refuses while any run|
+|`EVAL_DAYS`, `EVAL_HOURS`|`--days`|Five August weekdays, `06:00-10:00`|Mornings to replay without the model|
+|`EVAL_POLICIES`|`--policies`|All five|Policies without the model (`REPLAY_POLICIES`)|
+|`EVAL_AI`|`--ai`, `--no-ai`|`false`|Adds the model's policies|
+|`EVAL_AI_DAYS`, `EVAL_AI_POLICIES`|`--ai-days`, `--ai-policies`|Three of the days, `review,trades`|Mornings and policies with the model, each run beside the agents alone|
+|`EVAL_COST_CAP_USD`|`--cost-cap`|`1`|Most the replay's model calls may spend|
+|`EVAL_NODES`|`--nodes`|`4`|Size of the eval cluster, at least 3|
+|`EVAL_LOAD`|`--no-load`|`true`|Loads trips, the start state and forecasts, or reuses the eval volumes of an earlier run|
+|`EVAL_TESTS`|`--no-tests`|`true`|Runs the tests and Ruff first|
+|`EVAL_PUSH_BRANCH`|`--push`|Empty|Commits the new result files to that branch, or leaves them in `results/task-5`|
+
+`replay` runs the code checked out where it is started, on a separate cluster: projects `comp6231-bixi-eval-N`, volumes `comp6231-bixi-eval_cassandra-N-data` and cluster name `comp6231-bixi-eval`, so it never writes to the demo's data. Because it uses the same container names as nodes 1 to `EVAL_NODES`, demo nodes on the same machine are drained, stopped and renamed for the run, then renamed back and restarted with their own images, even after a failure or Ctrl-C. While they are down the ring may lose `QUORUM`. It exits non-zero if fewer nodes are `UN` afterwards than before. `compare` and `judge` only read the live ring, through a running agent's network. Logs go to `~/comp6231-eval/`.
 
 ### Judging anomaly verdicts
 

@@ -611,7 +611,7 @@ def _replay_window(
             name=None if awards is None else "agents-ai-trades",
         )
 
-    policies: list[DispatchPolicy] = [
+    every: list[DispatchPolicy] = [
         NoDispatchPolicy(),
         GreedyPolicy(zones, settings.truck_capacity, settings.risk_threshold, settings.max_move_m),
         PriorityPolicy(
@@ -626,6 +626,7 @@ def _replay_window(
         ),
         agent_policy(),
     ]
+    policies = [policy for policy in every if policy.name in settings.policies]
     review_report = trade_report = None
     if ai is not None and settings.plan_review:
         review_report = AgentRunReport("replay-review", settings.deployment, start_at)

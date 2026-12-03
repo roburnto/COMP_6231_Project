@@ -130,3 +130,22 @@ def test_days_with_average_forecasts_are_refused_unless_allowed() -> None:
     assert strict.accepts({"model": 4324})
     assert not strict.accepts({"model": 4000, "average": 324})
     assert lenient.accepts({"model": 4000, "average": 324})
+
+
+def test_policies_default_to_all_and_keep_their_order() -> None:
+    """REPLAY_POLICIES picks the policies without a model, always in the same order."""
+    assert ReplaySettings.from_env(ENV).policies == (
+        "nothing",
+        "greedy",
+        "bixi-priority",
+        "central",
+        "agents",
+    )
+    chosen = ReplaySettings.from_env(ENV | {"REPLAY_POLICIES": "agents, nothing"})
+    assert chosen.policies == ("nothing", "agents")
+
+
+def test_unknown_policies_are_refused() -> None:
+    """A misspelt policy fails at start, instead of silently running fewer."""
+    with pytest.raises(ValueError, match="greedi"):
+        ReplaySettings.from_env(ENV | {"REPLAY_POLICIES": "greedi"})
