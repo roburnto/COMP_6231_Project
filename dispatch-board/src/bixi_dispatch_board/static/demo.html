@@ -87,7 +87,6 @@
             <li><span class="sw sw-docks"></span>Out of docks soon</li>
             <li><span class="sw sw-move"></span>Truck move, in its agent's colour</li>
           </ul>
-          <div class="bx-live-reason" id="live-reason"></div>
           <div class="bx-label" id="map-note"></div>
           <div class="bx-label" id="map-basemap"></div>
           <div class="bx-live-log mt-2" data-panel="log">
@@ -96,67 +95,78 @@
           </div>
         </div>
         <div class="bx-live-side">
+          <div class="bx-panel bx-live-counters" data-panel="counters">
+            <div><div class="bx-figure" id="ft-up">–</div><div class="bx-label">nodes up</div></div>
+            <div><div class="bx-figure text-up" id="q-ok">–</div><div class="bx-label">QUORUM reads OK</div></div>
+            <div><div class="bx-figure" id="q-fail">–</div><div class="bx-label">QUORUM reads failed</div></div>
+            <div><div class="bx-figure" id="ft-level">–</div><div class="bx-label">board reads at</div></div>
+            <div class="bx-label bx-live-window" id="q-window"></div>
+          </div>
+          <div class="bx-panel bx-live-work" data-panel="work">
+            <h3 class="bx-subhead" id="move-list-head">Planned moves, biggest first</h3>
+            <ol class="bx-moves" id="move-list" aria-label="Planned truck moves"></ol>
+            <div class="bx-live-feeds">
+              <div><h3 class="bx-subhead">Trades between zones</h3><div id="w-tenders" class="bx-feed"></div></div>
+              <div><h3 class="bx-subhead">What the model found</h3><div id="w-verdicts" class="bx-feed"></div></div>
+            </div>
+          </div>
           <div class="bx-live-top">
             <div class="bx-panel bx-live-ring" data-panel="ring">
               <div class="ring-slot"></div>
             </div>
-              <div class="bx-panel bx-live-counters" data-panel="counters">
-                <div><div class="bx-figure" id="ft-up">–</div><div class="bx-label">nodes up</div></div>
-                <div><div class="bx-figure text-up" id="q-ok">–</div><div class="bx-label">QUORUM reads OK</div></div>
-                <div><div class="bx-figure" id="q-fail">–</div><div class="bx-label">QUORUM reads failed</div></div>
-                <div><div class="bx-figure" id="ft-level">–</div><div class="bx-label">board reads at</div></div>
-                <div class="bx-label bx-live-window" id="q-window"></div>
-                <div id="sc-own" class="bx-live-shares" aria-label="Each node's share of the data"></div>
-              </div>
+            <div class="bx-panel bx-live-sharebox" data-panel="shares">
+              <div class="bx-subhead">Each node's share</div>
+              <div id="sc-own" class="bx-live-shares" aria-label="Each node's share of the data"></div>
+            </div>
           </div>
           <div class="bx-panel bx-live-zones" data-panel="zones">
             <div class="d-flex align-items-center gap-2 mb-2"><span class="bx-subhead m-0">Zones, by the agent holding them</span>
               <span id="agents" class="d-flex flex-wrap gap-1"></span></div>
             <div id="zones" class="bx-zones"></div>
           </div>
-          <div class="bx-live-actions">
-            <div class="bx-tray" data-tray="agents">
-              <div class="bx-do"><span>Click:</span> nothing. Read one move's AI reason aloud from under the map.</div>
-              <div class="bx-watch">Watch for: the truck moves on the map, in each agent's colour.</div>
-            </div>
-            <div class="bx-tray" data-tray="shard" hidden>
-              <div class="bx-do"><span>Click:</span> Show where they're stored. Empty boxes use the suggested stations.</div>
-              <div class="bx-watch">Watch for: two different sets of 3 nodes on the ring.</div>
-              <form id="shard-form" class="d-flex flex-wrap align-items-center gap-2">
-                <label class="d-flex align-items-center gap-1 m-0"><span class="bx-tag a">Station A</span>
-                  <input id="station-a" list="stations" class="form-control form-control-sm" style="width:7em"
-                    placeholder="Number" aria-label="Station A"></label>
-                <label class="d-flex align-items-center gap-1 m-0"><span class="bx-tag b">Station B</span>
-                  <input id="station-b" list="stations" class="form-control form-control-sm" style="width:7em"
-                    placeholder="Number" aria-label="Station B"></label>
-                <input id="day" type="date" class="form-control form-control-sm" style="width:auto" aria-label="Day">
-                <button class="btn btn-primary">Show where they're stored</button>
-              </form>
-              <datalist id="stations"></datalist>
-              <div id="shard-out" class="bx-result bx-label mt-2"></div>
-              <p class="bx-label mt-1 mb-0">The nodes are drawn evenly around the ring, but each one owns many small ranges
-                spread all the way round. So the lines, not how close a diamond sits to a node, show where the copies are.</p>
-            </div>
-            <div class="bx-tray" data-tray="scale" hidden>
-              <div class="bx-do"><span>Click:</span> at the very start of the demo, Leave the cluster on the node that joined during the talk. It takes about 100 s, so go on to the agents and sharding.</div>
-              <div class="bx-watch">Watch for: the node fading out of the ring and every other share growing.</div>
-              <div id="sc-state" class="fw-semibold mb-2"></div>
-              <div class="bx-controls" id="ctl-scaling"></div>
-            </div>
-            <div class="bx-tray" data-tray="repl" hidden>
-              <div class="bx-do"><span>Click:</span> nothing. Point at the QUORUM counters.</div>
-              <div class="bx-watch">Watch for: thousands of QUORUM reads, and how few failed, even while a node left.</div>
-            </div>
-            <div class="bx-tray" data-tray="fault" hidden>
-              <div class="bx-do"><span>Click:</span> Stop Cassandra on one node (not the seed). Then Kill agent on any node while only one is down. Then Stop Cassandra on a second node. Then Start them again, second node first, and Start the agent.</div>
-              <div class="bx-watch">Watch for: the board staying at QUORUM with one node down, the dead agent's zones changing colour within about 30 s, then failures and ONE with two down, and everything back after the restarts.</div>
-              <div class="bx-controls" id="ctl-fault"></div>
-              <label class="form-check form-switch mt-2 mb-0 bx-presenter">
-                <input class="form-check-input" type="checkbox" id="force">
-                <span class="form-check-label">Allow fewer than 2 nodes up (never needed in the demo)</span>
-              </label>
-            </div>
-          </div>
+        </div>
+      </div>
+      <div class="bx-live-actions">
+        <div class="bx-tray" data-tray="agents">
+          <div class="bx-do"><span>Click:</span> nothing, or press a move to show it on the map. Read one move's AI reason aloud.</div>
+          <div class="bx-watch">Watch for: the truck moves on the map in each agent's colour, and each move's reason in the list.</div>
+        </div>
+        <div class="bx-tray" data-tray="shard" hidden>
+          <div class="bx-do"><span>Click:</span> Show where they're stored. Empty boxes use the suggested stations.</div>
+          <div class="bx-watch">Watch for: two different sets of 3 nodes on the ring.</div>
+          <form id="shard-form" class="d-flex flex-wrap align-items-center gap-2">
+            <label class="d-flex align-items-center gap-1 m-0"><span class="bx-tag a">Station A</span>
+              <input id="station-a" list="stations" class="form-control form-control-sm" style="width:7em"
+                placeholder="Number" aria-label="Station A"></label>
+            <label class="d-flex align-items-center gap-1 m-0"><span class="bx-tag b">Station B</span>
+              <input id="station-b" list="stations" class="form-control form-control-sm" style="width:7em"
+                placeholder="Number" aria-label="Station B"></label>
+            <input id="day" type="date" class="form-control form-control-sm" style="width:auto" aria-label="Day">
+            <button class="btn btn-primary">Show where they're stored</button>
+          </form>
+          <datalist id="stations"></datalist>
+          <div id="shard-out" class="bx-result bx-label mt-2"></div>
+          <p class="bx-label bx-shard-note mt-1 mb-0">The nodes are drawn evenly around the ring, but each one owns many small ranges
+            spread all the way round. So the lines, not how close a diamond sits to a node, show where the copies are.</p>
+        </div>
+        <div class="bx-tray" data-tray="scale" hidden>
+          <div class="bx-do"><span>Click:</span> at the very start of the demo, Leave the cluster on the node that joined during the talk. It takes about 100 s, so go on to the agents and sharding.</div>
+          <div class="bx-watch">Watch for: the node fading out of the ring and every other share growing.</div>
+          <div id="sc-state" class="fw-semibold mb-2"></div>
+          <div class="bx-controls" id="ctl-scaling"></div>
+        </div>
+        <div class="bx-tray" data-tray="repl" hidden>
+          <div class="bx-do"><span>Click:</span> nothing. Point at the QUORUM counters.</div>
+          <div class="bx-watch">Watch for: thousands of QUORUM reads, and how few failed, even while a node left.</div>
+        </div>
+        <div class="bx-tray" data-tray="fault" hidden>
+          <div class="bx-do"><span>Click:</span> Stop Cassandra on one node (not the seed). Then Kill agent on any node while only one is down. Then Stop Cassandra on a second node. Then Start them again, second node first, and Start the agent.</div>
+          <div class="bx-watch">Watch for: the board staying at QUORUM with one node down, the dead agent's zones changing colour within about 30 s, then failures and ONE with two down, and everything back after the restarts.</div>
+          <div class="bx-controls" id="ctl-fault"></div>
+          <label class="form-check form-switch mt-2 mb-0 bx-presenter">
+            <input class="form-check-input" type="checkbox" id="force">
+            <span class="form-check-label">Allow fewer than 2 nodes up (never needed in the demo)</span>
+          </label>
         </div>
       </div>
     </section>
@@ -322,7 +332,7 @@
       const shared = a.replicas.filter(r => inB.has(r)).length;
       const differ = a.replicas.length - shared;
       lines.push(differ === 0 ? "Both landed on the same 3 nodes this time. Try another station."
-        : `${differ} of the ${a.replicas.length} nodes holding B are different from A's, so the two are spread out.`);
+        : `${differ} of the ${a.replicas.length} nodes holding B ${differ === 1 ? "is" : "are"} different from A's, so the two are spread out.`);
     }
     if (lines.length) {
       out.className = "bx-result";
@@ -593,7 +603,7 @@
       }
       line.append(el("span", App.scrub(container.status) + (container.exit_code && !container.running ? ` (exit ${container.exit_code})` : ""), "state"));
       if (node.protected && names.some(name => name.startsWith("cassandra"))) {
-        line.append(el("span", "Seed and Ray head: never stopped", "state"));
+        line.append(el("span", "Seed: never stopped", "state"));
       }
       rows.push(line);
     }
@@ -660,7 +670,7 @@
     } catch (error) { /* The map keeps its last stations. */ }
     mapLoading = false;
     drawMap();
-    showReason();
+    showFeeds();
   }
   function stationName(id) {
     const s = mapStations && mapStations.stations.find(x => x.id === id);
@@ -1164,14 +1174,34 @@
     out.textContent = text;
     out.className = "bx-live-status fw-semibold" + (warn ? " text-warn" : "");
   }
-  // The top move's reason, from the model's review or the planner, read aloud during the story.
-  function showReason() {
-    const out = document.getElementById("live-reason");
-    const move = mapMoveList.find(m => m.reason && m.ai && !m.dropped) || mapMoveList.find(m => m.reason && !m.dropped);
-    out.replaceChildren();
-    if (!move) return;
-    out.append(el("span", `${move.bikes} bikes, ${move.from.name} to ${move.to.name}: `, "fw-semibold"),
-      `${App.scrub(move.reason)} (${move.ai ? `AI review by ${move.model}` : "the planner's rules"})`);
+  // Trades between zones and the model's anomaly verdicts, newest first, beside the moves.
+  function feedItem(main, detail, holder) {
+    const item = el("div", null, "bx-feed-item");
+    if (holder) item.append(nodeMark(holder));
+    const text = el("div");
+    text.append(el("div", main, "fw-semibold"));
+    if (detail) text.append(el("div", detail, "bx-label small"));
+    item.append(text);
+    return item;
+  }
+  function showFeeds() {
+    const view = state.agents;
+    if (!view) return;
+    const holders = Object.fromEntries(view.zones.map(z => [z.zone, z.holder]));
+    const tenders = view.tenders || [];
+    document.getElementById("w-tenders").replaceChildren(...(view.tenders_error ? [el("div", "Trades can't be read right now.", "bx-label")]
+      : tenders.length ? tenders.slice(0, 3).map(t => feedItem(
+        `${t.posted_by} needs ${t.bikes} ${t.kind === "bikes" ? "bikes" : "docks"} at ${stationName(t.station_id)}`,
+        t.awarded_to ? `Won by ${t.awarded_to}, ${t.bids.length} bid${t.bids.length === 1 ? "" : "s"}. `
+          + (t.award_model ? `Chosen by ${App.modelLabel(t.award_model)}` : "Chosen by the rules")
+          + (t.award_reason ? `: ${App.scrub(t.award_reason)}` : "")
+          : `Open, ${t.bids.length} bid${t.bids.length === 1 ? "" : "s"} so far`, holders[t.posted_by]))
+      : [el("div", "No trades in the last 20 minutes.", "bx-label")]));
+    const anomalies = view.anomalies || [];
+    document.getElementById("w-verdicts").replaceChildren(...(view.anomalies === null ? [el("div", "Can't be read right now.", "bx-label")]
+      : anomalies.length ? anomalies.slice(0, 2).map(a => feedItem(`${stationName(a.station_id)}: ${a.kind}`,
+        `${App.scrub(a.reason || "")} (${a.llm ? modelName(a.model) : "rules only"})`))
+      : [el("div", "No broken stations found today.", "bx-label")]));
   }
   // "hosted:google/gemini-3.5-flash-lite" reads as "gemini-3.5-flash-lite".
   function modelName(model) {
@@ -1298,6 +1328,9 @@
     document.getElementById("step-count").textContent = `${current + 1} / ${slides.length}`;
     // With the presenter notes off there is one page, so the step controls go away.
     document.body.classList.toggle("bx-single", slides.length === 1);
+    // One page has no Overview button, so a saved Overview would leave no way back.
+    if (slides.length === 1 && !document.body.classList.contains("deck")) setView(true);
+    fitStage();
     updateStepButtons();
     placeRing();
     resizeMap();
@@ -1317,11 +1350,22 @@
       drawRing();
     }
   }
+  // The live screen fills the window below the header and strip, so nothing on it scrolls.
+  function fitStage() {
+    const stage = document.getElementById("s-live");
+    const fit = document.body.classList.contains("deck") && slides[current] === stage;
+    document.documentElement.classList.toggle("bx-fit", fit);
+    if (!fit) return;
+    const top = stage.getBoundingClientRect().top + window.scrollY;
+    document.documentElement.style.setProperty("--bx-stage-top", `${Math.round(top)}px`);
+    resizeMap();
+  }
   function setView(deck) {
     document.body.classList.toggle("deck", deck);
     document.getElementById("view-deck").setAttribute("aria-pressed", String(deck));
     document.getElementById("view-grid").setAttribute("aria-pressed", String(!deck));
     storageSet("bixi-demo-view", deck ? "" : "grid");
+    fitStage();
     placeRing();
     resizeMap();
   }
@@ -1344,13 +1388,18 @@
   }
   document.addEventListener("keydown", event => {
     if (event.key === "Escape" && selectedMove) { pickMove(null); return; }
-    if (!document.body.classList.contains("deck") || event.altKey || event.ctrlKey || event.metaKey) return;
+    const typing = event.target.closest("input:not([type=checkbox]), select, textarea");
+    const deck = document.body.classList.contains("deck");
+    // The feature keys work in both views, wherever the live screen is visible.
+    if (/^[0-4]$/.test(event.key) && !typing && !event.altKey && !event.ctrlKey && !event.metaKey
+      && (!deck || slides[current].id === "s-live")) {
+      setFocus(["agents", "shard", "scale", "repl", "fault"][Number(event.key)]);
+      return;
+    }
+    if (!deck || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.target.closest("input, select, textarea")) return;
     const keys = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 };
     if (event.key in keys) { event.preventDefault(); step(keys[event.key]); }
-    else if (/^[0-4]$/.test(event.key) && slides[current].id === "s-live") {
-      setFocus(["agents", "shard", "scale", "repl", "fault"][Number(event.key)]);
-    }
     else if (event.key === " " && !event.target.closest("button")) { event.preventDefault(); step(1); }
     else if (event.key === "Home") showSlide(0, true);
     else if (event.key === "End") showSlide(slides.length - 1, true);
@@ -1361,7 +1410,7 @@
     drawRing();
     showStrip();
     drawMap();
-    showReason();
+    showFeeds();
     showLevel();
     showShard();
     showQuorum();
@@ -1448,6 +1497,10 @@
   showSlide(stepFromHash(), false);
   document.getElementById("prev").addEventListener("click", () => step(-1));
   document.getElementById("next").addEventListener("click", () => step(1));
+  // The header and strip change height when they wrap or show a result, so the live screen refits.
+  new ResizeObserver(fitStage).observe(document.getElementById("strip"));
+  new ResizeObserver(fitStage).observe(document.getElementById("shell"));
+  window.addEventListener("resize", fitStage);
   document.getElementById("view-deck").addEventListener("click", () => setView(true));
   document.getElementById("view-grid").addEventListener("click", () => setView(false));
   // Today in Montreal, since station-days use the local day.
