@@ -181,35 +181,6 @@ def main() -> None:
     asker = ModelAsker(guard, metrics)
     ai_queue = AiQueue(metrics, settings.ai_workers, settings.ai_queue_size)
     ai_queue.start(stop)
-    contract_net = ContractNet(
-        CassandraTenderStore(session, reader, settings.tender_ttl_seconds),
-        report,
-        settings.truck_capacity,
-        settings.max_move_m,
-        settings.calls_per_zone,
-        settings.cycle_seconds,
-        settings.tender_ttl_seconds,
-        # Without a model the nearest bid wins at once, with no cycle spent waiting.
-        awards=TradeAwards(
-            AskerTradeAdvisor(asker),
-            ai_queue,
-            timedelta(seconds=settings.ai_timeout_seconds + settings.cycle_seconds),
-        )
-        if asker.enabled
-        else None,
-    )
-    zone_source = CassandraZoneSource(session, reader)
-    agent = ZoneAgent(
-        zone_source,
-        leases,
-        planner,
-        CassandraPlanSink(session, reader),
-        contract_net,
-        zone_map,
-        report,
-        settings.cycle_seconds,
-        settings.forecast_hour,
-    )
     AiMetricsPublisher(
         settings.agent_id,
         CassandraAiMetricsStore(session, reader),
@@ -226,6 +197,14 @@ def main() -> None:
         settings.calls_per_zone,
         settings.cycle_seconds,
         settings.tender_ttl_seconds,
+        # Without a model the nearest bid wins at once, with no cycle spent waiting.
+        awards=TradeAwards(
+            AskerTradeAdvisor(asker),
+            ai_queue,
+            timedelta(seconds=settings.ai_timeout_seconds + settings.cycle_seconds),
+        )
+        if asker.enabled
+        else None,
     )
     zone_source = CassandraZoneSource(session, reader)
     agent = ZoneAgent(
