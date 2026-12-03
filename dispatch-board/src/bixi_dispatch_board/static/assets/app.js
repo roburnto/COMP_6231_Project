@@ -71,6 +71,78 @@
     if (options.down) mark.append(el("span", "DOWN", "bx-tag down"));
     return mark;
   }
+  // Who chose a trade or ordered a plan: a model, shown by its short name, or the rules.
+  function decider(model) {
+    const badge = el("span", model ? "AI" : "Rule", "bx-ai" + (model ? "" : " rule"));
+    badge.title = model ? `Chosen by ${String(model).split(/[:/]/).pop()}` : "Chosen by the rules";
+    return badge;
+  }
+  function modelLabel(model) {
+    return model ? String(model).split(/[:/]/).pop() : "";
+  }
+  // The agents' model use: totals across the cluster as figures, then one row per agent.
+  function money(usd) {
+    return usd === null || usd === undefined ? "–" : usd < 0.01 && usd > 0 ? "< $0.01" : `$${usd.toFixed(2)}`;
+  }
+  function percent(rate) {
+    return rate === null || rate === undefined ? "–" : `${Math.round(rate * 100)}%`;
+  }
+  function wait(ms) {
+    return ms === null || ms === undefined ? "–" : `${(ms / 1000).toFixed(1)} s`;
+  }
+  function aiFigures(ai) {
+    const t = (ai && ai.totals) || {};
+    const figure = (label, value, hint) => {
+      const box = el("div", null, "col-6 col-md-3");
+      box.append(el("div", label, "bx-label"), el("div", value, "bx-figure-sm"));
+      if (hint) box.title = hint;
+      return box;
+    };
+    const row = el("div", null, "row g-3");
+    row.append(
+      figure("Model calls a minute", ai ? String(t.calls_last_minute ?? 0) : "–", "Across every agent reporting now"),
+      figure("Tokens a minute", ai ? Number(t.tokens_last_minute ?? 0).toLocaleString() : "–"),
+      figure("Cost today", ai ? money(t.cost_usd) : "–"),
+      figure("Fell back to rules", ai ? percent(t.fallback_rate) : "–",
+        "Share of questions the rules answered because no model answered in time"));
+    return row;
+  }
+  function aiTable(ai) {
+    const table = el("table", null, "table table-sm table-vcenter card-table mb-0");
+    const head = el("thead");
+    const hr = el("tr");
+    for (const [name, num] of [["Agent"], ["Model"], ["Calls/min", 1], ["Tokens/min", 1], ["Typical wait", 1],
+      ["Cost today", 1], ["Rules fallback", 1]]) hr.append(el("th", name, num ? "num" : null));
+    head.append(hr);
+    const body = el("tbody");
+    const agents = (ai && ai.agents) || [];
+    if (!agents.length) {
+      const td = el("td", ai ? "No model use recorded today" : "Model use can't be read right now", "bx-label");
+      td.colSpan = 7;
+      const tr = el("tr");
+      tr.append(td);
+      body.append(tr);
+    }
+    for (const a of agents) {
+      const tr = el("tr", null, a.reporting ? null : "text-secondary");
+      const who = el("td");
+      who.append(nodeMark(a.agent));
+      if (!a.reporting) who.append(el("span", " not reporting", "bx-label small"));
+      const model = el("td");
+      model.append(el("span", a.model ? modelLabel(a.model) : "–"));
+      if (a.breaker_open) model.append(el("span", " paused after errors", "text-warn small"));
+      tr.append(who, model,
+        el("td", a.reporting ? String(a.calls_last_minute) : "–", "num"),
+        el("td", a.reporting ? Number(a.tokens_last_minute).toLocaleString() : "–", "num"),
+        el("td", wait(a.p50_ms), "num"), el("td", money(a.cost_usd), "num"),
+        el("td", percent(a.fallback_rate), "num"));
+      body.append(tr);
+    }
+    table.append(head, body);
+    const box = el("div", null, "table-responsive");
+    box.append(table);
+    return box;
+  }
   function time(iso) {
     return iso ? new Date(iso).toLocaleTimeString() : "–";
   }
@@ -175,5 +247,6 @@
   // The theme is set before the page paints, so a dark page never flashes white.
   document.documentElement.setAttribute("data-bs-theme", storageGet("bixi-theme") || "dark");
 
-  window.App = { storageGet, storageSet, el, colour, nodeMark, time, shell, setLevel, live, setNodes, nodeId, label, scrub };
+  window.App = { storageGet, storageSet, el, colour, nodeMark, time, shell, setLevel, live, setNodes, nodeId, label, scrub,
+    decider, modelLabel, aiFigures, aiTable };
 })();

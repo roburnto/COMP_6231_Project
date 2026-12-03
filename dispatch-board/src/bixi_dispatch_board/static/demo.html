@@ -86,7 +86,7 @@
             <li><span class="sw sw-docks"></span>Out of docks soon</li>
             <li><span class="sw sw-move"></span>Truck move</li>
           </ul>
-          <h3 class="bx-subhead mt-3">Planned moves, biggest first</h3>
+          <h3 class="bx-subhead mt-3" id="move-list-head">Planned moves, biggest first</h3>
           <ol class="bx-moves" id="move-list" aria-label="Planned truck moves"></ol>
           <div class="bx-label mt-2" id="map-note"></div>
           <div class="bx-label mt-1" id="map-basemap"></div>
@@ -113,6 +113,8 @@
             <div class="col-12"><div class="bx-label">Broken stations checked today</div>
               <div id="w-anomalies" class="fw-semibold">–</div></div>
           </div>
+          <h3 class="bx-subhead mt-4">The model, across every agent</h3>
+          <div id="w-ai"></div>
         </div>
         <div class="stage">
           <h3 class="bx-subhead">Latest truck moves</h3>
@@ -950,7 +952,13 @@
       MAP_ALL_MOVES_ZOOM, 0.9];
     const strong = ["interpolate", ["linear"], ["zoom"], MAP_ZONE_ZOOM - 0.2, 0.25, MAP_ZONE_ZOOM + 0.2, 0.9];
     mapView.bxOpacity = { "": strong, "-minor": faint };
-    for (const [suffix, filter, opacity] of [["", ["get", "major"], strong], ["-minor", ["!", ["get", "major"]], faint]]) {
+    const kept = ["!", ["get", "dropped"]];
+    // Moves the AI review dropped stay as thin dashed lines, so the audience sees what it cut.
+    mapView.addLayer({ id: "bx-moves-dropped", type: "line", source: "bx-moves", filter: ["get", "dropped"],
+      paint: { "line-color": cssColour("var(--tblr-secondary-color)"), "line-width": 1.5, "line-opacity": 0.6,
+        "line-dasharray": [2, 2] } });
+    for (const [suffix, filter, opacity] of [["", ["all", ["get", "major"], kept], strong],
+      ["-minor", ["all", ["!", ["get", "major"]], kept], faint]]) {
       const minzoom = 0;
       mapView.addLayer({ id: "bx-moves-casing" + suffix, type: "line", source: "bx-moves", filter, minzoom,
         layout: { "line-cap": "round", "line-join": "round" },
@@ -981,6 +989,8 @@
         "line-opacity": 0.55, "line-dasharray": [2, 1.5] } });
     // Wide, invisible copies of the moves and the stations at risk, so the pointer or a finger
     // doesn't have to land exactly on a thin line to show what it is.
+    mapView.addLayer({ id: "bx-trades-hit", type: "line", source: "bx-trades", maxzoom: MAP_ZONE_ZOOM,
+      paint: { "line-color": "#000", "line-width": 16, "line-opacity": 0.01 } });
     mapView.addLayer({ id: "bx-moves-hit", type: "line", source: "bx-moves",
       paint: { "line-color": "#000", "line-width": 18, "line-opacity": 0.01 } });
     // The number of bikes on each move, where the street map's fonts are available.
@@ -999,19 +1009,21 @@
       mapView.bxHover = true;
       const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10, maxWidth: "22rem" });
       // A station takes priority over a move under the pointer, since it is the smaller target.
-      const under = event => mapView.queryRenderedFeatures(event.point, { layers: ["bx-risky-hit", "bx-moves-hit"] })[0];
+      const under = event => mapView.queryRenderedFeatures(event.point,
+        { layers: ["bx-risky-hit", "bx-trades-hit", "bx-moves-hit"] })[0];
+      const noteFor = hit => hit.layer.id === "bx-risky-hit" ? stationNote(hit.properties)
+        : hit.layer.id === "bx-trades-hit" ? tradeNote(hit.properties) : moveNote(hit.properties);
       mapView.on("mousemove", event => {
         const hit = under(event);
         mapView.getCanvas().style.cursor = hit ? "pointer" : "";
         if (!hit) { popup.remove(); return; }
-        popup.setLngLat(event.lngLat).setDOMContent(hit.layer.id === "bx-risky-hit"
-          ? stationNote(hit.properties) : moveNote(hit.properties)).addTo(mapView);
+        popup.setLngLat(event.lngLat).setDOMContent(noteFor(hit)).addTo(mapView);
       });
       // A click or a tap picks a move, explains a station, or clears the pick on empty map.
       mapView.on("click", event => {
         const hit = under(event);
-        if (hit && hit.layer.id === "bx-risky-hit") {
-          popup.setLngLat(event.lngLat).setDOMContent(stationNote(hit.properties)).addTo(mapView);
+        if (hit && hit.layer.id !== "bx-moves-hit") {
+          popup.setLngLat(event.lngLat).setDOMContent(noteFor(hit)).addTo(mapView);
         } else {
           popup.remove();
           pickMove(hit ? hit.properties.key : null, { fly: false });
@@ -1031,7 +1043,25 @@
     const route = el("div", null, "bx-map-route");
     route.append(el("div", `From ${move.from}`), el("div", `To ${move.to}`));
     note.append(route, el("div", `Planned by the agent on ${move.agent}`, "bx-label small"));
+    if (move.dropped) note.append(el("div", `Dropped by ${reviewer(move)}`, "text-down fw-semibold small"));
+    else if (move.rank) note.append(el("div", `Review: do this ${ordinal(move.rank)}`, "fw-semibold small"));
     if (move.reason) note.append(el("div", App.scrub(move.reason), "bx-label small mt-1"));
+    if (move.model) {
+      const by = el("div", null, "d-flex align-items-center gap-2 bx-label small mt-1");
+      by.append(`Reviewed by ${reviewer(move)}`, App.decider(move.ai ? move.model : null));
+      if (move.read) by.append(readBadge(move.read));
+      note.append(by);
+    }
+    return note;
+  }
+  function tradeNote(trade) {
+    const note = el("div", null, "bx-map-note");
+    const head = el("div", null, "d-flex align-items-center gap-2 fw-bold");
+    head.append(`${trade.giver} gives ${trade.taker} ${trade.bikes} ${trade.kind === "docks" ? "docks" : "bikes"}`,
+      App.decider(trade.model));
+    note.append(head, el("div", trade.model ? `Chosen by ${App.modelLabel(trade.model)}` : "Chosen by the rules: the nearest bid wins",
+      "bx-label small"));
+    if (trade.reason) note.append(el("div", App.scrub(trade.reason), "small mt-1"));
     return note;
   }
   function stationNote(station) {
@@ -1101,21 +1131,20 @@
     const planned = ((state.agents && state.agents.plans) || [])
       .flatMap(plan => plan.moves.map(move => ({ ...move, zone: plan.zone, agent: holders[plan.zone] })))
       .filter(move => byId[move.from] && byId[move.to])
-      .sort((x, y) => y.bikes - x.bikes);
+      .sort(byReview);
     {
       for (const [rank, move] of planned.entries()) {
         const a = byId[move.from], b = byId[move.to];
-        const major = rank < MAP_MAJOR_MOVES;
+        const major = rank < MAP_MAJOR_MOVES && !(move.review && move.review.verdict === "drop");
         const agent = move.agent ? App.label(move.agent) : "a node";
         const path = arc(a, b);
         const key = `${move.zone}|${move.from}|${move.to}`;
-        mapMoveList.push({ key, zone: move.zone, bikes: move.bikes, from: a, to: b, agent: move.agent, path,
-          reason: move.reason || "" });
+        const review = reviewOf(move);
+        mapMoveList.push({ key, zone: move.zone, bikes: move.bikes, from: a, to: b, agent: move.agent, path, ...review });
         const width = 1.5 + Math.min(4.5, move.bikes / 4);
         const at = Math.round(path.length * 0.78);
         moves.push({ type: "Feature", geometry: { type: "LineString", coordinates: path },
-          properties: { key, colour, width, major, agent, bikes: move.bikes, from: a.name, to: b.name,
-            reason: move.reason || "" } });
+          properties: { key, colour, width, major, agent, bikes: move.bikes, from: a.name, to: b.name, ...review } });
         heads.push({ type: "Feature", geometry: { type: "Point", coordinates: path[at] },
           properties: { key, colour, major, size: 0.45 + width / 14,
             bearing: bearing(point(path[at - 1]), point(path[at + 1])) } });
@@ -1144,6 +1173,8 @@
   // The list beside the map: each move, biggest first, which picks it on the map when pressed.
   function listMoves() {
     const list = document.getElementById("move-list");
+    document.getElementById("move-list-head").textContent = mapMoveList.some(move => move.model)
+      ? "Planned moves, in the order the review chose" : "Planned moves, biggest first";
     if (!mapMoveList.length) {
       list.replaceChildren(el("li", "No truck moves planned right now.", "bx-label"));
       return;
@@ -1162,7 +1193,11 @@
       if (move.agent) by.append(nodeMark(move.agent));
       by.append(el("span", move.zone, "bx-label"));
       button.append(bikes, route, by);
-      if (move.reason) button.append(el("span", App.scrub(move.reason), "bx-move-why"));
+      const who = move.ai ? "AI" : "Rule";
+      if (move.dropped) { button.classList.add("dropped"); by.append(el("span", `Dropped by ${who}`, "bx-ai drop")); }
+      else if (move.rank) by.append(el("span", `${who} #${move.rank}`, "bx-ai" + (move.ai ? "" : " rule")));
+      if (move.read) by.append(readBadge(move.read));
+      if (move.reason) button.append(el("span", App.scrub(move.reason) + (move.model ? ` (${reviewer(move)})` : ""), "bx-move-why"));
       button.addEventListener("click", () => pickMove(move.key, { fly: true, toggle: true }));
       item.append(button);
       return item;
@@ -1239,6 +1274,12 @@
       zone.bikes += move.bikes;
       zone.points.push(byId[move.from], byId[move.to]);
     }
+    for (const tender of (state.agents && state.agents.tenders) || []) {
+      if (!tender.awarded_to || tender.awarded_to === tender.posted_by) continue;
+      for (const name of [tender.awarded_to, tender.posted_by]) {
+        if (zones[name]) zones[name].traded = (zones[name].traded || 0) + 1;
+      }
+    }
     const centre = {};
     for (const [name, zone] of Object.entries(zones)) {
       const lon = zone.points.reduce((sum, p) => sum + p.lon, 0) / zone.points.length;
@@ -1251,6 +1292,7 @@
       dot.style.background = zone.agent ? colour(zone.agent) : "var(--tblr-secondary-color)";
       title.append(dot, name);
       bubble.append(title, el("span", `${zone.moves} ${zone.moves === 1 ? "move" : "moves"}, ${zone.bikes} bikes`));
+      if (zone.traded) bubble.append(el("span", `${zone.traded} ${zone.traded === 1 ? "trade" : "trades"}`, "bx-label"));
       bubble.title = `${name}: held by the agent on ${zone.agent ? App.label(zone.agent) : "no node"}. Press to zoom in.`;
       bubble.setAttribute("aria-label", bubble.title);
       bubble.addEventListener("click", event => {
@@ -1266,7 +1308,9 @@
       const from = centre[tender.awarded_to], to = centre[tender.posted_by];
       if (!from || !to || tender.awarded_to === tender.posted_by) continue;
       trades.push({ type: "Feature", geometry: { type: "LineString", coordinates: [from, to] },
-        properties: { width: 1.5 + Math.min(3, tender.bikes / 6) } });
+        properties: { width: 1.5 + Math.min(3, tender.bikes / 6), giver: tender.awarded_to, taker: tender.posted_by,
+          bikes: tender.bikes, kind: tender.kind, reason: tender.award_reason || "", model: tender.award_model || "" } });
+
     }
     mapView.getSource("bx-trades").setData({ type: "FeatureCollection", features: trades });
     showZones();
@@ -1295,6 +1339,7 @@
     const holders = Object.fromEntries(view.zones.map(z => [z.zone, z.holder]));
     const moves = view.plans.flatMap(p => p.moves.map(m => ({ ...m, zone: p.zone, stale: p.stale })));
     document.getElementById("w-agents").textContent = view.agents.length;
+    document.getElementById("w-ai").replaceChildren(App.aiFigures(view.ai));
     document.getElementById("w-moves").textContent = moves.length;
     document.getElementById("w-bikes").textContent = moves.reduce((sum, m) => sum + m.bikes, 0);
     const won = view.tenders.filter(t => t.awarded_to);
@@ -1303,14 +1348,18 @@
     const biggest = [...moves].sort((a, b) => b.bikes - a.bikes).slice(0, 5);
     plan.replaceChildren(...(biggest.length ? biggest.map(m => feedItem(
       `${m.bikes} bikes from ${stationName(m.from)} to ${stationName(m.to)}`,
-      `${m.zone}${m.stale ? ", possibly stale" : ""}. ${App.scrub(m.reason || "")}`, holders[m.zone]))
+      `${m.zone}${m.stale ? ", possibly stale" : ""}. ${App.scrub(reviewOf(m).reason)}` +
+        (reviewOf(m).model ? ` (reviewed by ${reviewer(reviewOf(m))} at ${reviewOf(m).read || "an unknown level"})` : ""),
+        holders[m.zone]))
       : [el("div", "No moves planned yet.", "bx-label")]));
     const tenders = document.getElementById("w-tenders");
     tenders.replaceChildren(...(view.tenders_error ? [el("div", "Trades can't be read right now.", "bx-label")]
       : view.tenders.length ? view.tenders.slice(0, 4).map(t => feedItem(
         `${t.posted_by} needs ${t.bikes} ${t.kind === "bikes" ? "bikes" : "docks"} at ${stationName(t.station_id)}`,
         t.awarded_to ? `Won by ${t.awarded_to}, ${t.bids.length} bid${t.bids.length === 1 ? "" : "s"}` +
-          (t.bids.length ? `, nearest ${t.bids[0].cost_m} m away` : "")
+          (t.bids.length ? `, nearest ${t.bids[0].cost_m} m away` : "") +
+          `. ${t.award_model ? `Chosen by ${App.modelLabel(t.award_model)}` : "Chosen by the rules"}` +
+          (t.award_reason ? `: ${App.scrub(t.award_reason)}` : "")
           : `Open, ${t.bids.length} bid${t.bids.length === 1 ? "" : "s"} so far`, holders[t.posted_by]))
       : [el("div", "No trades in the last 20 minutes.", "bx-label")]));
     const verdicts = document.getElementById("w-verdicts");
@@ -1326,6 +1375,38 @@
   // "hosted:google/gemini-3.5-flash-lite" reads as "gemini-3.5-flash-lite".
   function modelName(model) {
     return String(model || "model").split(/[:/]/).pop();
+  }
+  // Who reviewed a move, in words: the model's short name, or the rules when no model answered.
+  function reviewer(move) {
+    return move.ai ? move.model : "the rules";
+  }
+  // A move's AI review, once the agents' plan review has run: its order, whether it was
+  // dropped, its reason and the model. Without one, the planner's own reason shows.
+  function reviewOf(move) {
+    const review = move.review;
+    if (!review) return { reason: move.reason || "", model: "", ai: false, rank: 0, dropped: false, read: "" };
+    const ai = Boolean(review.model) && review.model !== "rules";
+    return { reason: review.reason || move.reason || "", model: ai ? modelName(review.model) : "rules", ai,
+      rank: review.verdict === "keep" && review.rank ? review.rank : 0, dropped: review.verdict === "drop",
+      read: review.consistency || "" };
+  }
+  // Kept moves in the review's order, then moves not reviewed yet by size, then dropped ones.
+  function byReview(x, y) {
+    const group = m => !m.review ? 1 : m.review.verdict === "drop" ? 2 : 0;
+    const order = group(x) - group(y);
+    if (order) return order;
+    if (group(x) === 0 && x.review.rank && y.review.rank) return x.review.rank - y.review.rank;
+    return y.bikes - x.bikes;
+  }
+  // The level the review read the zone at: QUORUM saw the latest state, ONE may be stale.
+  function readBadge(level) {
+    const badge = el("span", level, "bx-read" + (level === "QUORUM" ? "" : " stale"));
+    badge.title = level === "QUORUM" ? "Reviewed from a QUORUM read, so it saw the latest state"
+      : "Reviewed from a read at ONE, so it may be stale";
+    return badge;
+  }
+  function ordinal(n) {
+    return n === 1 ? "first" : n === 2 ? "second" : n === 3 ? "third" : `${n}th`;
   }
 
   // Slides: one step on screen, with Next and Back, arrow keys, and the step in the address.

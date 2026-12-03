@@ -285,3 +285,11 @@ body.deck .bx-moves { max-height: calc(100vh - 470px); min-height: 180px; }
 .bx-zone-name { font-weight: 700; font-size: .8rem; display: flex; align-items: center; gap: 5px; }
 .bx-map.bx-zones-on .bx-zone { visibility: visible; }
 @media (prefers-reduced-motion: reduce) { .bx-moves { scroll-behavior: auto; } }
+.bx-ai { font-size: .68rem; font-weight: 700; padding: 0 5px; border-radius: 4px; color: var(--tblr-bg-surface);
+  background: var(--tblr-primary); letter-spacing: .04em; }
+.bx-ai.drop { background: var(--bx-down); }
+.bx-ai.rule { background: var(--tblr-secondary-color); }
+.bx-read { font-size: .7rem; font-weight: 600; padding: 0 .35rem; border-radius: 3px; border: 1px solid var(--bx-up); color: var(--bx-up); }
+.bx-read.stale { border-color: var(--bx-warn, #f59f00); color: var(--bx-warn, #f59f00); }
+.bx-move.dropped { opacity: .6; }
+.bx-move.dropped .bx-move-route { text-decoration: line-through; text-decoration-color: var(--tblr-secondary-color); }
