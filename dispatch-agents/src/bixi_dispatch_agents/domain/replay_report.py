@@ -38,8 +38,9 @@ class ReplayReport:
         plan_review: Counts of the model's reviews for the "agents-reviewed" policy, or None
             when it did not run.
         trade_advice: Contract-net calls, bids and awards for the "agents-ai-trades" policy,
-            with awards by model and by rule, or None when it did not run. Trades that ran
-            are in the policy's result (traded_moves, dropped_trades, stale_trades).
+            with awards by model and by rule, or None when it did not run. Awarded moves
+            that ran, found no truck or were skipped as stale are counted in the policy's
+            result (traded_moves, dropped_trades, stale_trades).
     """
 
     deployment: str
