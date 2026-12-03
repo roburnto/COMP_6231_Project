@@ -51,6 +51,8 @@ def rank_stations(reading: BoardReading) -> tuple[list[StationRisk], int, int]:
                 projected_docks=projected_docks,
                 kind="empty" if projected_bikes <= projected_docks else "full",
                 forecast_missing=forecast is None,
+                latitude=station.latitude,
+                longitude=station.longitude,
             )
         )
     ranked.sort(key=lambda row: (row.score, row.station_id))

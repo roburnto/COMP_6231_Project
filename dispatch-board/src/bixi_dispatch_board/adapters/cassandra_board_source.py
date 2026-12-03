@@ -24,7 +24,9 @@ class CassandraBoardSource:
         """
         self._reader = reader
         self._known_stations: list[Station] = []
-        self._stations = session.prepare("SELECT station_id, name, arrondissement FROM stations")
+        self._stations = session.prepare(
+            "SELECT station_id, name, arrondissement, latitude, longitude FROM stations"
+        )
         self._latest = session.prepare(
             "SELECT bikes_available, docks_available, is_installed, is_renting, is_returning, "
             "reported_at FROM station_status_latest WHERE station_id = ?"
@@ -50,7 +52,10 @@ class CassandraBoardSource:
         scanned = self._reader.run(self._stations, None, "scan_stations", consistency)
         if scanned is not None:
             self._known_stations = [
-                Station(r.station_id, r.name or r.station_id, r.arrondissement) for r in scanned
+                Station(
+                    r.station_id, r.name or r.station_id, r.arrondissement, r.latitude, r.longitude
+                )
+                for r in scanned
             ]
         elif not self._known_stations:
             raise BoardReadError("stations scan failed", requests=1, failed_requests=1)

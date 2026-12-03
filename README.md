@@ -353,12 +353,12 @@ Cassandra has no dashboard, so every board also serves a Cluster View at `/clust
 
 |Panel|What it shows|Source|
 |-|-|-|
-|Cassandra ring|Each node's address, `UP` or `DOWN`, tokens and effective ownership, as `nodetool status` gives them. A joining node appears once it has finished streaming, and every node's share drops|The driver's cluster metadata|
-|Replicas of a station-day|The token and the nodes holding one `station_status_history` partition, as `nodetool getendpoints` gives them, highlighted in the ring. Also at `/api/cluster/replicas?station_id=…&day=YYYY-MM-DD`|The driver's token map|
+|Cassandra ring|Each node by its friendly name, `UP` or `DOWN`, tokens and effective ownership, as `nodetool status` gives them. A joining node appears once it has finished streaming, and every node's share drops|The driver's cluster metadata|
+|Replicas of a station-day|The nodes holding one `station_status_history` partition, as `nodetool getendpoints` gives them, highlighted in the ring. Also at `/api/cluster/replicas?station_id=…&day=YYYY-MM-DD`|The driver's token map|
 |This board's reads|Successes and failures in the last 60 s per consistency level, with error types such as `Unavailable`|The board's own requests|
 |Live writer|Writes per second and failures from the collector role's last 60 s window|`writes_per_second` and `write_failures` in `node_registry`|
 |Trip pipeline|Chunks done out of the total while a load runs|The `pipeline` entry in `node_registry`, which expires 5 minutes after the last update|
-|Nodes and roles|Each node's roles, what it offers, such as `board_port` or `llm_url`, and when it last announced itself|`node_registry`|
+|Nodes and roles|Each node's roles, what it offers in plain words, such as a local model or demo buttons, and when it last announced itself|`node_registry`|
 
 ### Agent View
 
@@ -374,19 +374,35 @@ Every board also serves an Agent View at `/agents`, with its data at `/api/agent
 
 If the tender read fails, only the contract-net panel says so, and the rest still shows.
 
-Every board also serves a demo console at `/demo`, with one card per demo step in the demo's order, under a strip that always shows each node `UP` or `DOWN` and the board's consistency level. It is read-only and refreshes every 2 s from the other pages' data and `/api/ray`. Open it on a node the demo does not stop, such as node 4 on the laptop.
+Every board also serves a demo console at `/demo`, built as an interactive presentation: one page per step, in the demo's order. Next and Back, the arrow keys, Page Up and Page Down, or the dots move between pages, and the page number is kept in the address (`/demo#5`), so a refresh stays on the same page. Overview shows every page at once as cards. A strip on every page shows how many nodes are up, the Demo mode switch and the last button's result, and the header shows the live indicator and the board's consistency level. Results such as replica lookups stay empty until their button is pressed. Open it on a node the demo does not stop, such as node 4 on the laptop.
 
-|Card|What it shows|Source|
+|Page|What it shows|Source|
 |-|-|-|
-|1. Sharding|Two station-days' tokens and replicas, tagged A and B on the nodes|The driver's token map|
-|2. Quorum reads|This board's `QUORUM` and `ONE` reads in the last 60 s, succeeded and failed|The board's request log|
-|3. Fault tolerance|Nodes up, the board's level and stale marker, failed reads in its last refresh, and the live writer's rate|The driver, the board and `node_registry`|
-|4. Distributed training|The training run's stage, rounds done of the total, restarts from a checkpoint, each target's MAE against the weekday-and-hour average, and Ray's worker nodes alive or dead|The `training` entry in `node_registry`, and the Ray dashboard's `/api/v0/nodes`|
-|5. Agent failover|The nine zones coloured by holder, with their lease countdown|`zone:` leases|
-|6. Live scaling|Each node's effective ownership|The driver's token map|
-|Setup|The trip data load's chunk progress|The `pipeline` entry in `node_registry`|
+|The story|The problem, and how many stations run out of bikes or docks in the next hour|The board|
+|Map|A street map of Montréal with every station in service, the most at risk coloured by what they run out of, and each zone's planned truck moves as arrows in its agent's colour|`/api/stations`, the agents' plans and the bundled street map|
+|Agents at work|Agents planning, the biggest planned moves with their reasons, trades between zones, and today's anomaly verdicts with the model that decided or rules only|`dispatch_plans`, `dispatch_tenders` and `station_anomalies`|
+|The cluster|The ring, the board's level, `QUORUM` reads, the live writer and the agents|The driver, the board and `node_registry`|
+|Sharding|Two station-days' replicas, tagged A and B on the nodes and the ring|The driver's token map|
+|Quorum|This board's `QUORUM` and `ONE` reads in the last 60 s, succeeded and failed|The board's request log|
+|A node fails|Nodes up, the board's level and stale marker, and the Cassandra buttons|The driver, the board and `node_registry`|
+|Training|The training run's stage, rounds, restarts from a checkpoint, each target's MAE against the weekday-and-hour average, Ray's workers, and the training and Ray worker buttons|The `training` entry in `node_registry`, and the Ray dashboard's `/api/v0/nodes`|
+|An agent dies|The zones coloured by holder with their lease countdown, and the agent buttons|`zone:` leases|
+|Recovery|The ring, nodes still down, the board's level, and the Start Cassandra buttons|The driver and the board|
+|A node joins|Each node's effective ownership, and node 3's leave and start buttons|The driver's token map|
+|Summary|The four features, and every button pressed|The console|
+|Before the demo|The trip data load's chunk progress|The `pipeline` entry in `node_registry`|
 
-Each board announces its `NODE_IP` as `address` in `node_registry`, so the console names ring hosts by node. It finds the Ray dashboard on the host in `RAY_ADDRESS`, port `RAY_DASHBOARD_PORT` (8265). The training job writes its state to `node_registry` every `FORECAST_PROGRESS_SECONDS` (2 s), from rounds that rank 0 reports every `FORECAST_PROGRESS_EVERY` rounds (5), and the entry expires 5 minutes after the run ends.
+The map page draws on a street map that the board serves itself, so it works with no internet at school. The map library, its fonts and its icons ship in the image. The street map is a cut of Protomaps' OpenStreetMap basemap, about the island at street level. Download it once on a machine with internet, before building the board image, and the build copies it in:
+
+```bash
+dispatch-board/basemap/fetch.sh
+```
+
+It writes `dispatch-board/basemap/montreal.pmtiles`, which git ignores. The board serves the map at `/basemap.pmtiles`, in the byte ranges the page asks for, from `BOARD_BASEMAP` (`/opt/basemap/montreal.pmtiles` in the image). An image built without the file shows the stations on a plain background and says so. Map data © OpenStreetMap contributors (ODbL), and the map shows that credit.
+
+Nothing sensitive is shown on any page: no addresses, MagicDNS or tailnet names, URLs, ports, container names or file paths. Each node appears by a friendly name, `NODE_LABEL` from its env file (such as `Node 1 (PC)`), which its board announces as `label` in `node_registry`, or `Node <n>` without one. Messages from the cluster, such as errors and button results, have addresses and container names replaced by node names before they are shown.
+
+Each board announces its `NODE_IP` as `address` in `node_registry`, so the pages can name ring hosts by node. It finds the Ray dashboard on the host in `RAY_ADDRESS`, port `RAY_DASHBOARD_PORT` (8265). The training job writes its state to `node_registry` every `FORECAST_PROGRESS_SECONDS` (2 s), from rounds that rank 0 reports every `FORECAST_PROGRESS_EVERY` rounds (5), and the entry expires 5 minutes after the run ends.
 
 ### Demo controls
 

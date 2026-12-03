@@ -77,7 +77,10 @@ def main() -> None:
         demo_page,
         assets,
         hub,
+        settings.basemap,
     )
+    if not settings.basemap.is_file():
+        logger.info("No street map at %s, so the map shows stations only", settings.basemap)
     stop = threading.Event()
     loops = {
         "board": RefreshLoop("board", refresher.refresh, hub, settings.refresh_seconds),
@@ -122,6 +125,9 @@ def main() -> None:
         capabilities = {"board_port": str(settings.port)}
         if settings.node_ip is not None:
             capabilities["address"] = settings.node_ip
+        # The pages show this name in place of the address, so nothing sensitive is projected.
+        if settings.node_label is not None:
+            capabilities["label"] = settings.node_label
         RoleRunner(
             "dispatch-board",
             roles.node_id,

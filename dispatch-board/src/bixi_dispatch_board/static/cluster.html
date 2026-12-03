@@ -92,7 +92,6 @@
   const { el, nodeMark, colour } = App;
   App.shell("/cluster");
   let replicaSet = new Set();
-  let names = {};
   function cell(content, className) {
     const td = el("td", null, className);
     if (content instanceof Node) td.append(content); else td.textContent = content;
@@ -110,16 +109,15 @@
     const up = hosts.filter(h => h.up).length;
     document.getElementById("ring-summary").textContent = `${up} of ${hosts.length} up`;
     document.getElementById("hosts").replaceChildren(...hosts.map(h => {
-      const name = names[h.address];
+      // Only the node's friendly name is shown, never its address.
       const who = el("div", null, "d-flex flex-column align-items-start");
-      who.append(nodeMark(name || h.address, { down: h.up === false }));
-      if (name) who.append(el("span", h.address, "bx-label small mt-1"));
+      who.append(nodeMark(h.address, { down: h.up === false }));
       const state = h.up === null ? "Unknown" : h.up ? "Up" : "Down";
       const own = el("div", null, "own");
       const bar = el("div", null, "bx-bar" + (h.up === false ? " off" : ""));
       const fill = el("div");
       fill.style.width = h.ownership === null ? "0" : `${(100 * h.ownership).toFixed(1)}%`;
-      if (name) fill.style.background = colour(name);
+      fill.style.background = colour(h.address);
       bar.append(fill);
       own.append(bar, el("span", percent(h.ownership), "num"));
       const tr = row(cell(who), cell(state, h.up ? "text-up fw-bold" : "text-down fw-bold"),
@@ -135,7 +133,7 @@
     if (!levels.length) { body.replaceChildren(row(cell("No reads yet", "bx-label"))); return; }
     body.replaceChildren(...levels.map(level => {
       const counts = requests[level];
-      const errors = Object.entries(counts.errors).map(([name, n]) => `${name} ×${n}`).join(", ");
+      const errors = Object.entries(counts.errors).map(([name, n]) => `${App.scrub(name)} ×${n}`).join(", ");
       return row(cell(level, "fw-semibold"), cell(counts.successes, "num"),
         cell(counts.failures, counts.failures ? "num text-down fw-bold" : "num"), cell(errors || "–"));
     }));
@@ -147,10 +145,12 @@
       return;
     }
     const real = nodes.filter(n => n.node_id !== "pipeline" && n.node_id !== "training");
-    names = {};
-    for (const n of real) if (n.capabilities.address) names[n.capabilities.address] = n.node_id;
+    App.setNodes(real);
     body.replaceChildren(...real.map(n => {
-      const offers = Object.entries(n.capabilities).map(([k, v]) => `${k}=${v}`).join(", ");
+      // Addresses, URLs and ports stay off the page, so only what a node offers is named.
+      const c = n.capabilities;
+      const offers = [c.llm_url ? "local model" : null, c.control_url ? "demo buttons" : null,
+        "writes_per_second" in c ? `live writer, ${c.writes_per_second} writes/s` : null].filter(Boolean).join(", ");
       const age = n.seen_at ? Math.max(0, Math.round((now - new Date(n.seen_at)) / 1000)) + " s ago" : "–";
       return row(cell(nodeMark(n.node_id)), cell(n.roles.join(", ")), cell(offers || "–", "bx-label small text-wrap"),
         cell(age, "num"));
@@ -162,7 +162,7 @@
       writer.replaceChildren(...writers.map(n => {
         const div = el("div");
         div.append(el("span", n.capabilities.writes_per_second, "bx-figure-sm me-2"),
-          `writes per second at QUORUM from ${n.node_id}, ${n.capabilities.write_failures} failed in the last minute`);
+          `writes per second at QUORUM from ${App.label(n.node_id)}, ${n.capabilities.write_failures} failed in the last minute`);
         return div;
       }));
     } else {
@@ -191,7 +191,7 @@
     try {
       const response = await fetch("/api/cluster", { cache: "no-store" });
       const view = await response.json();
-      if (!response.ok) { meta.textContent = view.error; return; }
+      if (!response.ok) { meta.textContent = App.scrub(view.error); return; }
       show(view);
     } catch (error) {
       meta.textContent = "Cluster View unreachable: " + error;
@@ -231,13 +231,13 @@
     const query = new URLSearchParams({ station_id: station, day });
     const response = await fetch("/api/cluster/replicas?" + query, { cache: "no-store" });
     const result = await response.json();
-    if (!response.ok) { out.className = "text-down"; out.textContent = result.error; return; }
+    if (!response.ok) { out.className = "text-down"; out.textContent = App.scrub(result.error); return; }
     replicaSet = new Set(result.replicas);
     out.className = "";
     out.replaceChildren(el("div", `Station ${result.station_id} on ${result.day} is stored on:`, "mb-2"));
     const marks = el("div", null, "d-flex flex-wrap gap-2");
-    marks.append(...result.replicas.map(r => nodeMark(names[r] || r)));
-    out.append(marks, el("div", `Token ${result.token}`, "bx-label small mt-2"));
+    marks.append(...result.replicas.map(r => nodeMark(r)));
+    out.append(marks);
     if (lastView) show(lastView);
   }
   // Today in Montreal, since station-days use the local day.
