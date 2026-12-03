@@ -384,7 +384,7 @@ Every board also serves a demo console at `/demo`, a guided live demo on one scr
 |3 Replication|This board's `QUORUM` reads in the last 60 s, succeeded and failed. The counters are outlined|None|The board's request log|
 |4 Fault tolerance|Nodes up, the board's level and stale marker, and lease countdowns on the zones. The ring, counters and zones are outlined|One row per node in the ring: Stop Cassandra, Start Cassandra, Kill agent, Start agent|The driver, the board and `zone:` leases|
 
-The presenter-only steps are Before you start (checks before the talk, the Join button pressed as the talk starts, and a Kill agent button for an agent left running outside the ring) and Setup: load trip data, kept last, outside the demo.
+The presenter-only steps are Before you start (checks before the talk: every node in the ring, including the one that leaves during the demo, with a Join button for a node still outside it and a Kill agent button for an agent left running outside the ring) and Setup: load trip data, kept last, outside the demo.
 
 Any node with `CONTROL_ALLOW_LEAVE=true` offers Join and Leave. The stop, kill and start buttons list only the nodes in the ring, and only nodes without Join until the ring is known, so a Start never starts a join by mistake. Training is no longer a step. Its results are in `results/task-3/`.
 
