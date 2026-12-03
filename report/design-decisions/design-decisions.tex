@@ -389,7 +389,6 @@ The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simul
   \item[Chosen.] Train on 1 January 2025 to 31 July 2026, and test on August 2026, in Montreal time.
   \item[Alternative.] A random split of hours, the common mistake.
   \item[Why not the alternative.] With a random split, the model trains on hours on both sides of each test hour, so it sees the future it is meant to predict.
-  \item[Published.] Martins Silva et al.\ also train on earlier months and test on the second halves of a later July and August~\cite{silva2022}.
   \item[Evidence.] \leavevmode
     \begin{itemize}[itemsep=0.1em]
       \item The inputs are the station, weekday, hour, day of year and the station's average for that weekday and hour, with no recent counts (\sref{forecasting/src/bixi_forecasting/services/feature_building.py:15-22}).
