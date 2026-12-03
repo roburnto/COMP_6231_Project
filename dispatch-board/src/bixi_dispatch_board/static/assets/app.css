@@ -326,3 +326,9 @@ body.deck .bx-moves { max-height: calc(100vh - 470px); min-height: 180px; }
 .bx-checks li::before { display: inline-block; width: 1.4em; margin-left: -1.4em; font-weight: 700; }
 .bx-checks li.ok::before { content: "✓"; color: var(--bx-up); }
 .bx-checks li.warn::before { content: "!"; color: var(--bx-warn); }
+
+/* Presenter-only text and steps, shown only while Presenter notes is on. */
+body:not(.presenter) .bx-presenter,
+body:not(.presenter) .bx-do,
+body:not(.presenter) .bx-watch,
+body:not(.presenter) .bx-off-hint { display: none !important; }
