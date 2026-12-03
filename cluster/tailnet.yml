@@ -109,8 +109,14 @@ services:
   trip-data-pipeline:
     <<: *tailnet
 
+  # Training skips a node whose Ray worker has under 1 GB of Ray memory, such as node 3's,
+  # since LightGBM ran it out of memory. Set when the container is created, so the console's
+  # Train button uses it too.
   demand-forecasting:
     <<: *tailnet
+    environment:
+      FORECAST_TRAIN_WORKERS: ${FORECAST_TRAIN_WORKERS:-3}
+      FORECAST_WORKER_MEMORY_BYTES: ${FORECAST_WORKER_MEMORY_BYTES:-1000000000}
 
   gbfs-snapshot-replay:
     <<: *tailnet
