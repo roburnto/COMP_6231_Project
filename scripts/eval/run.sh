@@ -300,7 +300,9 @@ if is_true "$EVAL_TESTS"; then
   say "Tests and Ruff passed"
 fi
 if has "$EVAL_POLICIES" bixi-priority && [ ! -s "$GTFS_DIR/gtfs_stm.zip" ]; then
-  curl -fsSL -o "$GTFS_DIR/gtfs_stm.zip" "$EVAL_GTFS_URL"
+  # A Windows-style path, since Git Bash may run Windows' own curl, which reads /c/... wrongly.
+  curl -fsSL -o "$(winpath "$GTFS_DIR")/gtfs_stm.zip" "$EVAL_GTFS_URL"
+  [ -s "$GTFS_DIR/gtfs_stm.zip" ] || { echo "Could not download the metro GTFS to $GTFS_DIR"; exit 1; }
 fi
 cp -r "data/raw/gbfs/station_information/date=$EVAL_STATIONS_DATE" "$REF/station_information/" 2>/dev/null || true
 EVAL 1 --profile '*' build cassandra ray-worker ray-head trip-data-pipeline demand-forecasting \
@@ -355,6 +357,13 @@ if [ "$review" = true ] || [ "$trades" = true ]; then
   EVAL 1 --profile tools run --rm "${REPLAY[@]}" -e REPLAY_DAYS="$EVAL_AI_DAYS" -e REPLAY_POLICIES=agents \
     -e REPLAY_PLAN_REVIEW="$review" -e REPLAY_TRADE_ADVICE="$trades" \
     -e AI_COST_CAP_USD="$EVAL_COST_CAP_USD" dispatch-replay-scorer
+  summary=$(find results/task-5 -maxdepth 1 -name 'replay-summary-*.json' -newer "$MARK" | sort | tail -1)
+  if [ -n "$summary" ]; then
+    # The model's spend for the run, from the summary's "ai" counters.
+    for field in calls fallbacks prompt_tokens completion_tokens cost_usd; do
+      printf '  %s: %s\n' "$field" "$(grep -o "\"$field\": *[0-9.e+-]*" "$summary" | head -1 | sed 's/.*: *//')"
+    done | sed '1i\  Model use for the run (from '"$summary"'):'
+  fi
 fi
 
 trap - EXIT
