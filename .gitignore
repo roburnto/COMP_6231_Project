@@ -19,10 +19,6 @@ cluster/tailscale-*.env
 proposal/build/
 progress/build/
 
-# The board's street map, downloaded by dispatch-board/basemap/fetch.sh.
-dispatch-board/basemap/*.pmtiles
-dispatch-board/basemap/*.part
-
 # Python
 __pycache__/
 *.pyc

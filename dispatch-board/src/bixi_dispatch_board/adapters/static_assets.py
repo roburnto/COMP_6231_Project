@@ -32,7 +32,7 @@ class StaticAssets:
             folder: The folder holding the assets.
 
         Returns:
-            The assets, keyed by their path inside the folder, such as "map/pmtiles.js".
+            The assets, keyed by their path inside the folder, such as "map/maplibre-gl.js".
         """
         assets: dict[str, tuple[str, bytes]] = {}
         pending: list[tuple[str, Traversable]] = [("", folder)]
@@ -51,7 +51,7 @@ class StaticAssets:
         """Find one asset by its path.
 
         Args:
-            name: The path inside the assets folder, such as "app.js" or "map/pmtiles.js".
+            name: The path inside the assets folder, such as "app.js" or "map/maplibre-gl.js".
 
         Returns:
             Its media type and content, or None if there is no such asset.

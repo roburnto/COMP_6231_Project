@@ -54,15 +54,13 @@ def test_load_reads_subfolders_by_path(tmp_path: Path) -> None:
     assert assets.get("map/dark.json") == ("application/json", b"{}")
 
 
-def test_the_demo_page_ships_its_map_library_and_style_parts() -> None:
-    """The map library, its style and the glyphs it asks for are bundled, for a demo offline."""
+def test_the_demo_page_ships_its_map_library_and_uses_a_hosted_street_map() -> None:
+    """The map library is bundled, and the street map comes from OpenFreeMap with no key."""
     static = files("bixi_dispatch_board").joinpath("static")
     assets = StaticAssets.load(static.joinpath("assets"))
     html = static.joinpath("demo.html").read_text()
-    for name in ("map/maplibre-gl.js", "map/maplibre-gl.css", "map/pmtiles.js", "map/basemaps.js"):
+    for name in ("map/maplibre-gl.js", "map/maplibre-gl.css"):
         assert f"/assets/{name}" in html
         assert assets.get(name) is not None
-    for font in ("Noto Sans Regular", "Noto Sans Medium", "Noto Sans Italic"):
-        assert assets.get(f"map/glyphs/{font}/0-255.pbf") is not None
-    for flavor in ("dark", "light"):
-        assert assets.get(f"map/sprites/{flavor}.json") is not None
+    assert "https://tiles.openfreemap.org/styles/" in html
+    assert "pmtiles" not in html
