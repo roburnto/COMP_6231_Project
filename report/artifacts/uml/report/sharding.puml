@@ -1,24 +1,19 @@
 @startuml sharding
-' UML sequence diagram of data sharding by consistent hashing: the partition key picks a token,
-' and the token picks RF distinct nodes walking the ring clockwise. Any node can coordinate.
+' UML sequence diagram of sharding by consistent hashing. The partition key hashes to a token;
+' the replicas are the first RF distinct nodes clockwise from it. Any node can coordinate.
 !include ../style.iuml
 
-participant "Client\n(agent or board)" as cl
+participant "Client" as cl
 participant "Coordinator\n(any node)" as co
-participant "Token ring\n(node metadata)" as ring
-participant "Replica\nset of key A" as ra
-participant "Replica\nset of key B" as rb
+participant "Replicas\nof key A" as ra
+participant "Replicas\nof key B" as rb
 
-cl -> co : 1. request for key A = (station, day)
-co -> co : 2. Murmur3(key A) → token tA
-co -> ring : 3. first node clockwise from tA,\nthen the next RF − 1 distinct nodes
-ring --> co : nodes {i, j, k}
-co -> ra : 4. send to the 3 replicas of A
-cl -> co : 5. request for key B
-co -> co : 6. Murmur3(key B) → token tB
-co -> ring : 7. walk the ring from tB
-ring --> co : nodes {k, l, m}
-co -> rb : 8. send to the 3 replicas of B
-note over ring : With N nodes and RF 3, each node\nholds about 3/N of the data.\nKeys spread evenly; no node holds everything.
+cl -> co : write key A
+co -> co : token = hash(A);\nnext 3 nodes\nclockwise
+co -> ra : write ×3
+cl -> co : write key B
+co -> co : token = hash(B);\nnext 3 nodes\nclockwise
+co -> rb : write ×3
+note over ra, rb : Different keys land on\ndifferent sets of 3 nodes.\nEach of N nodes holds\nabout 3/N of the data.
 
 @enduml

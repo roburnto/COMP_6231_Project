@@ -1,6 +1,6 @@
 # Report and Slide Artifacts
 
-Shared figures and tables for the final PVLDB report and the separate Google Slides deck. Both use the same artifacts, so the numbers match.
+Shared figures and tables for the PVLDB report (`report/report.tex`) and the separate Google Slides deck. Both use the same artifacts, so the numbers match.
 
 The focus is the four course features: sharding, horizontal scaling, replication and fault tolerance. The dispatch agents are the application that keeps running on top of them. Leases and contract net appear only as how the agents coordinate, and Ray gets one line.
 
@@ -13,26 +13,29 @@ The figures are UML, written in PlantUML like `progress/diagrams/`. They come in
 
 |File|UML type|Shows|Report width|
 |-|-|-|-|
-|`uml/report/deployment.puml`|Deployment|A device runs a container runtime, directly or in a VM, hosting identical cluster nodes on an overlay network. Each node holds Cassandra (one ring, RF 3), an agent, a board, a collector and a Ray worker|Both columns (`figure*`)|
-|`uml/report/ingestion.puml`|Activity|The map-reduce on Ray that cleans the trip files, matches stations and writes the hourly counts once per key|One column|
-|`uml/report/sharding.puml`|Sequence|Feature 1. A partition key hashes to a token, the ring gives its 3 replicas, and two keys land on different sets|Both columns|
-|`uml/report/scaling.puml`|Sequence|Feature 2. A node joins (gossip, tokens, streaming) and later leaves (decommission). Each node's share goes from 3/N to 3/(N+1) and back, and the agents' leases follow|One column|
-|`uml/report/replication-write.puml`|Sequence|Feature 3. A `QUORUM` write with one replica down, and the hint replayed when it returns|One column|
-|`uml/report/replication-read.puml`|Sequence|Feature 3. A `QUORUM` read with digest and read repair. 2 + 2 > 3, so a read overlaps the latest write|One column|
-|`uml/report/fault-tolerance.puml`|State machine|Feature 4. A reader moves between `QUORUM` and `ONE` (with stale output), and a lease moves between free and held|One column|
-|`uml/report/lease-failover.puml`|Sequence|Feature 4. How agents coordinate: a lease taken with a lightweight transaction (Paxos), renewed, then taken over after its holder dies|Both columns|
-|`uml/slides/our-cluster.puml`|Deployment|Our five nodes: three in Docker Desktop on the PC, one in a Debian VM on the Proxmox server (joins and leaves live) and one on the laptop, all on Tailscale|Slides only|
+|`uml/report/deployment.puml`|Deployment|A host device runs a container engine, directly or in an optional VM. The engine runs one or more cluster nodes, each a set of containers (artifacts): Cassandra, agent, board, collector, Ray worker and overlay sidecar. Communication paths go to the other hosts over the overlay network, and over HTTPS to the feed and the hosted model|Both columns (`figure*`)|
+|`uml/report/ingestion.puml`|Activity|The map-reduce on Ray that cleans the trip files, matches stations and writes final counts once per key, in two partitions: driver and workers|One column|
+|`uml/report/sharding.puml`|Sequence|Feature 1. A key hashes to a token, the next 3 nodes clockwise hold it, and two keys land on different sets|One column|
+|`uml/report/scaling.puml`|Sequence|Feature 2. A node joins (gossip, tokens, streaming) and later leaves (decommission). Agents rebalance zones to a fair share on their own, separately from Cassandra|One column|
+|`uml/report/replication-write.puml`|Sequence|Feature 3. A `QUORUM` write to replicas R1 to R3 with R3 down, and the hint replayed when it returns|One column|
+|`uml/report/replication-read.puml`|Sequence|Feature 3. A `QUORUM` read: a data read, a digest read, and read repair. Falls back to `ONE` with fewer than 2 replicas up|One column|
+|`uml/report/fault-tolerance.puml`|State machine|Feature 4. A reader moves between `QUORUM` and `ONE` (stale output), and a lease moves between free and held|One column|
+|`uml/report/lease-failover.puml`|Sequence|How agents coordinate: a lease claimed by a lightweight transaction (Paxos), renewed, then taken over after its holder dies|One column|
+|`uml/slides/our-cluster.puml`|Deployment|Our five nodes: three in Docker Desktop on the PC, one in a Debian VM on the Proxmox server (joins and leaves live) and one on the laptop, all on one Tailscale tailnet|Slides only|
+
+All figures share `uml/style.iuml`: plain UML notation, Helvetica 13, no colour, and standard stereotypes (`<<device>>`, `<<executionEnvironment>>`, `<<container>>` artifacts). `check.sh` prints the size each report figure's text prints at in PVLDB's one-column (241 pt) and two-column (506 pt) widths. Every figure prints at 7.4 pt or more at its planned width.
 
 Rendered files go in `out/`:
 
 - `out/report/<name>.svg` and `out/report/<name>.eps` for the report. The LaTeX build converts EPS to PDF with `epstopdf`, as `progress/` does.
 - `out/slides/<name>.png`, a 1920x1080 (16:9) image for Google Slides.
 
-After editing a source, re-render from the repository root:
+After editing a source, re-render from the repository root, then check the text sizes:
 
 ```sh
 docker compose -f report/docker-compose.yml run --rm report-uml-renderer
 docker compose -f report/docker-compose.yml run --rm report-slide-fitter
+sh report/artifacts/check.sh
 ```
 
 PVLDB puts figure captions below the figure and table captions above the table.

@@ -1,26 +1,23 @@
 @startuml scaling
-' UML sequence diagram of horizontal scaling: a node joins (bootstrap) and later leaves (decommission)
-' while the cluster keeps serving. Ownership per node goes from 3/N to 3/(N+1) and back.
+' UML sequence diagram of horizontal scaling. A node joins (bootstrap) and later leaves
+' (decommission) while the others keep serving. Agents rebalance their zones separately.
 !include ../style.iuml
 
-participant "New node" as nn
-participant "Seed node" as seed
-participant "Current owners\nof its ranges" as own
+participant "New\nnode" as nn
+participant "Existing\nnodes" as ex
 participant "Agents" as ag
 
 == Join ==
-nn -> seed : 1. gossip: announce, learn the ring
-nn -> nn : 2. take tokens; state JOINING
-own -> nn : 3. stream the data of the new ranges
-nn -> seed : 4. state NORMAL (UN)
-own -> own : 5. clean up ranges they no longer own
-nn -> ag : 6. its agent starts and takes\na share of the zone leases
-note over nn, own : Each node's share falls from 3/N to 3/(N+1).\nReads and writes continue at QUORUM throughout.
-
+nn -> ex : gossip: join,\nlearn the ring
+nn -> nn : take tokens\n(JOINING)
+ex -> nn : stream data of\nits new ranges
+nn -> ex : NORMAL (UN)
+note over nn, ex : Share per node:\n3/N → 3/(N+1)
 == Leave ==
-nn -> nn : 7. decommission; state LEAVING
-nn -> own : 8. stream its ranges to the new owners
-nn -> seed : 9. gossip: left the ring
-ag -> ag : 10. its zone leases expire;\nother agents claim them
+nn -> nn : decommission\n(LEAVING)
+nn -> ex : stream its ranges\nto new owners
+nn -> ex : gossip: left
+== Agent added or removed ==
+ag -> ag : fair share =\nzones / live agents;\nrelease or claim\nby LWT
 
 @enduml
