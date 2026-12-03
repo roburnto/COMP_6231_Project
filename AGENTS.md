@@ -42,8 +42,133 @@ This repo's sessions follow Roberto's orchestration model: https://github.com/ro
 
 - **One goal, one repo.** A session works one goal in this repo. Anything another repo needs (the homelab included) goes back to the coordinator of the Claude project, or, outside it, to a Deployment request issue in `roburnto/homelab`.
 - **Plan and build are separate.** A plan ask gets a plan and nothing else: no code, branch, commit or push. Build only when Roberto says "build" for that plan, or when his ask names the change itself. This repo's own rules on commits and pushes still apply on top.
+- **Builder and Reviewer are different threads or agents.** The one that builds a change never signs it off. See Builder and Reviewer below.
 - **Asks for Roberto** go to the coordinator, which batches them. Check the decisions already recorded in this repo before asking.
 - Inside this repo, its own rules and agents decide how the work is done.
+
+### Builder and Reviewer
+
+On 2026-12-03 a self-check of the demo console missed 3 mismatches with the code that an independent review caught, and report figures shipped with overlapping labels. A session that built something tends to confirm its own work, so every change has three roles, with the same names as in the homelab:
+
+|Role|Is|Does|Never|
+|-|-|-|-|
+|Builder|The thread or session that makes the change|Writes the code, figures, slides or text on a branch, runs the checks below, and hands the Reviewer the ask and the outputs|Calls its own work ready, or reports it to Roberto before a Reviewer passes it|
+|Reviewer|A thread, or the `reviewer` agent in `.claude/agents/`, that did not build the change|Gets only Roberto's ask and the outputs (the diff, rendered files, the running page), never the Builder's summary. Checks every factual claim against the code or data, with `file:line` or the query and its result. Renders every visual output (UML figures, slides, the report PDF, the dashboard pages) and inspects it for overlaps, clipping and unreadable text. Checks the result matches the ask, such as exactly the four course features: sharding, horizontal scaling, replication and fault tolerance. Returns `PASS` or `BLOCK` with findings|Edits the change, or passes a claim it could not check|
+|Coordinator|The Claude session in the project chat|Relays to Roberto only what a Reviewer passed, word for word, and says when something is not yet reviewed|Fills a gap from memory, or reorders or rounds a verified fact|
+
+- Nothing reaches Roberto as "ready", "done" or "verified" until a Reviewer returns `PASS`. Work in progress may be reported as unreviewed.
+- A `BLOCK` goes back to the Builder, which fixes it and asks for a fresh review of the new outputs.
+- The Reviewer's verdict goes in the pull request, under Checks, with what it checked.
+- `conventions-reviewer` checks the repo's rules on a diff. It complements the Reviewer and does not replace it.
+
+### Agent Structure
+
+Roles, and where the agents in this repo sit:
+
+```mermaid
+flowchart TB
+    R(["Roberto<br/>asks · says build · merges"])
+    C["Coordinator<br/>project chat · one checklist<br/>relays only reviewed facts"]
+    subgraph COMP["roburnto/comp_6231_project"]
+        B["Builder<br/>a thread, one goal<br/>branch · checks · PR"]
+        V{"Reviewer<br/>a thread or the reviewer agent<br/>did not build it"}
+        CR["conventions-reviewer agent<br/>repo rules on the diff"]
+        SK["Skills<br/>verify · build-proposal<br/>cluster-status · start-task"]
+    end
+    HL["Homelab thread<br/>roburnto/homelab"]
+    GH[("GitHub<br/>issues · PRs")]
+    R <-- "asks, results, build, merges" --> C
+    C -- "brief" --> B
+    B -- "uses" --> SK
+    B -- "diff" --> CR
+    B -- "ask + outputs only" --> V
+    V -- "PASS or BLOCK" --> B
+    B -- "reviewed result" --> C
+    B -- "issue, branch, PR" --> GH
+    C -- "cross-repo work" --> HL
+    classDef gate fill:#fde68a,stroke:#b45309,color:#000
+    class V gate
+```
+
+From an ask to a merged change, and a deploy when the cluster's images change:
+
+```mermaid
+sequenceDiagram
+    actor R as Roberto
+    participant C as Coordinator
+    participant B as Builder
+    participant V as Reviewer
+    participant GH as GitHub
+    participant H as Homelab thread
+    participant RL as Runner: laptop
+    R->>C: ask
+    C->>B: brief (plan or build)
+    opt plan ask
+        B->>C: plan
+        C->>R: plan
+        R->>C: build
+        C->>B: build
+    end
+    B->>GH: issue, branch, commits
+    B->>B: checks (tests, Ruff, render)
+    B->>V: Roberto's ask + outputs
+    loop until PASS
+        V->>V: claims against code and data, render and inspect
+        V-->>B: BLOCK with findings
+        B->>B: fix
+        B->>V: new outputs
+    end
+    V->>B: PASS with what it checked
+    B->>GH: pull request, verdict under Checks
+    B->>C: reviewed result, PR link
+    C->>R: reviewed facts word for word, what to merge
+    R->>GH: merge
+    opt node images or cluster/node.yml changed
+        R->>GH: starts the images workflow on main, by hand
+        B->>GH: comment on the node 3 Deployment request (homelab issue 54)
+        GH->>C: hourly check finds it is homelab's turn
+        C->>H: hands the request
+        H->>C: dry run, apply as a work order
+        C->>RL: passes the work order on
+        C->>R: dry run, go-ahead goes in Runner: laptop
+        R->>RL: go-ahead
+        RL->>C: applied and verified
+        C->>H: result
+    end
+```
+
+How this repo's threads work with the homelab, which owns the machines and deploys. A thread never runs work on a machine itself. It posts a work order as a comment on its issue, and the coordinator passes it to that machine's runner, since runner threads take no messages from other threads (https://github.com/roburnto/homelab/blob/main/docs/runners.md). Roberto types the go-ahead in the runner's thread, and the result comes back through the coordinator.
+
+```mermaid
+flowchart TB
+    CT["COMP threads<br/>Builder · Reviewer"]
+    subgraph G["GitHub"]
+        direction LR
+        HR[("roburnto/homelab<br/>Deployment request issues")]
+        CR[("roburnto/comp_6231_project<br/>code · images workflow")]
+    end
+    C["Coordinator"]
+    HT["Homelab thread<br/>orchestrator · deployer"]
+    GHCR[("ghcr.io node images")]
+    RP["Runner: PC<br/>planned"]
+    RL["Runner: laptop<br/>Ansible control node"]
+    PC["PC<br/>nodes 1, 2 and 5"]
+    LT["Laptop<br/>node 4"]
+    N3["bixi-vm on Proxmox<br/>node 3"]
+    CT -- "PRs, work orders<br/>as issue comments" --> CR
+    CT -- "Deployment request" --> HR
+    CT -. "cross-repo asks,<br/>work orders" .-> C
+    HR -- "hourly check" --> C
+    C -- "hands the request" --> HT
+    HT -- "dry run, apply<br/>as work order" --> C
+    C -- "passes work orders" --> RP
+    C -- "passes work orders" --> RL
+    CR -- "workflow, started by hand" --> GHCR
+    RP -. "runs steps on" .-> PC
+    RL -- "runs steps on" --> LT
+    RL -- "Ansible" --> N3
+    GHCR -. "pulled by" .-> N3
+```
 
 ## Deploying to Roberto's homelab
 

@@ -23,7 +23,7 @@ Raw data collection, the cluster setup, the trip pipeline, the live Cassandra wr
 |`dispatch-agents/`|Agent containers and the optional local model (Task 5). Zone agents, contract net, the anomaly agent and the replay scorer built. One agent per node, and a model on any node with the `model` profile|Containers `comp6231-bixi-dispatch-agent-N` and `comp6231-bixi-local-llm-N`, and service `dispatch-replay-scorer`, profile `tools`|
 |`results/`|JSON run reports for the report. Per-request `*.jsonl` logs are not tracked|None|
 |`.github/workflows/images.yml`|Builds the node images when started by hand, and when run on `main` publishes them to `ghcr.io/roburnto/comp6231-bixi-{cassandra,ray,collector,board,agent,control,time-sync}`, tagged with the commit, for the homelab's node 3|None|
-|`AGENTS.md`, `.claude/`|Rules for AI tools, plus shared Claude Code permissions, skills and a review agent|None|
+|`AGENTS.md`, `.claude/`|Rules for AI tools, plus shared Claude Code permissions, skills and two review agents, the Reviewer and the conventions check|None|
 |`data/raw/gbfs/`|Collector output, not tracked by git|None|
 |`data/raw/trip_history/`|Trip CSVs for 2025 and 2026, placed by hand, not tracked by git|None|
 
