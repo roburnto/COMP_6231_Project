@@ -643,6 +643,8 @@ Every policy gets the same trucks:
 - Bikes that find no free dock stay on the truck, which drives them back to the origin and unloads them there, busy until it is done. Any that find no dock there either stay on the truck and are counted as stranded, so no bike is lost. Stranded bikes are never unloaded later, and the truck takes its next move as if it were empty, a shortcut for a case that needs both stations full at once.
 - Distances are straight lines. Each report counts the bikes taken back (`returned_bikes`), those stranded (`stranded_bikes`) and the minutes driven empty to a pickup (`empty_drive_minutes`).
 
+Riders are simulated by trip, so the bike count stays constant. A rental at an empty station fails, and that trip's return is dropped too, since the bike never left (`cancelled_returns`). A return at a full station fails, and the rider docks at once at the nearest station with a free dock (`redirected_returns`), or the bike is counted in `lost_returns` if no station has one. Both failures count in failed trips. The ride to the other station takes no time, and riders do not look for a bike at a nearby station when theirs is empty.
+
 It reads everything from Cassandra, so it needs four things first:
 
 1. The full 2026 trip-row load, so `station_trips_by_day` holds every trip in the window.

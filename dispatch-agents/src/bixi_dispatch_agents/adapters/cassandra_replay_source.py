@@ -47,7 +47,7 @@ class CassandraReplaySource:
             "WHERE station_id = ?"
         )
         self._trips = session.prepare(
-            "SELECT event_time, direction FROM station_trips_by_day "
+            "SELECT event_time, direction, trip_id FROM station_trips_by_day "
             "WHERE station_id = ? AND day = ? AND event_time >= ? AND event_time < ?"
         )
         self._forecast = session.prepare(
@@ -159,7 +159,8 @@ class CassandraReplaySource:
                     continue
                 at = row.event_time.replace(tzinfo=UTC)
                 minute = int((at - start_at).total_seconds() // 60)
-                events.append(StationEvent(minute, station_id, row.direction))
+                trip_id = None if row.trip_id is None else str(row.trip_id)
+                events.append(StationEvent(minute, station_id, row.direction, trip_id))
         events.sort(key=lambda e: (e.minute, e.station_id, e.direction))
         return tuple(events), skipped
 

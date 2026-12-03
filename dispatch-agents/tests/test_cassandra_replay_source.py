@@ -4,6 +4,7 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from typing import Any
+from uuid import UUID
 
 import pytest
 
@@ -14,6 +15,7 @@ from bixi_dispatch_agents.ports.replay_read_error import ReplayReadError
 # 06:00 to 07:30 in Montreal on a Wednesday in August.
 START = datetime(2026, 8, 12, 10, tzinfo=UTC)
 END = datetime(2026, 8, 12, 11, 30, tzinfo=UTC)
+TRIP = UUID("00000000-0000-0000-0000-000000000001")
 STATE_AT = datetime(2026, 11, 12, 12, tzinfo=UTC)
 
 
@@ -137,8 +139,12 @@ def answer(table: str, values: tuple[Any, ...]) -> list[Any]:
         return [SimpleNamespace(bikes_available=0, docks_available=11)] if station_id == "b" else []
     if table == "station_trips_by_day":
         return [
-            SimpleNamespace(event_time=datetime(2026, 8, 12, 10, 5, 30), direction=DEPARTURE),
-            SimpleNamespace(event_time=datetime(2026, 8, 12, 11, 0), direction=ARRIVAL),
+            SimpleNamespace(
+                event_time=datetime(2026, 8, 12, 10, 5, 30), direction=DEPARTURE, trip_id=TRIP
+            ),
+            SimpleNamespace(
+                event_time=datetime(2026, 8, 12, 11, 0), direction=ARRIVAL, trip_id=None
+            ),
         ]
     if table == "station_demand_forecast":
         hour = values[1]
@@ -168,6 +174,9 @@ def test_reads_starting_counts_trips_and_forecasts() -> None:
         (60, "d", ARRIVAL),
     ]
     assert replay.skipped_events == 2
+    # The trip ID is carried as text, and a missing one stays None.
+    assert replay.events[0].trip_id == str(TRIP)
+    assert replay.events[-1].trip_id is None
     next_hour = datetime(2026, 8, 12, 11, tzinfo=UTC)
     assert replay.forecasts[START]["a"].departures == 2.0
     assert replay.forecasts[next_hour]["a"].departures == 4.0

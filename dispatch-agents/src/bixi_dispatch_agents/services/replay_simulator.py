@@ -11,7 +11,7 @@ from bixi_common.domain.station_status import StationStatus
 from bixi_dispatch_agents.domain.planned_move import PlannedMove
 from bixi_dispatch_agents.domain.policy_result import PolicyResult
 from bixi_dispatch_agents.domain.replay_input import ReplayInput
-from bixi_dispatch_agents.domain.station_event import ARRIVAL
+from bixi_dispatch_agents.domain.station_event import ARRIVAL, StationEvent
 from bixi_dispatch_agents.domain.truck_trip import TruckTrip
 from bixi_dispatch_agents.ports.dispatch_policy import DispatchPolicy
 from bixi_dispatch_agents.services.move_planner import MovePlanner
@@ -22,11 +22,14 @@ class ReplaySimulator:
 
     Each minute, moves that reach their destination unload, trucks due at their origin load,
     the policy is asked for moves at the start of each cycle, then the minute's trips are
-    applied, returns first. A rental from an empty station and a return to a full one fail,
-    and the bike is not counted. Every policy gets the same trucks: each zone has a fixed
-    number, a move needs a free truck of its origin's zone, and the truck is busy until the
-    move lands. The nearest free truck takes a move. It first drives empty from where it last
-    unloaded (no drive for its first move), loads at the origin after half the handling time,
+    applied, returns first, except a return whose own rental is in the same minute. A rental
+    from an empty station fails, and that trip's return is dropped too, since the bike never
+    left. A return to a full station fails, and the rider docks at the nearest station with a
+    free dock, at once, so the bike count stays constant. Every policy gets the same trucks:
+    each zone has a fixed number, a move needs a free truck of its origin's zone, and the
+    truck is busy until the move lands. The nearest free truck takes a move. It first drives
+    empty from where it last unloaded (no drive for its first move), loads at the origin after
+    half the handling time,
     taking what the planned bikes and the origin's bikes allow at that moment, drives the
     distance at truck speed, and unloads after the other half, leaving what the destination's
     docks allow. Bikes that find no free dock stay on the truck, which drives them back to the
@@ -82,6 +85,10 @@ class ReplaySimulator:
         empty_series: list[int] = []
         full_series: list[int] = []
         failed_rentals = failed_returns = moves = bikes_moved = dropped = returned = stranded = 0
+        cancelled = redirected = lost = 0
+        # Trips whose rental failed, so their return never happens.
+        no_bike: set[str] = set()
+        nearest: dict[str, list[str]] = {}
         for minute in range(replay.minutes):
             landing = [flight for flight in in_flight if flight.lands_at <= minute]
             in_flight = [flight for flight in in_flight if flight.lands_at > minute]
@@ -138,22 +145,32 @@ class ReplaySimulator:
                     )
                 # A move with no loading time takes its bikes before this minute's trips.
                 self._load(counts, in_flight, minute)
-            ordered = sorted(events.get(minute, ()), key=lambda e: e.direction != ARRIVAL)
-            for event in ordered:
+            for event in self._in_order(events.get(minute, ())):
                 bikes_docks = counts.get(event.station_id)
                 if bikes_docks is None:
                     continue
                 if event.direction == ARRIVAL:
-                    if bikes_docks[1] > 0:
+                    if event.trip_id is not None and event.trip_id in no_bike:
+                        cancelled += 1
+                    elif bikes_docks[1] > 0:
                         bikes_docks[0] += 1
                         bikes_docks[1] -= 1
                     else:
                         failed_returns += 1
+                        other = self._nearest_free_dock(event.station_id, counts, by_id, nearest)
+                        if other is None:
+                            lost += 1
+                        else:
+                            counts[other][0] += 1
+                            counts[other][1] -= 1
+                            redirected += 1
                 elif bikes_docks[0] > 0:
                     bikes_docks[0] -= 1
                     bikes_docks[1] += 1
                 else:
                     failed_rentals += 1
+                    if event.trip_id is not None:
+                        no_bike.add(event.trip_id)
             empty_series.append(sum(1 for bikes, _ in counts.values() if bikes == 0))
             full_series.append(sum(1 for _, docks in counts.values() if docks == 0))
         return PolicyResult(
@@ -170,7 +187,61 @@ class ReplaySimulator:
             returned_bikes=returned,
             stranded_bikes=stranded,
             empty_drive_minutes=empty_drive,
+            cancelled_returns=cancelled,
+            redirected_returns=redirected,
+            lost_returns=lost,
         )
+
+    @staticmethod
+    def _in_order(events: list[StationEvent] | tuple[()]) -> list[StationEvent]:
+        """Order one minute's trip events: returns first, rentals, then same-minute returns.
+
+        Args:
+            events: The minute's events.
+
+        Returns:
+            Returns before rentals, so docks free up first, except a return whose own rental
+            is in the same minute, which comes after it.
+        """
+        renting = {e.trip_id for e in events if e.direction != ARRIVAL and e.trip_id is not None}
+
+        def rank(event: StationEvent) -> int:
+            if event.direction != ARRIVAL:
+                return 1
+            return 2 if event.trip_id in renting else 0
+
+        return sorted(events, key=rank)
+
+    @staticmethod
+    def _nearest_free_dock(
+        station_id: str,
+        counts: Mapping[str, list[int]],
+        by_id: Mapping[str, Station],
+        nearest: dict[str, list[str]],
+    ) -> str | None:
+        """Find the nearest station with a free dock, for a rider whose station is full.
+
+        Args:
+            station_id: The full station.
+            counts: Bikes and docks of each station.
+            by_id: Stations by ID, with coordinates.
+            nearest: Other stations by distance from each station, filled in as needed.
+
+        Returns:
+            The nearest station with a free dock, or None if none has one.
+        """
+        if station_id not in nearest:
+            here = by_id.get(station_id)
+            others = [
+                s for s in by_id.values() if s.station_id != station_id and s.station_id in counts
+            ]
+            if here is not None:
+                others.sort(key=lambda s: MovePlanner.distance_m(here, s))
+            nearest[station_id] = [s.station_id for s in others]
+        for other in nearest[station_id]:
+            if counts[other][1] > 0:
+                return other
+        return None
 
     def _nearest_truck(
         self,

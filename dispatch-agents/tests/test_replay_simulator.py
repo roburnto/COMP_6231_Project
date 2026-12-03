@@ -99,7 +99,10 @@ def _simulator(trucks: int = 1, handling: int = 2) -> ReplaySimulator:
 
 
 def test_trips_fail_at_empty_or_full_stations_and_minutes_are_counted() -> None:
-    """A rental from an empty station and a return to a full one fail, and are not applied."""
+    """A rental from an empty station and a return to a full one fail and are counted.
+
+    The failed return's rider docks at the nearest station with a free dock, here a.
+    """
     replay = _replay(
         {"a": (1, 1), "b": (0, 2)},
         [
@@ -114,10 +117,10 @@ def test_trips_fail_at_empty_or_full_stations_and_minutes_are_counted() -> None:
 
     result = _simulator().run(replay, NoDispatchPolicy())
 
-    assert (result.failed_rentals, result.failed_returns) == (1, 1)
-    assert result.empty_series == (2, 1, 1)
+    assert (result.failed_rentals, result.failed_returns, result.redirected_returns) == (1, 1, 1)
+    assert result.empty_series == (2, 1, 0)
     assert result.full_series == (0, 1, 1)
-    assert (result.empty_minutes, result.full_minutes) == (4, 2)
+    assert (result.empty_minutes, result.full_minutes) == (3, 2)
 
 
 def test_returns_are_applied_before_rentals_in_the_same_minute() -> None:
@@ -254,3 +257,67 @@ def test_a_truck_drives_empty_from_its_last_drop_to_its_next_pickup() -> None:
     assert result.empty_drive_minutes == 2
     assert (result.moves, result.bikes_moved) == (2, 2)
     assert result.empty_series == (1,) * 4 + (0,) * 8
+
+
+def test_a_failed_rental_drops_that_trips_return() -> None:
+    """A rider who found no bike never returns one, so no bike appears from nowhere."""
+    replay = _replay(
+        {"a": (0, 5), "b": (0, 5)},
+        [StationEvent(1, "a", DEPARTURE, "t1"), StationEvent(3, "b", ARRIVAL, "t1")],
+        minutes=5,
+    )
+
+    result = _simulator().run(replay, NoDispatchPolicy())
+
+    assert (result.failed_rentals, result.cancelled_returns) == (1, 1)
+    # Both stations stay empty: the return of the failed trip was not applied.
+    assert result.empty_series == (2, 2, 2, 2, 2)
+
+
+def test_a_failed_return_docks_at_the_nearest_station_with_a_free_dock() -> None:
+    """A rider at a full station rides on to the nearest free dock, so the bike is kept."""
+    replay = _replay({"a": (5, 0), "b": (0, 5)}, [StationEvent(1, "a", ARRIVAL, "t1")], minutes=3)
+
+    result = _simulator().run(replay, NoDispatchPolicy())
+
+    assert (result.failed_returns, result.redirected_returns, result.lost_returns) == (1, 1, 0)
+    # b got the bike, so it is no longer empty from minute 1.
+    assert result.empty_series == (1, 0, 0)
+
+
+def test_a_return_waits_for_its_own_rental_in_the_same_minute() -> None:
+    """A trip under a minute rents before it returns, even though returns go first."""
+    events = [StationEvent(0, "a", ARRIVAL, "t1"), StationEvent(0, "a", DEPARTURE, "t1")]
+    replay = _replay({"a": (0, 5), "b": (1, 4)}, events, minutes=1)
+
+    result = _simulator().run(replay, NoDispatchPolicy())
+
+    # a had no bike, so the rental failed and its return was dropped.
+    assert (result.failed_rentals, result.cancelled_returns) == (1, 1)
+
+
+def test_bikes_on_stations_trucks_and_riders_stay_constant() -> None:
+    """Over a busy window with failures and a truck move, no bike appears or disappears."""
+    move = PlannedMove("b", "a", 3, 1113, "test")
+    policy = ScriptedPolicy([move])
+    events = []
+    # Six riders from b to a, more than b has, and four from a to b once a is full.
+    for i in range(6):
+        events += [
+            StationEvent(1, "b", DEPARTURE, f"ba{i}"),
+            StationEvent(3, "a", ARRIVAL, f"ba{i}"),
+        ]
+    for i in range(4):
+        events += [
+            StationEvent(6, "a", DEPARTURE, f"ab{i}"),
+            StationEvent(7, "b", ARRIVAL, f"ab{i}"),
+        ]
+    replay = _replay({"a": (3, 1), "b": (4, 2)}, events, minutes=11)
+
+    result = _simulator().run(replay, policy)
+
+    # Every trip starts and ends inside the window, and no truck is on its way at minute 10.
+    statuses = policy.seen[2][0]
+    on_stations = sum(status.bikes_available for status in statuses.values())
+    assert on_stations + result.stranded_bikes + result.lost_returns == 7
+    assert result.failed_rentals > 0 and result.failed_returns > 0
