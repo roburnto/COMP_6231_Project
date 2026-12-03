@@ -60,6 +60,7 @@ You only need Docker with Compose.
 |`data/`|Raw data, not tracked by git ([format](data/README.md))|Not tracked|
 |`proposal/`|Project proposal (LaTeX)|Built|
 |`progress/`|Progress report (LaTeX) with UML diagrams in PlantUML|Built|
+|`report/design-decisions/`|[Design decisions](report/design-decisions/design-decisions.tex) (LaTeX): why each AI and distributed-systems choice was made, its evidence and its limits. Build with `docker compose -f report/design-decisions/docker-compose.yml run --rm design-decisions-latex-builder`|Built|
 
 ## Collecting GBFS data
 
