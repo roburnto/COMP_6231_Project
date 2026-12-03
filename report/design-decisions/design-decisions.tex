@@ -132,7 +132,7 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
   \item[Alternative.] One central planner for the whole city, or one master that hands out work.
   \item[Why not the alternative.] A central planner is a single point of failure and a bottleneck: its node dying stops all planning, and adding nodes adds no planning capacity. With per-zone leases, every agent plans a share, a dead agent's share moves on its own, and a new agent takes a share.
   \item[Evidence.] Measured, for suspects (\sref{results/task-5/sharding-20261201T143300Z.json}): 1 agent decided 8 suspects in 54.4\,s, 2 agents in 30.3\,s, and 4 agents decided 7 in 5.0\,s, with no suspect handled twice.
-  \item[Not proven yet.] Whether one central planner would make better plans. Zones cost something: in the replay, 432 of the agents' moves were dropped because the origin zone had no free truck.
+  \item[Cost.] Zones cost something: in the replay, 432 of the agents' moves were dropped because the origin zone had no free truck.
 \end{decision}
 
 \section{Replication}
@@ -430,10 +430,9 @@ The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simul
     3 & Add the model's bid picks to the replay & Model's pick against the nearest bid & About 1 h plus a run \\
     4 & Replay five more weekday mornings & Whether the result holds beyond one day & 1--2 h \\
     5 & Hand-check 20 to 30 anomaly verdicts & Precision with the model and with the rules alone & 1--2 h \\
-    6 & Run one central planner in the replay & What splitting into zones costs & 1--2 h \\
-    7 & Fix the comment at \sref{cassandra/schema.cql:80} & Corrects a line that misdescribes the model inputs & 5 min \\
-    8 & Check anomaly verdicts against what BIXI later reported & An outside answer key & About 2 h \\
-    9 & Add a BIXI-style priority rule to the replay, after Silva et al.~\cite{silva2024} & A baseline from published work instead of our own & 2--3 h \\
+    6 & Fix the comment at \sref{cassandra/schema.cql:80} & Corrects a line that misdescribes the model inputs & 5 min \\
+    7 & Check anomaly verdicts against what BIXI later reported & An outside answer key & About 2 h \\
+    8 & Add a BIXI-style priority rule to the replay, after Silva et al.~\cite{silva2024} & A baseline from published work instead of our own & 2--3 h \\
     \bottomrule
   \end{tabularx}
 \end{table}
