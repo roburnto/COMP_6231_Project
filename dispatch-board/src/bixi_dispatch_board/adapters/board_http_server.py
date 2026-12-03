@@ -3,6 +3,7 @@
 from http.server import ThreadingHTTPServer
 
 from bixi_dispatch_board.adapters.board_request_handler import BoardRequestHandler
+from bixi_dispatch_board.adapters.static_assets import StaticAssets
 from bixi_dispatch_board.ports.cluster_source import ClusterSource
 from bixi_dispatch_board.services.agent_refresher import AgentRefresher
 from bixi_dispatch_board.services.board_refresher import BoardRefresher
@@ -23,6 +24,7 @@ class BoardHttpServer(ThreadingHTTPServer):
         agents_page: The Agent View page, as bytes.
         ray_refresher: Source of the latest Ray nodes.
         demo_page: The demo console page, as bytes.
+        assets: The stylesheet, script and fonts the pages load.
     """
 
     daemon_threads = True
@@ -39,6 +41,7 @@ class BoardHttpServer(ThreadingHTTPServer):
         agents_page: bytes,
         ray_refresher: RayRefresher,
         demo_page: bytes,
+        assets: StaticAssets,
     ) -> None:
         """Bind the server.
 
@@ -53,6 +56,7 @@ class BoardHttpServer(ThreadingHTTPServer):
             agents_page: The Agent View page.
             ray_refresher: Source of the latest Ray nodes.
             demo_page: The demo console page.
+            assets: The stylesheet, script and fonts the pages load.
         """
         super().__init__(address, BoardRequestHandler)
         self.refresher = refresher
@@ -64,3 +68,4 @@ class BoardHttpServer(ThreadingHTTPServer):
         self.agents_page = agents_page
         self.ray_refresher = ray_refresher
         self.demo_page = demo_page
+        self.assets = assets

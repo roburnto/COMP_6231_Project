@@ -18,6 +18,7 @@ from bixi_dispatch_board.adapters.cassandra_agent_source import CassandraAgentSo
 from bixi_dispatch_board.adapters.cassandra_board_source import CassandraBoardSource
 from bixi_dispatch_board.adapters.driver_cluster_source import DriverClusterSource
 from bixi_dispatch_board.adapters.ray_dashboard_source import RayDashboardSource
+from bixi_dispatch_board.adapters.static_assets import StaticAssets
 from bixi_dispatch_board.adapters.tallying_request_log import TallyingRequestLog
 from bixi_dispatch_board.services.agent_refresher import AgentRefresher
 from bixi_dispatch_board.services.board_refresher import BoardRefresher
@@ -37,6 +38,7 @@ def main() -> None:
     cluster_page = static.joinpath("cluster.html").read_bytes()
     agents_page = static.joinpath("agents.html").read_bytes()
     demo_page = static.joinpath("demo.html").read_bytes()
+    assets = StaticAssets.load(static.joinpath("assets"))
     roles = RoleSettings.from_env(os.environ)
     # Every node serves the board, so each node keeps its own request log.
     log_name = "dispatch-board" if roles.node_id is None else f"dispatch-board-{roles.node_id}"
@@ -69,6 +71,7 @@ def main() -> None:
         agents_page,
         ray_refresher,
         demo_page,
+        assets,
     )
     stop = threading.Event()
     workers = [
