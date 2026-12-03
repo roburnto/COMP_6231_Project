@@ -132,7 +132,7 @@ def test_returns_are_applied_before_rentals_in_the_same_minute() -> None:
 
 
 def test_a_move_lands_after_its_travel_time_and_frees_the_truck() -> None:
-    """A move of 1,113 m at 60 km/h with 2 minutes of handling lands at minute 4."""
+    """A move of 1,113 m at 60 km/h with 2 minutes of handling loads at 1 and lands at 4."""
     move = PlannedMove("b", "a", 3, 1113, "test")
     policy = ScriptedPolicy([move, PlannedMove("b", "a", 1, 1113, "no truck")])
     replay = _replay({"a": (0, 5), "b": (5, 0)}, [], minutes=6)
@@ -140,7 +140,8 @@ def test_a_move_lands_after_its_travel_time_and_frees_the_truck() -> None:
     result = _simulator().run(replay, policy)
 
     assert result.empty_series == (1, 1, 1, 1, 0, 0)
-    assert result.full_series == (1, 1, 1, 1, 0, 0)
+    # b stops being full when the truck loads its bikes, three minutes before they land.
+    assert result.full_series == (1, 0, 0, 0, 0, 0)
     assert (result.moves, result.bikes_moved, result.dropped_moves) == (1, 3, 1)
     # At the second cycle, the move had landed and the truck was free again.
     assert policy.seen[1][1] == {"z": 1}
@@ -158,8 +159,71 @@ def test_policies_see_moves_on_their_way_and_landing_is_capped() -> None:
 
     result = ReplaySimulator({"a": "z", "b": "z"}, 1, 1, 3, 20).run(replay, policy)
 
-    # One cycle later the truck is still on its way, so the policy sees it as delivered.
+    # One cycle later the truck has loaded the one bike left after a rental, so the policy
+    # sees that bike as delivered, not the four planned.
     statuses = policy.seen[1][0]
-    assert (statuses["a"].bikes_available, statuses["b"].bikes_available) == (4, 0)
-    # One bike was rented from b before the truck arrived, so only one bike was carried.
+    assert (statuses["a"].bikes_available, statuses["b"].bikes_available) == (1, 0)
     assert result.bikes_moved == 1
+
+
+def test_bikes_leave_the_origin_when_the_truck_loads() -> None:
+    """A rental after loading fails at the origin, since its bikes are on the truck."""
+    move = PlannedMove("b", "a", 2, 1113, "test")
+    policy = ScriptedPolicy([move])
+    replay = _replay({"a": (0, 5), "b": (2, 3)}, [StationEvent(2, "b", DEPARTURE)], minutes=6)
+
+    result = _simulator().run(replay, policy)
+
+    # Loaded at minute 1, so b is empty from then on and the rental at minute 2 fails.
+    assert result.failed_rentals == 1
+    assert result.empty_series[:2] == (1, 2)
+    assert (result.bikes_moved, result.returned_bikes) == (2, 0)
+
+
+def test_bikes_with_no_free_dock_go_back_to_the_origin() -> None:
+    """Bikes that find the destination full on arrival are returned, not lost."""
+    move = PlannedMove("b", "a", 3, 1113, "test")
+    policy = ScriptedPolicy([move])
+    arrivals = [StationEvent(2, "a", ARRIVAL) for _ in range(4)]
+    replay = _replay({"a": (0, 5), "b": (3, 2)}, arrivals, minutes=6)
+
+    result = _simulator().run(replay, policy)
+
+    # Four riders took four of a's five docks while the truck drove, so one bike fits.
+    assert (result.bikes_moved, result.returned_bikes) == (1, 2)
+    assert result.to_dict()["returned_bikes"] == 2
+
+
+def test_a_move_without_handling_loads_before_the_minutes_trips() -> None:
+    """With no handling time, the truck loads in the minute it leaves, before any rental."""
+    move = PlannedMove("b", "a", 1, 0, "test")
+    policy = ScriptedPolicy([move])
+    replay = _replay({"a": (0, 5), "b": (1, 4)}, [StationEvent(0, "b", DEPARTURE)], minutes=3)
+
+    result = _simulator(handling=0).run(replay, policy)
+
+    assert (result.failed_rentals, result.bikes_moved) == (1, 1)
+
+
+def test_a_truck_drives_empty_from_its_last_drop_to_its_next_pickup() -> None:
+    """The second move waits for the truck to drive back from a to b, 1,113 m at 60 km/h."""
+
+    class TwoCycles(ScriptedPolicy):
+        """Plans one move at each of the first two cycles."""
+
+        def __init__(self) -> None:
+            """Initialize with one move per cycle."""
+            super().__init__([])
+            self._queue = [PlannedMove("b", "a", 1, 1113, "first")] * 2
+
+        def plan(self, now, statuses, free_trucks):  # noqa: D102, ANN001, ANN201
+            return [self._queue.pop()] if self._queue and free_trucks["z"] else []
+
+    replay = _replay({"a": (0, 5), "b": (5, 0)}, [], minutes=12)
+
+    result = _simulator().run(replay, TwoCycles())
+
+    # The first move lands at 4. The second, planned at 5, drives 2 minutes back to b first.
+    assert result.empty_drive_minutes == 2
+    assert (result.moves, result.bikes_moved) == (2, 2)
+    assert result.empty_series == (1,) * 4 + (0,) * 8

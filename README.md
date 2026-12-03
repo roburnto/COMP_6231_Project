@@ -636,9 +636,11 @@ The replay scorer replays a window of real 2026 trips minute by minute and count
 Every policy gets the same trucks:
 
 - Each zone has a fixed number of trucks.
-- A move needs a free truck from the zone of the station the bikes leave.
-- A move lands after a handling time plus its distance at truck speed.
-- A landing move carries only what the stations hold at that moment.
+- A move needs a free truck from the zone of the station the bikes leave, and takes the nearest one.
+- The truck first drives empty from where it last unloaded to the move's origin (not before its first move).
+- It loads after half the handling time, taking only the bikes the origin still has, so those bikes leave the origin then.
+- It drives the distance at truck speed and unloads after the other half of the handling time, leaving only what the destination's free docks take. Bikes that find no free dock go back to the origin.
+- Distances are straight lines. Each report counts the bikes taken back (`returned_bikes`) and the minutes driven empty (`empty_drive_minutes`).
 
 It reads everything from Cassandra, so it needs four things first:
 

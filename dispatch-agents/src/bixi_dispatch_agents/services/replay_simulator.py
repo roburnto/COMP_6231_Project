@@ -5,25 +5,32 @@ from collections import defaultdict
 from collections.abc import Mapping
 from datetime import timedelta
 
+from bixi_common.domain.station import Station
 from bixi_common.domain.station_status import StationStatus
 
 from bixi_dispatch_agents.domain.planned_move import PlannedMove
 from bixi_dispatch_agents.domain.policy_result import PolicyResult
 from bixi_dispatch_agents.domain.replay_input import ReplayInput
 from bixi_dispatch_agents.domain.station_event import ARRIVAL
+from bixi_dispatch_agents.domain.truck_trip import TruckTrip
 from bixi_dispatch_agents.ports.dispatch_policy import DispatchPolicy
+from bixi_dispatch_agents.services.move_planner import MovePlanner
 
 
 class ReplaySimulator:
     """Applies trips and truck moves to station counts, and counts empty and full minutes.
 
-    Each minute, moves that reach their destination land, the policy is asked for moves at
-    the start of each cycle, then the minute's trips are applied, returns first. A rental
-    from an empty station and a return to a full one fail, and the bike is not counted.
-    Every policy gets the same trucks: each zone has a fixed number, a move needs a free truck
-    of its origin's zone, and the truck is busy until the move lands, after the handling time
-    plus the distance at truck speed. A landing move carries what the planned bikes, the
-    origin's bikes and the destination's docks allow at that moment.
+    Each minute, moves that reach their destination unload, trucks due at their origin load,
+    the policy is asked for moves at the start of each cycle, then the minute's trips are
+    applied, returns first. A rental from an empty station and a return to a full one fail,
+    and the bike is not counted. Every policy gets the same trucks: each zone has a fixed
+    number, a move needs a free truck of its origin's zone, and the truck is busy until the
+    move lands. The nearest free truck takes a move. It first drives empty from where it last
+    unloaded (no drive for its first move), loads at the origin after half the handling time,
+    taking what the planned bikes and the origin's bikes allow at that moment, drives the
+    distance at truck speed, and unloads after the other half, leaving what the destination's
+    docks allow. Bikes that find no free dock go back to the origin, as far as its docks allow.
+    Distances are straight lines.
     """
 
     def __init__(
@@ -63,23 +70,33 @@ class ReplaySimulator:
         events = defaultdict(list)
         for event in replay.events:
             events[event.minute].append(event)
-        in_flight: list[tuple[int, str, PlannedMove]] = []
-        busy: defaultdict[str, int] = defaultdict(int)
+        in_flight: list[TruckTrip] = []
+        by_id = {station.station_id: station for station in replay.stations}
+        # Where each zone's trucks last unloaded, or None before their first move.
+        trucks = {zone: [None] * self._trucks for zone in sorted(set(self._zone_of.values()))}
+        busy: set[tuple[str, int]] = set()
+        empty_drive = 0
         empty_series: list[int] = []
         full_series: list[int] = []
-        failed_rentals = failed_returns = moves = bikes_moved = dropped = 0
+        failed_rentals = failed_returns = moves = bikes_moved = dropped = returned = 0
         for minute in range(replay.minutes):
-            landing = [flight for flight in in_flight if flight[0] <= minute]
-            in_flight = [flight for flight in in_flight if flight[0] > minute]
-            for _, zone, move in landing:
-                busy[zone] -= 1
-                carried = self._land(counts, move)
-                if carried > 0:
+            landing = [flight for flight in in_flight if flight.lands_at <= minute]
+            in_flight = [flight for flight in in_flight if flight.lands_at > minute]
+            for flight in landing:
+                busy.discard((flight.zone, flight.truck))
+                trucks[flight.zone][flight.truck] = flight.move.to_station_id
+                delivered, back = self._unload(counts, flight)
+                returned += back
+                if delivered > 0:
                     moves += 1
-                    bikes_moved += carried
+                    bikes_moved += delivered
+            self._load(counts, in_flight, minute)
             if minute % self._cycle == 0:
                 now = replay.start_at + timedelta(minutes=minute)
-                free = {zone: self._trucks - busy[zone] for zone in set(self._zone_of.values())}
+                free = {
+                    zone: sum(1 for i in range(self._trucks) if (zone, i) not in busy)
+                    for zone in trucks
+                }
                 planned = policy.plan(now, self._view(counts, in_flight), free)
                 for move in planned:
                     zone = self._zone_of.get(move.from_station_id)
@@ -87,8 +104,25 @@ class ReplaySimulator:
                         dropped += 1
                         continue
                     free[zone] -= 1
-                    busy[zone] += 1
-                    in_flight.append((minute + self._travel_minutes(move), zone, move))
+                    truck, drive = self._nearest_truck(
+                        trucks[zone],
+                        [i for i in range(self._trucks) if (zone, i) not in busy],
+                        by_id,
+                        move.from_station_id,
+                    )
+                    busy.add((zone, truck))
+                    empty_drive += drive
+                    in_flight.append(
+                        TruckTrip(
+                            loads_at=minute + drive + self._handling // 2,
+                            lands_at=minute + drive + self._travel_minutes(move),
+                            zone=zone,
+                            move=move,
+                            truck=truck,
+                        )
+                    )
+                # A move with no loading time takes its bikes before this minute's trips.
+                self._load(counts, in_flight, minute)
             ordered = sorted(events.get(minute, ()), key=lambda e: e.direction != ARRIVAL)
             for event in ordered:
                 bikes_docks = counts.get(event.station_id)
@@ -118,7 +152,40 @@ class ReplaySimulator:
             dropped_moves=dropped,
             empty_series=tuple(empty_series),
             full_series=tuple(full_series),
+            returned_bikes=returned,
+            empty_drive_minutes=empty_drive,
         )
+
+    def _nearest_truck(
+        self,
+        positions: list[str | None],
+        free: list[int],
+        by_id: Mapping[str, Station],
+        origin_id: str,
+    ) -> tuple[int, int]:
+        """Pick the free truck nearest a move's origin.
+
+        Args:
+            positions: Where each of the zone's trucks last unloaded, or None.
+            free: Indexes of the zone's free trucks, at least one.
+            by_id: Stations by ID, with coordinates.
+            origin_id: The move's origin.
+
+        Returns:
+            The truck's index and its empty drive to the origin, in whole minutes.
+        """
+        best: tuple[int, int] | None = None
+        for index in free:
+            position = positions[index]
+            if position is None or position not in by_id or origin_id not in by_id:
+                minutes = 0
+            else:
+                metres = MovePlanner.distance_m(by_id[position], by_id[origin_id])
+                minutes = math.ceil(metres / self._metres_per_minute)
+            if best is None or minutes < best[1]:
+                best = (index, minutes)
+        assert best is not None
+        return best
 
     def _travel_minutes(self, move: PlannedMove) -> int:
         """Time from dispatching a move to its landing.
@@ -132,28 +199,46 @@ class ReplaySimulator:
         return max(1, self._handling + math.ceil(move.distance_m / self._metres_per_minute))
 
     @staticmethod
-    def _land(counts: Mapping[str, list[int]], move: PlannedMove) -> int:
-        """Carry a move's bikes, as far as the counts allow when the truck arrives.
+    def _load(counts: Mapping[str, list[int]], in_flight: list[TruckTrip], minute: int) -> None:
+        """Load the trucks due at their origin, as far as the origin's bikes allow.
 
         Args:
             counts: Bikes and docks of each station, changed in place.
-            move: The landing move.
+            in_flight: Moves dispatched but not landed, changed in place.
+            minute: The current minute.
+        """
+        for flight in in_flight:
+            if flight.carried is None and flight.loads_at <= minute:
+                origin = counts[flight.move.from_station_id]
+                flight.carried = max(0, min(flight.move.bikes, origin[0]))
+                origin[0] -= flight.carried
+                origin[1] += flight.carried
+
+    @staticmethod
+    def _unload(counts: Mapping[str, list[int]], flight: TruckTrip) -> tuple[int, int]:
+        """Unload a landing move into the destination's free docks.
+
+        Args:
+            counts: Bikes and docks of each station, changed in place.
+            flight: The landing move, already loaded.
 
         Returns:
-            Bikes carried.
+            Bikes left at the destination, and bikes taken back to the origin.
         """
-        origin = counts[move.from_station_id]
-        destination = counts[move.to_station_id]
-        carried = max(0, min(move.bikes, origin[0], destination[1]))
-        origin[0] -= carried
-        origin[1] += carried
-        destination[0] += carried
-        destination[1] -= carried
-        return carried
+        carried = flight.carried or 0
+        destination = counts[flight.move.to_station_id]
+        delivered = min(carried, destination[1])
+        destination[0] += delivered
+        destination[1] -= delivered
+        origin = counts[flight.move.from_station_id]
+        back = min(carried - delivered, origin[1])
+        origin[0] += back
+        origin[1] -= back
+        return delivered, carried - delivered
 
     @staticmethod
     def _view(
-        counts: Mapping[str, list[int]], in_flight: list[tuple[int, str, PlannedMove]]
+        counts: Mapping[str, list[int]], in_flight: list[TruckTrip]
     ) -> dict[str, StationStatus]:
         """Show the policy each station as it will be once the moves on their way land.
 
@@ -165,9 +250,12 @@ class ReplaySimulator:
             Each station's counts as an in-service status.
         """
         shift: defaultdict[str, int] = defaultdict(int)
-        for _, _, move in in_flight:
-            shift[move.from_station_id] -= move.bikes
-            shift[move.to_station_id] += move.bikes
+        for flight in in_flight:
+            if flight.carried is None:
+                shift[flight.move.from_station_id] -= flight.move.bikes
+                shift[flight.move.to_station_id] += flight.move.bikes
+            else:
+                shift[flight.move.to_station_id] += flight.carried
         statuses = {}
         for station_id, (bikes, docks) in counts.items():
             total = bikes + docks
