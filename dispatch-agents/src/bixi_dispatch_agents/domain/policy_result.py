@@ -23,6 +23,9 @@ class PolicyResult:
             origin.
         stranded_bikes: Bikes with no free dock at either end, left on the truck.
         empty_drive_minutes: Minutes trucks drove empty to their next pickup.
+        cancelled_returns: Returns dropped because the same trip's rental failed.
+        redirected_returns: Failed returns docked at the nearest station with a free dock.
+        lost_returns: Failed returns with no free dock at any station.
     """
 
     policy: str
@@ -38,6 +41,9 @@ class PolicyResult:
     returned_bikes: int = 0
     stranded_bikes: int = 0
     empty_drive_minutes: int = 0
+    cancelled_returns: int = 0
+    redirected_returns: int = 0
+    lost_returns: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the result to JSON-compatible values.
@@ -57,6 +63,9 @@ class PolicyResult:
             "returned_bikes": self.returned_bikes,
             "stranded_bikes": self.stranded_bikes,
             "empty_drive_minutes": self.empty_drive_minutes,
+            "cancelled_returns": self.cancelled_returns,
+            "redirected_returns": self.redirected_returns,
+            "lost_returns": self.lost_returns,
             "empty_series": list(self.empty_series),
             "full_series": list(self.full_series),
         }
