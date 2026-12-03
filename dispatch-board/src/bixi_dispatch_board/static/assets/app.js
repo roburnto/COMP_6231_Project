@@ -82,6 +82,7 @@
   }
   function applyPresent(on) {
     document.body.classList.toggle("present", on);
+    document.documentElement.classList.toggle("bx-present", on);
     const button = document.getElementById("bx-present");
     if (button) button.setAttribute("aria-pressed", String(on));
   }
