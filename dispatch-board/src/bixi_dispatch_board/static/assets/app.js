@@ -15,19 +15,58 @@
     if (className) node.className = className;
     return node;
   }
+  // Friendly node names, so a projected page never shows an address, a hostname or a port.
+  // Each board announces its node's address and label in node_registry, and setNodes records them.
+  const names = { byId: {}, byAddress: {} };
+  function setNodes(nodes) {
+    for (const n of nodes || []) {
+      const c = n.capabilities || {};
+      if (c.label) names.byId[n.node_id] = c.label;
+      if (c.address) names.byAddress[c.address] = n.node_id;
+    }
+  }
+  // A node ID or an address, as the node it belongs to: "node-2" or its address gives node-2.
+  function nodeId(value) {
+    const text = String(value || "");
+    return names.byAddress[text] || text;
+  }
+  function label(value) {
+    const id = nodeId(value);
+    if (names.byId[id]) return names.byId[id];
+    const match = /^node-(\d+)$/.exec(id);
+    if (match) return `Node ${match[1]}`;
+    // An address no node has announced yet, such as a node still joining.
+    return /^[\d.:]+$|\./.test(id) ? "New node" : id;
+  }
+  // Takes addresses, hostnames, URLs and container names out of a message from the cluster.
+  function scrub(text) {
+    let out = String(text || "");
+    for (const [address, id] of Object.entries(names.byAddress)) {
+      const escaped = address.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      out = out.replace(new RegExp(escaped + "(:\\d+)?", "g"), label(id));
+    }
+    out = out.replace(/https?:\/\/\S+/g, "a node");
+    out = out.replace(/comp6231-bixi-([a-z-]+?)-(\d+)\b/g, (_, service, n) => `${service} on ${label("node-" + n)}`);
+    out = out.replace(/\b[\w-]+(\.[\w-]+)*\.ts\.net\b(:\d+)?/g, "a node");
+    out = out.replace(/\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b/g, "a node");
+    out = out.replace(/(^|\s)\/[\w./-]+/g, "$1a file");
+    return out;
+  }
   // Each node keeps one colour on every page, from the number in its name.
-  function colour(nodeId) {
+  function colour(value) {
+    const id = nodeId(value);
     // An address has no node number, so it gets the neutral colour.
-    if (String(nodeId || "").includes(".")) return "var(--tblr-secondary-color)";
-    const n = Number(String(nodeId || "").replace(/\D/g, ""));
+    if (id.includes(".")) return "var(--tblr-secondary-color)";
+    const n = Number(id.replace(/\D/g, ""));
     return n ? `var(--n${((n - 1) % NODE_COLOURS) + 1})` : "var(--tblr-secondary-color)";
   }
-  function nodeMark(name, options = {}) {
+  // A node's mark, from its ID or address, shown by its friendly name.
+  function nodeMark(value, options = {}) {
     const mark = el("span", null, "bx-node" + (options.down ? " off" : ""));
     const dot = el("span", null, "bx-dot");
-    dot.style.background = colour(name);
-    if (!options.down) mark.style.borderColor = colour(name);
-    mark.append(dot, name || "–");
+    dot.style.background = colour(value);
+    if (!options.down) mark.style.borderColor = colour(value);
+    mark.append(dot, value ? label(value) : "–");
     for (const tag of options.tags || []) mark.append(el("span", tag, "bx-tag " + tag.toLowerCase()));
     if (options.down) mark.append(el("span", "DOWN", "bx-tag down"));
     return mark;
@@ -78,7 +117,11 @@
     const theme = el("button", "Light", "btn btn-outline-secondary btn-sm");
     theme.id = "bx-theme";
     theme.type = "button";
-    tools.append(el("span", "Reads at", "bx-label"), level, present, theme);
+    const live = el("span", "Connecting", "bx-live");
+    live.id = "bx-live";
+    live.setAttribute("role", "status");
+    live.prepend(el("span", null, "bx-dot"));
+    tools.append(live, el("span", "Reads at", "bx-label"), level, present, theme);
     bar.append(brand, nav, tools);
     header.replaceChildren(bar);
 
@@ -103,8 +146,33 @@
     level.className = "bx-level" + (consistency ? (stale ? " stale" : " ok") : "");
   }
 
+  function setLive(state, text) {
+    const live = document.getElementById("bx-live");
+    if (!live) return;
+    live.className = "bx-live " + state;
+    live.lastChild.textContent = text;
+  }
+
+  // Each new snapshot is pushed by the board as it happens. While the stream is down, the page
+  // falls back to asking every few seconds, and the stream reconnects by itself.
+  function live(topics, onSnapshot, poll) {
+    let connected = false;
+    const source = new EventSource("/api/events?topics=" + topics.join(","));
+    source.onopen = () => { connected = true; setLive("on", "Live"); };
+    source.onerror = () => { connected = false; setLive("off", "Reconnecting"); };
+    for (const topic of topics) {
+      source.addEventListener(topic, event => {
+        connected = true;
+        setLive("on", "Live");
+        onSnapshot(topic, JSON.parse(event.data));
+      });
+    }
+    poll();
+    setInterval(() => { if (!connected) poll(); }, 3000);
+  }
+
   // The theme is set before the page paints, so a dark page never flashes white.
   document.documentElement.setAttribute("data-bs-theme", storageGet("bixi-theme") || "dark");
 
-  window.App = { storageGet, storageSet, el, colour, nodeMark, time, shell, setLevel };
+  window.App = { storageGet, storageSet, el, colour, nodeMark, time, shell, setLevel, live, setNodes, nodeId, label, scrub };
 })();

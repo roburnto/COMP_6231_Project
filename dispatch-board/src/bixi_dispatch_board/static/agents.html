@@ -112,7 +112,7 @@
     const banner = document.getElementById("banner");
     banner.hidden = !view.stale;
     banner.textContent = view.stale ? "Possibly stale: read at ONE because a QUORUM read failed." +
-      (view.error ? ` ${view.error}` : "") : "";
+      (view.error ? ` ${App.scrub(view.error)}` : "") : "";
     document.getElementById("agents").replaceChildren(...view.agents.map(a => chip(a.agent)));
     const roles = document.getElementById("roles");
     if (!view.roles.length) empty(roles, "No role held", 3);
@@ -145,14 +145,23 @@
     try {
       const response = await fetch("/api/agents", { cache: "no-store" });
       const view = await response.json();
-      if (!response.ok) { document.getElementById("meta").textContent = view.error; return; }
+      if (!response.ok) { document.getElementById("meta").textContent = App.scrub(view.error); return; }
       show(view);
     } catch (error) {
       document.getElementById("meta").textContent = "Agent View unreachable: " + error;
     }
   }
-  refresh();
-  setInterval(refresh, 2000);
+  // The cluster snapshot carries each node's friendly name.
+  let lastView = null;
+  App.live(["agents", "cluster"], (topic, snapshot) => {
+    if (topic === "cluster") {
+      App.setNodes(snapshot.nodes || []);
+      if (lastView) show(lastView);
+    } else {
+      lastView = snapshot;
+      show(snapshot);
+    }
+  }, refresh);
 </script>
 </body>
 </html>

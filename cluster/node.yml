@@ -212,6 +212,8 @@ services:
       RAY_ADDRESS: ${RAY_ADDRESS:-}
       # Announced so the pages can name each ring host by its node.
       NODE_IP: ${NODE_IP:-}
+      # The node's name on the pages, such as "Node 1 (PC)", shown in place of its address.
+      NODE_LABEL: ${NODE_LABEL:-}
       BOARD_FORECAST_HOUR: ${BOARD_FORECAST_HOUR:-}
       BOARD_REFRESH_SECONDS: ${BOARD_REFRESH_SECONDS:-10}
       BOARD_TOP: ${BOARD_TOP:-25}
@@ -266,7 +268,8 @@ services:
   # A local open model for the anomaly agent. Pull the weights once into the shared volume with
   # docker exec comp6231-bixi-local-llm-N ollama pull qwen2.5:3b
   # Runs the demo console's buttons: a fixed list of actions on this node's own containers,
-  # through the Docker socket, for holders of CONTROL_TOKEN from .env. Opt in with the control
+  # through the Docker socket, for anyone who can reach port 8095. There is no token, so only the
+  # tailnet policy guards it, and the LAN overlays keep it on loopback. Opt in with the control
   # profile, since the socket gives root on the machine.
   node-control:
     image: comp6231-bixi/node-control:0.1

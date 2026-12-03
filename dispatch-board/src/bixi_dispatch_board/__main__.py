@@ -20,10 +20,13 @@ from bixi_dispatch_board.adapters.driver_cluster_source import DriverClusterSour
 from bixi_dispatch_board.adapters.ray_dashboard_source import RayDashboardSource
 from bixi_dispatch_board.adapters.static_assets import StaticAssets
 from bixi_dispatch_board.adapters.tallying_request_log import TallyingRequestLog
+from bixi_dispatch_board.adapters.topology_listener import TopologyListener
 from bixi_dispatch_board.services.agent_refresher import AgentRefresher
 from bixi_dispatch_board.services.board_refresher import BoardRefresher
 from bixi_dispatch_board.services.cluster_refresher import ClusterRefresher
 from bixi_dispatch_board.services.ray_refresher import RayRefresher
+from bixi_dispatch_board.services.refresh_loop import RefreshLoop
+from bixi_dispatch_board.services.snapshot_hub import SnapshotHub
 from bixi_dispatch_board.settings import BoardSettings
 
 logger = logging.getLogger(__name__)
@@ -60,6 +63,7 @@ def main() -> None:
     ray_refresher = RayRefresher(
         None if dashboard is None else RayDashboardSource(dashboard), dashboard
     )
+    hub = SnapshotHub()
     server = BoardHttpServer(
         ("0.0.0.0", settings.port),
         refresher,
@@ -72,27 +76,32 @@ def main() -> None:
         ray_refresher,
         demo_page,
         assets,
+        hub,
+        settings.basemap,
     )
+    if not settings.basemap.is_file():
+        logger.info("No street map at %s, so the map shows stations only", settings.basemap)
     stop = threading.Event()
+    loops = {
+        "board": RefreshLoop("board", refresher.refresh, hub, settings.refresh_seconds),
+        "cluster": RefreshLoop(
+            "cluster", cluster_refresher.refresh, hub, settings.cluster_refresh_seconds
+        ),
+        "agents": RefreshLoop(
+            "agents", agent_refresher.refresh, hub, settings.cluster_refresh_seconds
+        ),
+        "ray": RefreshLoop("ray", ray_refresher.refresh, hub, settings.cluster_refresh_seconds),
+    }
+
+    def topology_changed() -> None:
+        """Refresh the ring, and the board whose read level a down node changes, at once."""
+        loops["cluster"].wake()
+        loops["board"].wake()
+
+    session.cluster.register_listener(TopologyListener(topology_changed))
     workers = [
-        threading.Thread(
-            target=refresher.run, args=(stop, settings.refresh_seconds), name="board-refresh"
-        ),
-        threading.Thread(
-            target=cluster_refresher.run,
-            args=(stop, settings.cluster_refresh_seconds),
-            name="cluster-refresh",
-        ),
-        threading.Thread(
-            target=agent_refresher.run,
-            args=(stop, settings.cluster_refresh_seconds),
-            name="agent-refresh",
-        ),
-        threading.Thread(
-            target=ray_refresher.run,
-            args=(stop, settings.cluster_refresh_seconds),
-            name="ray-refresh",
-        ),
+        threading.Thread(target=loop.run, args=(stop,), name=f"{topic}-refresh")
+        for topic, loop in loops.items()
     ]
 
     def shut_down(_signum: int, _frame: object) -> None:
@@ -116,6 +125,9 @@ def main() -> None:
         capabilities = {"board_port": str(settings.port)}
         if settings.node_ip is not None:
             capabilities["address"] = settings.node_ip
+        # The pages show this name in place of the address, so nothing sensitive is projected.
+        if settings.node_label is not None:
+            capabilities["label"] = settings.node_label
         RoleRunner(
             "dispatch-board",
             roles.node_id,

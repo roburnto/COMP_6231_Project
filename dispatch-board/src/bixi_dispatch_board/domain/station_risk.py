@@ -20,6 +20,8 @@ class StationRisk:
         projected_docks: Docks expected at the end of the hour.
         kind: "empty" if the station is running out of bikes, otherwise "full".
         forecast_missing: Whether no forecast was stored for the station and hour.
+        latitude: The station's latitude, for the map, if known.
+        longitude: The station's longitude, for the map, if known.
     """
 
     station_id: str
@@ -33,6 +35,8 @@ class StationRisk:
     projected_docks: float
     kind: str
     forecast_missing: bool
+    latitude: float | None = None
+    longitude: float | None = None
 
     @property
     def score(self) -> float:
@@ -57,4 +61,6 @@ class StationRisk:
             "projected_docks": round(self.projected_docks, 1),
             "kind": self.kind,
             "forecast_missing": self.forecast_missing,
+            "latitude": self.latitude,
+            "longitude": self.longitude,
         }

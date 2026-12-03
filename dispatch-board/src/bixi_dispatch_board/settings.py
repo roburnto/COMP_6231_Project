@@ -28,6 +28,8 @@ class BoardSettings:
         cluster_refresh_seconds: Time between Cluster View refreshes.
         ray_dashboard_url: The Ray dashboard on the head named by RAY_ADDRESS, or None.
         node_ip: This node's own address, announced so pages can name ring hosts, or None.
+        basemap: The street map's PMTiles file, which may not exist in images built without it.
+        node_label: A friendly name for this node on the pages, such as "Node 1 (PC)", or None.
     """
 
     contact_points: tuple[str, ...]
@@ -44,6 +46,8 @@ class BoardSettings:
     cluster_refresh_seconds: int = 2
     ray_dashboard_url: str | None = None
     node_ip: str | None = None
+    node_label: str | None = None
+    basemap: Path = Path("/opt/basemap/montreal.pmtiles")
 
     @property
     def cassandra(self) -> CassandraConfig:
@@ -89,6 +93,8 @@ class BoardSettings:
             cluster_refresh_seconds=positive_int(env, "CLUSTER_REFRESH_SECONDS", 2),
             ray_dashboard_url=_dashboard_url(env),
             node_ip=env.get("NODE_IP", "").strip() or None,
+            node_label=env.get("NODE_LABEL", "").strip() or None,
+            basemap=Path(env.get("BOARD_BASEMAP", "").strip() or "/opt/basemap/montreal.pmtiles"),
         )
 
 

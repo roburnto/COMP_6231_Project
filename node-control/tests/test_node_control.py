@@ -368,14 +368,14 @@ def test_docker_engine_reads_state_and_accepts_already_done() -> None:
 
 @pytest.fixture
 def served() -> Iterator[tuple[str, FakeEngine]]:
-    """Serve node 2's controller with a token on a free port.
+    """Serve node 2's controller on a free port.
 
     Yields:
         The base URL and the containers.
     """
     engine = FakeEngine({AGENT: True})
     controller, _ = _controller(engine)
-    server = ControlHttpServer(("127.0.0.1", 0), controller, "secret-token")
+    server = ControlHttpServer(("127.0.0.1", 0), controller)
     thread = threading.Thread(target=server.serve_forever)
     thread.start()
     yield f"http://127.0.0.1:{server.server_address[1]}", engine
@@ -384,19 +384,16 @@ def served() -> Iterator[tuple[str, FakeEngine]]:
     server.server_close()
 
 
-def _post(url: str, token: str | None) -> tuple[int, dict]:
+def _post(url: str) -> tuple[int, dict]:
     """POST an action.
 
     Args:
         url: The URL.
-        token: The token header, or None.
 
     Returns:
         The status and the JSON body.
     """
     headers = {"Content-Type": "application/json"}
-    if token is not None:
-        headers["X-Control-Token"] = token
     request = urllib.request.Request(url, data=b"{}", headers=headers, method="POST")
     try:
         with urllib.request.urlopen(request) as response:
@@ -405,21 +402,23 @@ def _post(url: str, token: str | None) -> tuple[int, dict]:
         return error.code, json.loads(error.read())
 
 
-def test_http_service_needs_the_token_and_allows_any_origin(served: tuple[str, FakeEngine]) -> None:
-    """Status is open, actions need the token, and every answer carries CORS headers."""
+def test_http_service_runs_actions_without_a_token_and_allows_any_origin(
+    served: tuple[str, FakeEngine],
+) -> None:
+    """Status and actions are open to anyone who reaches the port, with CORS headers."""
     url, engine = served
 
     with urllib.request.urlopen(url + "/status") as response:
         status = json.loads(response.read())
         assert response.headers["Access-Control-Allow-Origin"] == "*"
     assert status["node_id"] == "node-2"
-    assert _post(url + "/actions/agent-kill", None)[0] == 401
-    assert _post(url + "/actions/agent-kill", "wrong")[0] == 401
+    assert _post(url + "/actions/nope")[0] == 409
+    assert _post(url + "/not-an-action")[0] == 404
     assert engine.calls == []
-    code, body = _post(url + "/actions/agent-kill", "secret-token")
+    code, body = _post(url + "/actions/agent-kill")
     assert code == 200 and body["ok"]
     assert engine.calls == [("kill", AGENT)]
-    assert _post(url + "/actions/agent-kill", "secret-token")[0] == 409
+    assert _post(url + "/actions/agent-kill")[0] == 409
 
 
 def test_audit_log_appends_json_lines(tmp_path: Path) -> None:

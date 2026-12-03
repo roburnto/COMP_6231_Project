@@ -42,7 +42,7 @@ def main() -> None:
         JsonlAuditLog(settings.results_dir / f"console-{settings.node_number}.jsonl"),
         settings.protected,
     )
-    server = ControlHttpServer(("0.0.0.0", settings.port), controller, settings.token)
+    server = ControlHttpServer((settings.bind_address, settings.port), controller)
     stop = threading.Event()
 
     def shut_down(_signum: int, _frame: object) -> None:
@@ -68,8 +68,6 @@ def main() -> None:
             roles.ttl_seconds,
             capabilities={"control_url": settings.public_url},
         ).start(stop)
-    if not settings.token:
-        logger.warning("CONTROL_TOKEN is not set, so every action is refused")
     logger.info(
         "Serving node control for %s on port %d at %s%s",
         settings.node_id,

@@ -21,6 +21,8 @@ class AgentSnapshot:
             is "investigating" while the claim is short and "done" once kept until midnight.
         tenders: Contract-net calls of the last 20 minutes, newest first, with bids and award.
         plans: The latest plan of each held zone, with its moves.
+        anomalies: Today's newest anomaly verdicts, with the model that decided, or None if
+            they could not be read.
         error: Why the latest refresh could not read fresh rows, if it could not.
         tenders_error: Why the trades are missing while the rest was read, if they are.
     """
@@ -34,6 +36,7 @@ class AgentSnapshot:
     suspects: Sequence[Mapping[str, Any]]
     tenders: Sequence[Mapping[str, Any]]
     plans: Sequence[Mapping[str, Any]]
+    anomalies: Sequence[Mapping[str, Any]] | None = None
     error: str | None = None
     tenders_error: str | None = None
 
@@ -66,4 +69,5 @@ class AgentSnapshot:
             "tenders": list(self.tenders),
             "tenders_error": self.tenders_error,
             "plans": list(self.plans),
+            "anomalies": None if self.anomalies is None else list(self.anomalies),
         }

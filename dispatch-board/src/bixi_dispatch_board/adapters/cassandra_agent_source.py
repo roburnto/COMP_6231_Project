@@ -38,8 +38,12 @@ class CassandraAgentSource:
             "FROM dispatch_tenders WHERE day = ? AND bucket = ?"
         )
         self._plans = session.prepare(
-            "SELECT planned_at, from_station_id, to_station_id, bikes, consistency, stale "
+            "SELECT planned_at, from_station_id, to_station_id, bikes, reason, consistency, stale "
             "FROM dispatch_plans WHERE zone = ? AND day = ? LIMIT 40"
+        )
+        self._anomalies = session.prepare(
+            "SELECT detected_at, station_id, kind, reason, llm, model FROM station_anomalies "
+            "WHERE day = ? LIMIT 20"
         )
 
     def read(self, consistency: str, day: date, now: datetime) -> AgentSnapshot:
@@ -54,8 +58,8 @@ class CassandraAgentSource:
             The snapshot.
 
         Raises:
-            BoardReadError: If the lease scan or a plan read failed. A failed tender read only
-                leaves the trades out, so the leases still show.
+            BoardReadError: If the lease scan or a plan read failed. A failed tender or anomaly
+                read only leaves those out, so the leases still show.
         """
         leases = self._reader.run(self._leases, None, "scan_leases", consistency)
         if leases is None:
@@ -72,6 +76,7 @@ class CassandraAgentSource:
             groups[kind].append({"name": name, "holder": row.holder, "ttl": row.ttl})
         zones = sorted(groups["zone"], key=lambda z: z["name"])
         plans = self._plans_of([z["name"] for z in zones], day, consistency)
+        anomalies = self._reader.run(self._anomalies, (day,), "read_anomalies", consistency)
         return AgentSnapshot(
             generated_at=now,
             consistency=consistency,
@@ -105,6 +110,19 @@ class CassandraAgentSource:
             tenders=[] if tenders is None else self._tenders_of(tenders),
             tenders_error=None if tenders is not None else "the tender read failed",
             plans=plans,
+            anomalies=None
+            if anomalies is None
+            else [
+                {
+                    "detected_at": _iso(row.detected_at),
+                    "station_id": row.station_id,
+                    "kind": row.kind,
+                    "reason": row.reason,
+                    "llm": bool(row.llm),
+                    "model": row.model,
+                }
+                for row in anomalies
+            ],
         )
 
     def _plans_of(self, zones: list[str], day: date, consistency: str) -> list[dict[str, Any]]:
@@ -144,7 +162,12 @@ class CassandraAgentSource:
                     "consistency": moves[0].consistency,
                     "stale": bool(moves[0].stale),
                     "moves": [
-                        {"from": m.from_station_id, "to": m.to_station_id, "bikes": m.bikes}
+                        {
+                            "from": m.from_station_id,
+                            "to": m.to_station_id,
+                            "bikes": m.bikes,
+                            "reason": m.reason,
+                        }
                         for m in moves
                     ],
                 }

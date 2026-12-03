@@ -60,8 +60,16 @@ class FakeSession:
         if self.scan_fails:
             raise TimeoutError("fake")
         return [
-            SimpleNamespace(station_id="1", name="Berri", arrondissement="Ville-Marie"),
-            SimpleNamespace(station_id="2", name=None, arrondissement=None),
+            SimpleNamespace(
+                station_id="1",
+                name="Berri",
+                arrondissement="Ville-Marie",
+                latitude=45.515,
+                longitude=-73.561,
+            ),
+            SimpleNamespace(
+                station_id="2", name=None, arrondissement=None, latitude=None, longitude=None
+            ),
         ]
 
     def execute_async(
