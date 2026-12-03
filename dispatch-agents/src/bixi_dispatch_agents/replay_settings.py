@@ -9,6 +9,8 @@ from zoneinfo import ZoneInfo
 from bixi_common.domain.cassandra_config import CassandraConfig
 from bixi_common.env_values import contact_points, deployment, positive_int
 
+TRUE_VALUES = ("1", "true", "yes")
+
 MONTREAL = ZoneInfo("America/Montreal")
 
 
@@ -35,6 +37,8 @@ class ReplaySettings:
         calls_per_zone: Contract-net calls a zone may post each cycle.
         read_concurrency: Reads allowed in flight.
         request_timeout_seconds: Client-side timeout for each request.
+        plan_review: Whether to add the agents with a model's review of each zone's plan as
+            a fourth policy. It asks the hosted model, so it costs tokens.
     """
 
     contact_points: tuple[str, ...]
@@ -55,6 +59,7 @@ class ReplaySettings:
     calls_per_zone: int
     read_concurrency: int
     request_timeout_seconds: int
+    plan_review: bool = False
 
     @property
     def cassandra(self) -> CassandraConfig:
@@ -108,6 +113,7 @@ class ReplaySettings:
             calls_per_zone=positive_int(env, "AGENT_CALLS_PER_ZONE", 3),
             read_concurrency=positive_int(env, "AGENT_READ_CONCURRENCY", 32),
             request_timeout_seconds=positive_int(env, "CASSANDRA_REQUEST_TIMEOUT_SECONDS", 5),
+            plan_review=env.get("REPLAY_PLAN_REVIEW", "").strip().lower() in TRUE_VALUES,
         )
 
 

@@ -11,6 +11,8 @@ from bixi_dispatch_agents.domain.agent_run_report import AgentRunReport
 from bixi_dispatch_agents.domain.replay_clock import ReplayClock
 from bixi_dispatch_agents.services.agent_policy import AgentPolicy
 from bixi_dispatch_agents.services.contract_net import ContractNet
+from bixi_dispatch_agents.services.plan_reviewer import PlanReviewer
+from scripted_asker import ScriptedAsker
 
 START = datetime(2026, 8, 12, 10, tzinfo=UTC)
 CYCLE = timedelta(minutes=10)
@@ -90,3 +92,31 @@ def test_a_zone_short_of_bikes_is_served_by_another_zone_over_cycles() -> None:
     assert [(m.from_station_id, m.to_station_id, m.bikes) for m in plans[2]] == [
         ("rich", "empty", 5)
     ]
+
+
+def test_the_reviewed_policy_runs_only_the_moves_the_model_keeps() -> None:
+    """With a reviewer, a dropped move is not run, and the policy is named for the report."""
+    zones = {
+        "z": (
+            Station("busy", "Busy", "Ville-Marie", 45.500, -73.57),
+            Station("calm", "Calm", "Ville-Marie", 45.502, -73.57),
+        )
+    }
+    forecasts = {START: {"busy": DemandForecast(departures=8.0, arrivals=0.0)}}
+    statuses = {"busy": status(6, 4), "calm": status(9, 1)}
+    clock = ReplayClock(START)
+    net = ContractNet(
+        MemoryTenderStore(clock),
+        AgentRunReport("replay", "one-device", START),
+        truck_capacity=20,
+        max_move_m=5000,
+        calls_per_zone=3,
+        bid_window_seconds=600,
+        tender_ttl_seconds=1800,
+    )
+    asker = ScriptedAsker({"moves": [{"move": 1, "keep": False, "reason": "Busy is fine."}]})
+    policy = AgentPolicy(zones, forecasts, net, clock, 20, 3, 5000, reviewer=PlanReviewer(asker))
+
+    assert policy.name == "agents-reviewed"
+    assert policy.plan(START + timedelta(minutes=20), statuses, {"z": 2}) == []
+    assert len(asker.asked) == 1

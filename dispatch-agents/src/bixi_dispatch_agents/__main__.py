@@ -5,6 +5,7 @@ import os
 import signal
 import threading
 from datetime import UTC, datetime
+from typing import Any
 from urllib.parse import urlparse
 
 from bixi_common.adapters.cassandra_connection import CassandraConnection
@@ -19,6 +20,7 @@ from bixi_dispatch_agents.adapters.cassandra_ai_metrics_store import CassandraAi
 from bixi_dispatch_agents.adapters.cassandra_anomaly_store import CassandraAnomalyStore
 from bixi_dispatch_agents.adapters.cassandra_plan_sink import CassandraPlanSink
 from bixi_dispatch_agents.adapters.cassandra_replay_source import CassandraReplaySource
+from bixi_dispatch_agents.adapters.cassandra_review_sink import CassandraReviewSink
 from bixi_dispatch_agents.adapters.cassandra_tender_store import CassandraTenderStore
 from bixi_dispatch_agents.adapters.cassandra_zone_source import CassandraZoneSource
 from bixi_dispatch_agents.adapters.memory_tender_store import MemoryTenderStore
@@ -49,6 +51,7 @@ from bixi_dispatch_agents.services.model_asker import ModelAsker
 from bixi_dispatch_agents.services.model_comparison import ModelComparison
 from bixi_dispatch_agents.services.move_planner import MovePlanner
 from bixi_dispatch_agents.services.no_dispatch_policy import NoDispatchPolicy
+from bixi_dispatch_agents.services.plan_reviewer import PlanReviewer
 from bixi_dispatch_agents.services.replay_simulator import ReplaySimulator
 from bixi_dispatch_agents.services.suspect_claims import SuspectClaims
 from bixi_dispatch_agents.services.suspect_finder import SuspectFinder
@@ -58,6 +61,7 @@ from bixi_dispatch_agents.settings import AgentSettings
 logger = logging.getLogger(__name__)
 
 STOP_WAIT_SECONDS = 3
+REPLAY_TOKENS_PER_MINUTE = 10**9
 
 
 def _client(
@@ -120,6 +124,37 @@ def _guarded_model(
         settings.ai_price_in_per_m,
         settings.ai_price_out_per_m,
     )
+
+
+def _plan_reviewer(
+    settings: AgentSettings,
+    asker: ModelAsker,
+    session: Any,
+    reader: LoggedReader,
+    report: AgentRunReport,
+) -> PlanReviewer | None:
+    """Build the model review of each zone's plan, if it can run.
+
+    Args:
+        settings: Whether plan reviews are on.
+        asker: The shared model client.
+        session: An open session.
+        reader: Sends and logs each write.
+        report: Counts the reviews.
+
+    Returns:
+        The reviewer, or None when reviews are off, no hosted model is set, or the plan table
+        has no review columns yet.
+    """
+    if not settings.plan_review or not asker.enabled:
+        return None
+    try:
+        sink = CassandraReviewSink(session, reader)
+    # A keyspace created before plan reviews has no review columns until they are added.
+    except Exception as error:
+        logger.warning("Plan reviews are off, since dispatch_plans cannot take them: %s", error)
+        return None
+    return PlanReviewer(asker, sink, report)
 
 
 def _hosted_offer(settings: AgentSettings) -> ModelOffer | None:
@@ -207,6 +242,8 @@ def main() -> None:
         report,
         settings.cycle_seconds,
         settings.forecast_hour,
+        reviewer=_plan_reviewer(settings, asker, session, reader, report),
+        queue=ai_queue,
     )
     roles = RoleSettings.from_env(os.environ)
     registry = CassandraNodeRegistry(session, reader)
@@ -366,6 +403,31 @@ def compare_models() -> None:
     logger.info("Wrote %s", report.write(settings.results_dir))
 
 
+def _replay_asker() -> ModelAsker:
+    """Build the shared model client for a replay, from the same settings as an agent.
+
+    Returns:
+        The client, behind the same guardrails as a live agent.
+
+    Raises:
+        SystemExit: If no hosted model or key is set.
+    """
+    settings = AgentSettings.from_env(os.environ)
+    hosted = _hosted_offer(settings)
+    if hosted is None:
+        raise SystemExit("Set HOSTED_LLM_MODEL and HOSTED_LLM_API_KEY in .env for a plan review")
+    metrics = AiMetrics("replay", hosted.label)
+    # A replay asks as fast as the model answers, so only the daily cost caps limit it.
+    budget = AiBudget(
+        REPLAY_TOKENS_PER_MINUTE,
+        settings.ai_cost_cap_usd,
+        settings.ai_cluster_cost_cap_usd,
+        settings.ai_failures_to_trip,
+        settings.ai_cooldown_seconds,
+    )
+    return ModelAsker(_guarded_model(settings, budget, metrics), metrics)
+
+
 def replay_score() -> None:
     """Replay a window of real trips under each dispatch policy and write the scores."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -396,32 +458,49 @@ def replay_score() -> None:
         settings.handling_minutes,
         settings.truck_speed_kmh,
     )
-    # The contract net runs on the replay's clock, with calls open for one cycle.
-    clock = ReplayClock(settings.start_at)
+    # Each agent policy gets its own contract net, on the replay's clock with calls open for
+    # one cycle, so one policy's tenders never reach the next.
     cycle_seconds = settings.cycle_minutes * 60
-    contract_net = ContractNet(
-        MemoryTenderStore(clock),
-        AgentRunReport("replay", settings.deployment, settings.start_at),
-        settings.truck_capacity,
-        settings.max_move_m,
-        settings.calls_per_zone,
-        bid_window_seconds=cycle_seconds,
-        tender_ttl_seconds=3 * cycle_seconds,
-    )
-    agents = AgentPolicy(
-        zones,
-        replay.forecasts,
-        contract_net,
-        clock,
-        settings.truck_capacity,
-        settings.risk_threshold,
-        settings.max_move_m,
-    )
+
+    def agent_policy(reviewer: PlanReviewer | None) -> AgentPolicy:
+        """Build the agents' policy, with or without the model's review.
+
+        Args:
+            reviewer: Reviews each zone's own moves, or None for the solver alone.
+
+        Returns:
+            The policy.
+        """
+        clock = ReplayClock(settings.start_at)
+        contract_net = ContractNet(
+            MemoryTenderStore(clock),
+            AgentRunReport("replay", settings.deployment, settings.start_at),
+            settings.truck_capacity,
+            settings.max_move_m,
+            settings.calls_per_zone,
+            bid_window_seconds=cycle_seconds,
+            tender_ttl_seconds=3 * cycle_seconds,
+        )
+        return AgentPolicy(
+            zones,
+            replay.forecasts,
+            contract_net,
+            clock,
+            settings.truck_capacity,
+            settings.risk_threshold,
+            settings.max_move_m,
+            reviewer=reviewer,
+        )
+
     policies: list[DispatchPolicy] = [
         NoDispatchPolicy(),
         GreedyPolicy(zones, settings.truck_capacity, settings.risk_threshold, settings.max_move_m),
-        agents,
+        agent_policy(None),
     ]
+    review_report = None
+    if settings.plan_review:
+        review_report = AgentRunReport("replay-review", settings.deployment, settings.start_at)
+        policies.append(agent_policy(PlanReviewer(_replay_asker(), report=review_report)))
     results = []
     for policy in policies:
         result = simulator.run(replay, policy)
@@ -456,6 +535,9 @@ def replay_score() -> None:
         skipped_events=replay.skipped_events,
         forecast_sources=replay.forecast_sources,
         results=results,
+        plan_review=None
+        if review_report is None
+        else review_report.to_dict(datetime.now(UTC))["plan_review"],
     )
     logger.info("Wrote %s", report.write(settings.results_dir))
 
