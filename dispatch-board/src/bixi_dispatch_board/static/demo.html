@@ -26,6 +26,10 @@
     </div>
     <div class="d-flex align-items-center gap-3 ms-auto bx-armbar">
       <span class="bx-label" id="strip-nodes"></span>
+      <label class="form-check form-switch m-0" title="Shows the setup steps and what to click. Off on every load, so the audience never sees them by mistake">
+        <input class="form-check-input" type="checkbox" id="presenter">
+        <span class="form-check-label">Presenter notes</span>
+      </label>
       <label class="form-check form-switch m-0">
         <input class="form-check-input" type="checkbox" id="armed">
         <span class="form-check-label fw-bold">Demo mode</span>
@@ -44,7 +48,7 @@
 
   <div class="bx-slides" id="slides">
 
-    <section class="card bx-slide" id="s-start" data-title="Before you start" aria-labelledby="h-start">
+    <section class="card bx-slide bx-presenter" id="s-start" data-title="Before you start" aria-labelledby="h-start">
       <div class="card-body bx-slide-body">
         <div class="copy">
           <div class="bx-kicker">COMP 6231, Team 7: guided demo</div>
@@ -160,7 +164,7 @@
             positions on the ring and streamed its share of the data, every node's share fell, and its agent
             started claiming zones. Now it leaves the same way: it streams its data back out, and nothing stops.</p>
           <div class="bx-do"><span>Click:</span> Leave the cluster on the node that joined. It takes about 100 s, so carry on to Replication.</div>
-          <div class="bx-watch">Watch for: 5 nodes now. After the leave, 4 nodes and every share bigger again.</div>
+          <div class="bx-watch">Watch for: one node more than before the talk. After the leave, one fewer and every share bigger again.</div>
           <div id="sc-state" class="fw-semibold mb-2"></div>
           <div class="bx-controls" id="ctl-scaling"></div>
         </div>
@@ -252,7 +256,7 @@
             <div><div class="bx-figure" id="ft2-level">–</div><div class="bx-label">board level</div></div>
           </div>
           <div id="ft2-detail" class="bx-label mb-3"></div>
-          <label class="form-check form-switch mb-2">
+          <label class="form-check form-switch mb-2 bx-presenter">
             <input class="form-check-input" type="checkbox" id="force">
             <span class="form-check-label">Allow fewer than 2 nodes up (never needed in the demo)</span>
           </label>
@@ -296,7 +300,7 @@
       </div>
     </section>
 
-    <section class="card bx-slide" id="s-setup" data-title="Setup: load trip data" aria-labelledby="h-load">
+    <section class="card bx-slide bx-presenter" id="s-setup" data-title="Setup: load trip data" aria-labelledby="h-load">
       <div class="card-body bx-slide-body">
         <div class="copy">
           <h2 class="bx-title" id="h-load">Setup: load trip data</h2>
@@ -1372,8 +1376,24 @@
   }
 
   // Slides: one step on screen, with Next and Back, arrow keys, and the step in the address.
-  const slides = [...document.querySelectorAll(".bx-slide")];
+  // Setup steps and the Click and Watch for lines are for the presenter only. They show only while
+  // Presenter notes is on, which is off on every load, since the audience sees this screen.
+  const allSlides = [...document.querySelectorAll(".bx-slide")];
+  let slides = allSlides;
   let current = 0;
+  function presenter() {
+    return document.getElementById("presenter").checked;
+  }
+  function collectSlides() {
+    slides = allSlides.filter(slide => presenter() || !slide.classList.contains("bx-presenter"));
+  }
+  function setPresenter() {
+    const shown = slides[current];
+    document.body.classList.toggle("presenter", presenter());
+    collectSlides();
+    buildDots();
+    showSlide(Math.max(0, slides.indexOf(shown)), true);
+  }
   // A step with several parts, such as Distributed data, shows one part at a time.
   function partsOf(slide) {
     return [...slide.querySelectorAll(":scope > .bx-part")];
@@ -1397,7 +1417,7 @@
     }
   }
   function buildParts() {
-    for (const slide of slides) {
+    for (const slide of allSlides) {
       const parts = partsOf(slide);
       if (!parts.length) continue;
       const bar = el("div", null, "bx-parts");
@@ -1434,7 +1454,7 @@
   }
   function showSlide(index, push) {
     current = Math.max(0, Math.min(slides.length - 1, index));
-    slides.forEach((slide, i) => slide.classList.toggle("active", i === current));
+    allSlides.forEach(slide => slide.classList.toggle("active", slide === slides[current]));
     const dots = document.getElementById("dots").children;
     [...dots].forEach((dot, i) => {
       dot.classList.toggle("active", i === current);
@@ -1578,6 +1598,7 @@
   try { state.lastNodes = JSON.parse(storageGet(LAST_NODES_KEY) || "null"); } catch (error) { /* Ignore. */ }
   App.setNodes(state.lastNodes);
   initMap();
+  collectSlides();
   buildDots();
   buildParts();
   setView(storageGet("bixi-demo-view") !== "grid");
@@ -1593,6 +1614,7 @@
   App.live(["cluster", "agents", "board", "ray"], apply, refresh);
   loadStations();
   for (const id of ["armed", "force"]) document.getElementById(id).addEventListener("change", renderControls);
+  document.getElementById("presenter").addEventListener("change", setPresenter);
   setTimeout(controlLoop, 300);
   // Join and leave timers count every second, between pushes.
   setInterval(showScaleState, 1000);
