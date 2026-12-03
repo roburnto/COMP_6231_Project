@@ -8,3 +8,5 @@ Related: <!-- other repos' issues or PRs as owner/repo#n, e.g. roburnto/homelab#
 ## Checks
 
 <!-- Tests and Ruff checks run (see AGENTS.md), and whether it ran on one device or across devices. -->
+
+Reviewer: <!-- PASS or BLOCK from a Reviewer that did not build this change (AGENTS.md, Builder and Reviewer), with what it checked -->
