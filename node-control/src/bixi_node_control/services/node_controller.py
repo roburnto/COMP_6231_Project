@@ -13,7 +13,9 @@ from bixi_node_control.ports.container_engine import ContainerEngine
 from bixi_node_control.ports.ring_changes import RingChanges
 from bixi_node_control.ports.ring_view import RingView
 
-# QUORUM with replication factor 3 needs 2 replicas, so the ring guard keeps 2 nodes up.
+# The ring guard keeps at least 2 Cassandra nodes up. QUORUM needs 2 of a key's 3 replicas,
+# so a second node down already fails QUORUM for some keys, which the demo shows. Below 2 nodes
+# up almost every key fails, so going further needs the force switch.
 MIN_NODES_UP = 2
 # Decommissioning streams this node's data to the others, which must still hold 3 replicas.
 MIN_NODES_AFTER_LEAVE = 3
@@ -333,7 +335,8 @@ class NodeController:
             up, _total = self._ring.counts()
             if up - 1 < MIN_NODES_UP:
                 return (
-                    f"Only {up} Cassandra nodes are up, and QUORUM needs {MIN_NODES_UP}. "
-                    "Tick 'show the QUORUM failure' to stop it anyway"
+                    f"Only {up} Cassandra nodes are up, and the console keeps {MIN_NODES_UP} up "
+                    "so QUORUM still works for some keys. Switch on 'Allow fewer than 2 nodes up' "
+                    "to stop it anyway"
                 )
         return None

@@ -385,7 +385,8 @@ Every board also serves a demo console at `/demo`, a guided live demo. The talk 
 |2 Horizontal scaling|Nodes in the ring and agents, each node's effective ownership, whether the scaling node is in the ring, joining or leaving with a timer, and its Join and Leave buttons|The driver's token map, the agents' heartbeats and node control|
 |3 Replication|This board's `QUORUM` and `ONE` reads in the last 60 s, succeeded and failed|The board's request log|
 |4 Fault tolerance: a node fails|Nodes up, the board's level and stale marker, and the Cassandra buttons|The driver, the board and `node_registry`|
-|4 Fault tolerance: an agent dies|The zones coloured by holder with their lease countdown, and the agent buttons|`zone:` leases|
+|4 Fault tolerance: an agent dies|The zones coloured by holder with their lease countdown, and the agent buttons. Done with one node down, since claims need `QUORUM`|`zone:` leases|
+|4 Fault tolerance: a second node fails|The same figures as a node fails, with the switch for going below 2 nodes up|The driver, the board and `node_registry`|
 |4 Fault tolerance: recovery|The ring, nodes still down, the board's level, and the Start Cassandra and Start agent buttons|The driver and the board|
 |What you saw|The four features, and every button pressed|The console|
 |Setup: load trip data|The trip load's progress and its button, kept last, outside the demo|`node_registry`|
@@ -405,7 +406,7 @@ With the `control` profile, each node also runs `node-control` (port 8095), and 
 - There is no token. Anyone who can reach port 8095 can press the buttons, so the tailnet policy is the only guard, and today it lets only Roberto's own devices reach that port. Never publish 8095 on a LAN or public address: `published.yml` publishes it on `127.0.0.1` only, and `lan.yml` sets `CONTROL_BIND_ADDRESS=127.0.0.1`, so on those overlays only the machine itself can use its buttons.
 - Buttons stay disabled until Demo mode is switched on, and then act at once, with no confirmation. A refused button explains why when hovered.
 - The node that `RAY_ADDRESS` names runs the Ray head and seed, so its Cassandra and Ray worker are never stopped (`CONTROL_PROTECTED=true` forces this, as on one device).
-- Stopping Cassandra is refused if it would leave fewer than 2 nodes up, unless "Show the QUORUM failure" is ticked.
+- Stopping Cassandra is refused if it would leave fewer than 2 nodes up, unless "Allow fewer than 2 nodes up" is switched on. On a ring of 4 the demo's second stop leaves 2 up, so it needs no switch.
 - Only one action runs at a time on a node, and only one job at a time on a machine.
 - Each node finds the others through `control_url` in `node_registry`, from `NODE_IP` or `CONTROL_PUBLIC_URL`. The tailnet policy lets Roberto's devices reach port 8095, while the other nodes cannot.
 - A node started with `CONTROL_ALLOW_LEAVE=true` (node 5, on the PC, for the scaling step) also offers "Join the cluster" and "Leave the cluster" (the console sends the node name the service checks, so leaving acts in one click). Join starts Cassandra, which bootstraps and streams its share, then the node's agent. Leave runs `nodetool decommission`, empties Cassandra's state once its data has streamed away, stops the container, then stops the agent, so the agents shown always match the nodes in the ring. Leave is refused unless every node is up and 3 would remain. Never on the Ray head's node.

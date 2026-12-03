@@ -182,8 +182,8 @@
           <p class="bx-claim">With 3 copies, a <code>QUORUM</code> read waits for 2 of them. Writes also reach 2, and
             any 2 copies overlap the 2 that were written, so every read sees the latest write. The agents' plans, trades and zone leases are stored the
             same way, so every agent sees the same shared memory.</p>
-          <div class="bx-do"><span>Click:</span> nothing. If a node is leaving, it keeps streaming meanwhile.</div>
-          <div class="bx-watch">Watch for: thousands of QUORUM reads a minute, none failed, even while a node leaves.</div>
+          <div class="bx-do"><span>Click:</span> nothing. If a node is still leaving, it keeps streaming meanwhile.</div>
+          <div class="bx-watch">Watch for: thousands of QUORUM reads a minute, and how many failed beside them.</div>
         </div>
         <div class="stage">
           <div class="d-flex flex-wrap gap-4 mb-3">
@@ -202,25 +202,20 @@
     </section>
 
     <section class="card bx-slide has-parts" id="s-fault" data-title="Fault tolerance" aria-labelledby="h-fault">
-      <div class="card-body bx-slide-body bx-part" data-part="Stop a node">
+      <div class="card-body bx-slide-body bx-part" data-part="A node fails">
         <div class="copy">
           <div class="bx-kicker">Feature 4 of 4</div>
           <h2 class="bx-title" id="h-fault">A node fails</h2>
           <p class="bx-claim">With one node down every key keeps 2 live copies, so the board stays at
-            <code>QUORUM</code>. With two down some keys have one, so the board falls back to <code>ONE</code> and
-            marks its data as possibly stale.</p>
-          <div class="bx-do"><span>Click:</span> Stop Cassandra on one node. Then switch on the second-node switch and stop another.</div>
-          <div class="bx-watch">Watch for: one node down keeps QUORUM. A second one switches the board to ONE, with the stale banner, and the agents mark their plans stale.</div>
+            <code>QUORUM</code> and the agents keep planning.</p>
+          <div class="bx-do"><span>Click:</span> Stop Cassandra on one node, such as Node 5.</div>
+          <div class="bx-watch">Watch for: the ring at one node down, and the board still at QUORUM.</div>
           <div class="d-flex flex-wrap gap-4 mb-2">
             <div><div class="bx-figure" id="ft-up">–</div><div class="bx-label">nodes up</div></div>
             <div><div class="bx-figure" id="ft-level">–</div><div class="bx-label">board level</div></div>
           </div>
           <div id="ft-detail" class="bx-label"></div>
           <div id="ft-writer" class="bx-label mb-3"></div>
-          <label class="form-check form-switch mb-2">
-            <input class="form-check-input" type="checkbox" id="force">
-            <span class="form-check-label">Allow a second node down, to show QUORUM failing</span>
-          </label>
           <div class="bx-controls" id="ctl-cassandra"></div>
         </div>
         <div class="stage"><div class="ring-slot"></div></div>
@@ -230,8 +225,9 @@
           <div class="bx-kicker">Feature 4 of 4</div>
           <h2 class="bx-title" id="h-agents">An agent dies</h2>
           <p class="bx-claim">Each zone of the city is a lease its agent renews every cycle. A dead agent stops
-            renewing, its zones count down to zero, and the live agents claim them, so planning carries on.</p>
-          <div class="bx-do"><span>Click:</span> Kill agent on one node.</div>
+            renewing, its zones count down to zero, and the live agents claim them, so planning carries on. Claims
+            need <code>QUORUM</code>, so this runs while only one node is down.</p>
+          <div class="bx-do"><span>Click:</span> Kill agent on one node, such as Node 5, while only one node is down.</div>
           <div class="bx-watch">Watch for: the killed agent's zones count down, then change colour within about 30 s.</div>
           <div class="bx-controls" id="ctl-agent"></div>
         </div>
@@ -241,13 +237,36 @@
           <div id="agents-note" class="bx-label mt-2"></div>
         </div>
       </div>
+      <div class="card-body bx-slide-body bx-part" data-part="A second node fails">
+        <div class="copy">
+          <div class="bx-kicker">Feature 4 of 4</div>
+          <h2 class="bx-title" id="h-fault2">A second node fails</h2>
+          <p class="bx-claim">With two nodes down some keys have only one live copy, so some <code>QUORUM</code>
+            reads fail. The board falls back to <code>ONE</code> and marks its data as possibly stale, and the
+            agents mark their plans the same way. Zone claims need <code>QUORUM</code> too, so a zone whose
+            lease runs out now waits rather than risk two holders.</p>
+          <div class="bx-do"><span>Click:</span> Stop Cassandra on a second node, such as Node 2.</div>
+          <div class="bx-watch">Watch for: QUORUM failures, the board at ONE with the stale banner, and plans marked stale.</div>
+          <div class="d-flex flex-wrap gap-4 mb-2">
+            <div><div class="bx-figure" id="ft2-up">–</div><div class="bx-label">nodes up</div></div>
+            <div><div class="bx-figure" id="ft2-level">–</div><div class="bx-label">board level</div></div>
+          </div>
+          <div id="ft2-detail" class="bx-label mb-3"></div>
+          <label class="form-check form-switch mb-2">
+            <input class="form-check-input" type="checkbox" id="force">
+            <span class="form-check-label">Allow fewer than 2 nodes up (never needed in the demo)</span>
+          </label>
+          <div class="bx-controls" id="ctl-cassandra-2"></div>
+        </div>
+        <div class="stage"><div class="ring-slot"></div></div>
+      </div>
       <div class="card-body bx-slide-body bx-part" data-part="Recovery">
         <div class="copy">
           <div class="bx-kicker">Feature 4 of 4</div>
           <h2 class="bx-title" id="h-recovery">Recovery</h2>
           <p class="bx-claim">Restarted nodes rejoin the ring, and the writes they missed are replayed to them by
             the nodes that held them (hinted handoff). The board returns to <code>QUORUM</code> by itself.</p>
-          <div class="bx-do"><span>Click:</span> Start Cassandra on each stopped node, and Start agent on the killed one.</div>
+          <div class="bx-do"><span>Click:</span> Start Cassandra on the second node stopped, then the first, then Start agent on the killed one.</div>
           <div class="bx-watch">Watch for: every node back up and the board at QUORUM again, with the station updates written during the outage present.</div>
           <div class="bx-controls" id="ctl-recovery"></div>
         </div>
@@ -505,6 +524,14 @@
     if (down.length) detail.push("Down: " + down.map(h => label(h.address)).join(", ") + ".");
     if (board) detail.push(`Last board refresh: ${board.requests} reads, ${board.failed_requests} failed.`);
     document.getElementById("ft-detail").textContent = detail.join(" ");
+    // The second-node part repeats the same figures.
+    const up2 = document.getElementById("ft2-up");
+    up2.textContent = upEl.textContent;
+    up2.className = upEl.className;
+    const level2 = document.getElementById("ft2-level");
+    level2.textContent = level.textContent;
+    level2.className = level.className;
+    document.getElementById("ft2-detail").textContent = detail.join(" ");
     const nodes = (state.cluster && state.cluster.nodes) || [];
     const writers = nodes.filter(n => "writes_per_second" in n.capabilities);
     document.getElementById("ft-writer").textContent = writers.length
@@ -777,6 +804,7 @@
     // The node that joins and leaves is driven from the scaling step only, so a Start in
     // Recovery can never start a join by mistake.
     controlRows("ctl-cassandra", ["cassandra-stop", "cassandra-start"], null, "node-join");
+    controlRows("ctl-cassandra-2", ["cassandra-stop", "cassandra-start"], null, "node-join");
     controlRows("ctl-agent", ["agent-kill", "agent-start"], null, "node-join");
     controlRows("ctl-pipeline", ["pipeline-run"]);
     controlRows("ctl-join", ["node-join"], "node-join");
