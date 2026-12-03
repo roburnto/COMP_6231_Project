@@ -1,4 +1,4 @@
-"""One reply from the local model."""
+"""One reply from a model, local or hosted."""
 
 from dataclasses import dataclass
 
@@ -15,6 +15,7 @@ class ChatReply:
         prompt_tokens: Tokens the model read.
         completion_tokens: Tokens the model wrote.
         latency_ms: Time the request took.
+        cost_usd: What the provider charged for the request, if it says.
     """
 
     content: str
@@ -22,3 +23,4 @@ class ChatReply:
     prompt_tokens: int
     completion_tokens: int
     latency_ms: float
+    cost_usd: float | None = None
