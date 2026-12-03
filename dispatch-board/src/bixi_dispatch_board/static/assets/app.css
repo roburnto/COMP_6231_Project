@@ -186,7 +186,29 @@ body.deck .bx-claim { font-size: 1.15rem; color: var(--tblr-body-color); }
 body.deck .bx-lead { font-size: 1.35rem; }
 body.deck .bx-agenda, body.deck .bx-recap { font-size: 1.2rem; gap: 8px; }
 body.deck .bx-ring { max-width: 520px; }
+/* A step with several parts: a row of buttons on top, and one part below it. */
+.bx-parts { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 16px 0; }
+.bx-parts .btn[aria-pressed="true"] { background: var(--tblr-primary); border-color: var(--tblr-primary); color: #fff; }
+.bx-part-n { font-weight: 700; margin-right: 6px; opacity: .7; }
+body.deck .bx-parts { padding: 16px 32px 0; }
+body.deck .bx-slide.has-parts .bx-slide-body { min-height: calc(100vh - 240px); }
+body.deck .bx-slide.has-parts .bx-map { height: calc(100vh - 290px); }
+.bx-part[hidden] { display: none !important; }
+/* The architecture: one box per node, the network under them. */
+.bx-arch { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
+.bx-arch-node { border: 1px solid var(--tblr-border-color); border-top: 4px solid var(--node); border-radius: 8px;
+  padding: 10px 12px; background: var(--tblr-bg-surface); }
+.bx-arch-node.down { border-top-color: var(--bx-down); opacity: .7; }
+.bx-arch-head { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; margin-bottom: 6px; }
+.bx-arch-node ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; font-size: .9rem; }
+.bx-arch-node li { padding: 3px 8px; border-radius: 4px; background: color-mix(in srgb, var(--node) 12%, transparent); }
+.bx-arch-net { margin-top: 12px; padding: 8px 12px; border: 1px dashed var(--tblr-border-color); border-radius: 8px;
+  text-align: center; font-weight: 600; }
+.bx-arch-note { margin-top: 10px; }
+.bx-limits { padding-left: 1.2em; margin: 0; display: grid; gap: 4px; }
+body.deck .bx-limits { font-size: 1.05rem; }
 @media (max-width: 900px) {
+  body.deck .bx-parts { padding: 12px 16px 0; }
   body.deck .bx-slide-body, body.deck .bx-slide-body.wide { grid-template-columns: 1fr; padding: 16px; gap: 20px; }
   body.deck .bx-title { font-size: 1.8rem; }
 }
@@ -233,6 +255,8 @@ body.deck .bx-map { height: calc(100vh - 240px); }
   .bx-figure { font-size: 2rem; }
   .bx-figure-sm { font-size: 1.3rem; }
   body.deck .bx-slide, body.deck .bx-slide-body { min-height: 0; }
+  body.deck .bx-slide.has-parts .bx-slide-body { min-height: 0; }
+  body.deck .bx-slide.has-parts .bx-map { height: 60vh; }
   body.deck .bx-title, body.deck #s-story .bx-title { font-size: 1.7rem; }
   body.deck .bx-lead { font-size: 1.1rem; }
   body.deck .bx-map, .bx-map { height: 60vh; min-height: 320px; }
