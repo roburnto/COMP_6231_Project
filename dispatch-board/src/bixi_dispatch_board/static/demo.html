@@ -389,6 +389,7 @@
         el("td", String(r.failures), "num" + (r.failures ? " text-down" : "")), el("td", why || "–", "bx-label"));
       return row;
     }));
+    fitLevels();
   }
 
   function showFaults() {
@@ -1157,6 +1158,7 @@
     document.getElementById("live-claim").textContent = FEATURES[focus].claim;
     drawRing();
     showCaption();
+    fitLevels();
     resizeMap();
   }
   // One live line under the caption, about what the feature shown is doing right now.
@@ -1376,7 +1378,17 @@
     if (!fit) return;
     const top = stage.getBoundingClientRect().top + window.scrollY;
     document.documentElement.style.setProperty("--bx-stage-top", `${Math.round(top)}px`);
+    fitLevels();
     resizeMap();
+  }
+  // The reads-by-level table is extra detail: on a screen too short for all of it, leave it out
+  // rather than cut it off.
+  function fitLevels() {
+    const stage = document.getElementById("s-live");
+    stage.classList.remove("bx-levels-off");
+    const panel = stage.querySelector(".bx-live-levels");
+    if (!document.documentElement.classList.contains("bx-fit") || !panel.offsetParent) return;
+    if (panel.scrollHeight > panel.clientHeight + 1) stage.classList.add("bx-levels-off");
   }
   function setView(deck) {
     document.body.classList.toggle("deck", deck);

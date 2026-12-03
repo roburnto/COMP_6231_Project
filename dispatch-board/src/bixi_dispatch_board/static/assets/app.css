@@ -448,9 +448,10 @@ html.bx-fit .bx-stage .bx-live-levels { grid-area: levels; }
 /* The distributed view: the ring and shares on the left, the counters, reads by level and zones on the right. */
 html.bx-fit .bx-stage:not([data-focus="agents"]) .bx-live-body { grid-template-columns: minmax(0, 7fr) minmax(0, 6fr);
   grid-template-areas: "top counters" "top levels" "zones zones"; grid-template-rows: auto minmax(0, 1fr) auto; }
-html.bx-fit .bx-stage:not([data-focus="agents"]) .bx-live-levels { align-self: start; }
-/* Short windows and Present mode: smaller type and no repeated title, since the pressed feature
-   button already names it. */
+html.bx-fit .bx-stage:not([data-focus="agents"]) .bx-live-levels { align-self: start; min-height: 0; max-height: 100%; overflow: hidden; }
+html.bx-fit .bx-stage:not([data-focus="agents"]) .bx-live-top { min-height: 0; overflow: hidden; }
+html.bx-fit .bx-stage.bx-levels-off .bx-live-levels { display: none; }
+/* Short windows and Present mode: smaller type, a smaller title, and no "why they failed" column. */
 html.bx-fit.bx-present { font-size: min(clamp(20px, calc(7.5px + .75vw), 30px), 2.1vh); }
 @media (max-height: 820px) {
   html.bx-fit { font-size: 14px; }
@@ -468,7 +469,14 @@ html.bx-fit.bx-present .bx-stage .bx-title { font-size: 1.25rem; margin-bottom: 
   html.bx-fit .bx-stage .bx-claim { font-size: .95rem; }
   html.bx-fit .bx-stage .bx-title, html.bx-fit.bx-present .bx-stage .bx-title { font-size: 1.1rem; margin-bottom: 2px; }
   html.bx-fit .bx-live-log { display: none; }
-  html.bx-fit .bx-stage:not([data-focus="agents"]) .bx-live-body {
+  html.bx-fit body.presenter .bx-stage .bx-claim { display: none; }
+  html.bx-fit .bx-levels th:nth-child(4), html.bx-fit .bx-levels td:nth-child(4) { display: none; }
+  html.bx-fit .bx-levels th, html.bx-fit .bx-levels td { padding: 1px 8px; }
+  html.bx-fit .bx-live-shares { gap: 0; line-height: 1.25; }
+  html.bx-fit .bx-tray:not([hidden]):has(.bx-do) { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; align-items: start; }
+  html.bx-fit .bx-tray:has(.bx-do) > :not(.bx-do):not(.bx-watch) { grid-column: 1 / -1; }
+  html.bx-fit .bx-live-actions .bx-controls { grid-template-columns: repeat(auto-fill, minmax(min(100%, 28rem), 1fr)); gap: 2px 16px; }
+  html.bx-fit .bx-live-actions .bx-ctl .btn { font-size: .72rem; padding: 2px 6px; }
 }
 @media (max-width: 1100px) {
   .bx-live-body { grid-template-columns: 1fr; }
