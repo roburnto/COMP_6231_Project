@@ -57,7 +57,7 @@ def tender(bidder: str, **values: Any) -> SimpleNamespace:
     """
     columns = [
         "posted_by", "kind", "station_id", "bikes", "posted_at", "bid_station_id",
-        "bid_bikes", "bid_cost", "awarded_to", "awarded_at",
+        "bid_bikes", "bid_cost", "awarded_to", "awarded_at", "award_reason", "award_model",
     ]  # fmt: skip
     return SimpleNamespace(tender_id=CALL, bidder=bidder, **({c: None for c in columns} | values))
 
@@ -110,7 +110,8 @@ class FakeReader:
             ]  # fmt: skip
         return [
             tender("", posted_by="downtown", kind="bikes", station_id="s1", bikes=10,
-                   posted_at=datetime(2026, 12, 1, 14, 59), awarded_to="plateau"),
+                   posted_at=datetime(2026, 12, 1, 14, 59), awarded_to="plateau",
+                   award_reason="Nearest full load.", award_model="rules"),
             tender("plateau", bid_station_id="s9", bid_bikes=8, bid_cost=812.4),
         ]  # fmt: skip
 
@@ -173,6 +174,7 @@ def test_groups_leases_trades_and_latest_plans() -> None:
     # 15:00 UTC is 10:00 in Montreal, bucket 60, and 20 minutes back reaches bucket 58.
     assert source_reader.buckets == [(DAY, 58), (DAY, 59), (DAY, 60)]
     assert call["awarded_to"] == "plateau" and call["bids"][0]["cost_m"] == 812
+    assert (call["award_reason"], call["award_model"]) == ("Nearest full load.", "rules")
     [plan] = view["plans"]
     assert plan["zone"] == "downtown" and [m["bikes"] for m in plan["moves"]] == [5, 3]
     assert plan["moves"][0]["reason"] == "b runs out"

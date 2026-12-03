@@ -411,7 +411,9 @@ On 2026-12-01 the anomaly work was sharded across agents, and OpenRouter became 
 - Killing an agent left two working claims with 55 s to run. The other agent decided both 70.5 s and 72.8 s after the kill, within the claim TTL plus one cycle.
 - The earlier test runs' rules-only anomalies (222 rows) and suspect leases were deleted.
 
-The award reason written by the model and the precision check are still to do.
+On 2026-12-03 contract-net awards moved to the model, checked only in unit tests (#67). When a call's bid window passes, its poster sends the bids to the shared model client as a queued job, and keeps the call open until the answer arrives, at most the model timeout plus one cycle. The model can only pick a zone that bid, and writes one line of reason. If it declines, fails or is late, or the queue is full, the nearest bid wins as before. The award is still the same lightweight transaction, and it now stores `award_reason` and `award_model` (the model's label, or `rules`) in `dispatch_tenders`, and the reason in the traded move's plan. The run report counts awards by model and by rules.
+
+The precision check is still to do.
 
 ### Shared by All Tasks
 

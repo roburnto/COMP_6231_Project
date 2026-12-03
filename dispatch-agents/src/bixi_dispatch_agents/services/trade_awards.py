@@ -123,7 +123,9 @@ class TradeAwards:
             if choice is not None and bid is not None:
                 return AwardChoice(bid, choice.reason, choice.model)
             if not done:
-                logger.info("No model answer for call %s in time, so the rule decides", tender.tender_id)
+                logger.info(
+                    "No model answer for call %s in time, so the rule decides", tender.tender_id
+                )
             return self.by_rule(tender)
         return None
 

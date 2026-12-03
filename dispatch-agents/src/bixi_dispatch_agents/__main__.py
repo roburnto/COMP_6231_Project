@@ -4,7 +4,7 @@ import logging
 import os
 import signal
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlparse
 
 from bixi_common.adapters.cassandra_connection import CassandraConnection
@@ -40,6 +40,7 @@ from bixi_dispatch_agents.services.ai_metrics_publisher import AiMetricsPublishe
 from bixi_dispatch_agents.services.ai_queue import AiQueue
 from bixi_dispatch_agents.services.anomaly_agent import AnomalyAgent
 from bixi_dispatch_agents.services.anomaly_investigator import AnomalyInvestigator
+from bixi_dispatch_agents.services.asker_trade_advisor import AskerTradeAdvisor
 from bixi_dispatch_agents.services.contract_net import ContractNet
 from bixi_dispatch_agents.services.greedy_policy import GreedyPolicy
 from bixi_dispatch_agents.services.guarded_chat_model import GuardedChatModel
@@ -52,6 +53,7 @@ from bixi_dispatch_agents.services.no_dispatch_policy import NoDispatchPolicy
 from bixi_dispatch_agents.services.replay_simulator import ReplaySimulator
 from bixi_dispatch_agents.services.suspect_claims import SuspectClaims
 from bixi_dispatch_agents.services.suspect_finder import SuspectFinder
+from bixi_dispatch_agents.services.trade_awards import TradeAwards
 from bixi_dispatch_agents.services.zone_agent import ZoneAgent
 from bixi_dispatch_agents.settings import AgentSettings
 
@@ -162,27 +164,6 @@ def main() -> None:
         settings.max_move_m,
     )
     report = AgentRunReport(settings.agent_id, settings.deployment, datetime.now(UTC))
-    contract_net = ContractNet(
-        CassandraTenderStore(session, reader, settings.tender_ttl_seconds),
-        report,
-        settings.truck_capacity,
-        settings.max_move_m,
-        settings.calls_per_zone,
-        settings.cycle_seconds,
-        settings.tender_ttl_seconds,
-    )
-    zone_source = CassandraZoneSource(session, reader)
-    agent = ZoneAgent(
-        zone_source,
-        leases,
-        planner,
-        CassandraPlanSink(session, reader),
-        contract_net,
-        zone_map,
-        report,
-        settings.cycle_seconds,
-        settings.forecast_hour,
-    )
     stop = threading.Event()
     # The shared AI client: guardrails, metrics and a queue that keeps the model off the
     # planning path. The solver's plan is always written first, and reviews and trades run
@@ -200,6 +181,35 @@ def main() -> None:
     asker = ModelAsker(guard, metrics)
     ai_queue = AiQueue(metrics, settings.ai_workers, settings.ai_queue_size)
     ai_queue.start(stop)
+    contract_net = ContractNet(
+        CassandraTenderStore(session, reader, settings.tender_ttl_seconds),
+        report,
+        settings.truck_capacity,
+        settings.max_move_m,
+        settings.calls_per_zone,
+        settings.cycle_seconds,
+        settings.tender_ttl_seconds,
+        # Without a model the nearest bid wins at once, with no cycle spent waiting.
+        awards=TradeAwards(
+            AskerTradeAdvisor(asker),
+            ai_queue,
+            timedelta(seconds=settings.ai_timeout_seconds + settings.cycle_seconds),
+        )
+        if asker.enabled
+        else None,
+    )
+    zone_source = CassandraZoneSource(session, reader)
+    agent = ZoneAgent(
+        zone_source,
+        leases,
+        planner,
+        CassandraPlanSink(session, reader),
+        contract_net,
+        zone_map,
+        report,
+        settings.cycle_seconds,
+        settings.forecast_hour,
+    )
     AiMetricsPublisher(
         settings.agent_id,
         CassandraAiMetricsStore(session, reader),

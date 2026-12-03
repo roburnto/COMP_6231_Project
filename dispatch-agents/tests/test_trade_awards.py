@@ -9,10 +9,12 @@ from bixi_common.domain.station import Station
 from bixi_dispatch_agents.adapters.memory_tender_store import MemoryTenderStore
 from bixi_dispatch_agents.domain.agent_run_report import AgentRunReport
 from bixi_dispatch_agents.domain.award_choice import AwardChoice
+from bixi_dispatch_agents.domain.model_choice import ModelChoice
 from bixi_dispatch_agents.domain.plan_result import PlanResult
 from bixi_dispatch_agents.domain.station_balance import BIKES, StationBalance
 from bixi_dispatch_agents.domain.tender import Tender
 from bixi_dispatch_agents.domain.tender_bid import TenderBid
+from bixi_dispatch_agents.services.asker_trade_advisor import AskerTradeAdvisor
 from bixi_dispatch_agents.services.contract_net import ContractNet
 from bixi_dispatch_agents.services.trade_awards import TradeAwards
 
@@ -109,7 +111,9 @@ def test_a_pick_takes_the_bidders_current_bid_or_falls_back_if_it_is_gone() -> N
     awards = TradeAwards(FixedAdvisor(AwardChoice(FAR, "Most bikes.", "m")), queue, WAIT)
     awards.decide(TENDER, {}, NOW)
     queue.run_all()
-    rewritten = TradeAwards(FixedAdvisor(AwardChoice(FAR, "Most bikes.", "m")), q2 := HeldQueue(), WAIT)
+    rewritten = TradeAwards(
+        FixedAdvisor(AwardChoice(FAR, "Most bikes.", "m")), q2 := HeldQueue(), WAIT
+    )
     rewritten.decide(TENDER, {}, NOW)
     q2.run_all()
     newer = TenderBid("east", "far", 6, 1100.0)
@@ -120,7 +124,9 @@ def test_a_pick_takes_the_bidders_current_bid_or_falls_back_if_it_is_gone() -> N
         NOW + timedelta(seconds=1),
     )
     current = rewritten.decide(
-        Tender(NOW.date(), TENDER.tender_id, "downtown", BIKES, "empty", 10, NOW, bids=(NEAR, newer)),
+        Tender(
+            NOW.date(), TENDER.tender_id, "downtown", BIKES, "empty", 10, NOW, bids=(NEAR, newer)
+        ),
         {},
         NOW + timedelta(seconds=1),
     )
@@ -141,7 +147,9 @@ SPARE = PlanResult(
 EAST = PlanResult((), 0, spares=(StationBalance("far", BIKES, 9),))
 
 
-def make_net(store: MemoryTenderStore, report: AgentRunReport, awards: TradeAwards | None) -> ContractNet:
+def make_net(
+    store: MemoryTenderStore, report: AgentRunReport, awards: TradeAwards | None
+) -> ContractNet:
     """Build the protocol for one agent."""
     return ContractNet(store, report, 20, 5000, 3, 10, 600, awards=awards)
 
@@ -161,7 +169,9 @@ def test_contract_net_awards_the_models_pick_and_stores_its_reason() -> None:
     east.cycle({"east": EAST}, STATIONS, NOW + timedelta(seconds=3))
     call = next(iter(store.calls.values()))
     far_bid = next(b for b in store.bids[call.tender_id].values() if b.bidder == "east")
-    advisor.answer = AwardChoice(far_bid, "East can send 9 bikes, nearly the whole ask.", "hosted:or")
+    advisor.answer = AwardChoice(
+        far_bid, "East can send 9 bikes, nearly the whole ask.", "hosted:or"
+    )
 
     assert poster.cycle({"downtown": SHORT}, STATIONS, NOW + timedelta(seconds=10)) == []
     assert store.calls[call.tender_id].awarded_to is None
@@ -200,3 +210,45 @@ def test_contract_net_without_a_model_stores_the_rule_as_the_chooser() -> None:
     assert stored.award_reason == "Rule: the nearest bid wins, at 222 m"
     assert "chose it" not in awarded[0].moves[0].reason
     assert (report.awards_by_model, report.awards_by_rules) == (0, 1)
+
+
+class FakeAsker:
+    """Answers choose with a fixed option, and records what it was offered.
+
+    Attributes:
+        answer: Option ID to choose, or None to let the rules decide.
+        offered: The options and facts of each ask.
+    """
+
+    def __init__(self, answer: str | None) -> None:
+        """Set the answer."""
+        self.answer = answer
+        self.offered: list[tuple[str, dict, list]] = []
+
+    def choose(self, task: str, instructions: str, facts: dict, options: list) -> object:
+        """Record the ask and give the answer."""
+        self.offered.append((task, facts, options))
+        if self.answer is None:
+            return None
+        return ModelChoice(self.answer, "Closest full truckload.", "hosted:or")
+
+
+def test_the_advisor_offers_every_bid_and_maps_the_pick_back() -> None:
+    """Each bid is an option named by its zone, and the chosen zone's bid is returned."""
+    asker = FakeAsker("east")
+    advisor = AskerTradeAdvisor(asker)  # type: ignore[arg-type]
+
+    choice = advisor.advise(TENDER, {"far": Station("far", "Far", "Le Plateau", 45.5, -73.5)})
+
+    assert choice == AwardChoice(FAR, "Closest full truckload.", "hosted:or")
+    task, facts, options = asker.offered[0]
+    assert task == "trade"
+    assert facts["call"] == {
+        "zone": "downtown",
+        "station": "empty",
+        "short_of": "bikes",
+        "bikes_asked": 10,
+    }
+    assert [o.option_id for o in options] == ["east", "plateau"]
+    assert options[0].summary == "Zone east offers 10 from Far, 1100 m away"
+    assert AskerTradeAdvisor(FakeAsker(None)).advise(TENDER, {}) is None  # type: ignore[arg-type]

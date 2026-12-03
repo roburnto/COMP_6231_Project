@@ -34,8 +34,8 @@ class CassandraAgentSource:
         self._leases = session.prepare("SELECT lease, holder, TTL(holder) AS ttl FROM agent_leases")
         self._tenders = session.prepare(
             "SELECT tender_id, bidder, posted_by, kind, station_id, bikes, posted_at, "
-            "bid_station_id, bid_bikes, bid_cost, awarded_to, awarded_at "
-            "FROM dispatch_tenders WHERE day = ? AND bucket = ?"
+            "bid_station_id, bid_bikes, bid_cost, awarded_to, awarded_at, award_reason, "
+            "award_model FROM dispatch_tenders WHERE day = ? AND bucket = ?"
         )
         self._plans = session.prepare(
             "SELECT planned_at, from_station_id, to_station_id, bikes, reason, consistency, stale "
@@ -208,6 +208,8 @@ class CassandraAgentSource:
                 "bikes": row.bikes,
                 "posted_at": _iso(row.posted_at),
                 "awarded_to": row.awarded_to,
+                "award_reason": row.award_reason,
+                "award_model": row.award_model,
                 "bids": sorted(bids.get(row.tender_id, []), key=lambda b: b["cost_m"]),
             }
             for row in calls[:TENDERS_SHOWN]
