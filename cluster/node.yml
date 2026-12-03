@@ -353,6 +353,9 @@ services:
       <<: *ray-environment
       GBFS_DATA_DIR: /data/raw/gbfs
       RESULTS_DIR: /results
+      # Years that also write one row per trip. Empty by default, so a load keeps only the hourly
+      # summaries the forecasts and agents read, and a joining node streams far less.
+      PIPELINE_TRIP_WRITE_YEARS: ${PIPELINE_TRIP_WRITE_YEARS:-}
     volumes:
       - ${TRIP_DATA_HOST_DIR}:/data/raw/trip_history:ro
       - ${GBFS_DATA_HOST_DIR}:/data/raw/gbfs:ro
