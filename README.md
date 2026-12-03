@@ -298,6 +298,8 @@ Each run writes a report to `results/task-3/training-<time>.json`. Pass settings
 |`FORECAST_LISTEN_PORT`, `FORECAST_LISTEN_PORTS`|`10030`, `2`|Ports LightGBM's workers talk on. A restarted worker group moves to the next port, since the failed group's port can stay bound for a while|
 |`FORECAST_WORKER_MEMORY_BYTES`|`0`|Memory each training worker reserves from Ray. A node whose Ray worker has less, such as a 1 GB node, gets no training worker|
 
+On the tailnet, `cluster/tailnet.yml` sets `FORECAST_TRAIN_WORKERS=3` and `FORECAST_WORKER_MEMORY_BYTES=1000000000` when the container is created, so training, including the demo console's Train button, stays off node 3's 1 GB Ray worker. Recreate the container after changing them.
+
 ## Writing station status to Cassandra
 
 On a cluster node, the collector that holds the collector role also writes every `station_status` snapshot to `station_status_history` and `station_status_latest` at `QUORUM`, so BIXI is polled once for the whole cluster. Cassandra writes run on their own thread and never delay or block the raw files. If the role holder stops, another node takes over within one lease TTL and resumes after the last snapshot it can see in its archive. Across devices each node only sees its own archive, so one unchanged snapshot per feed may be stored twice at a handover.
