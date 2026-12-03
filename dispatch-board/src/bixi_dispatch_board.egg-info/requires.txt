@@ -1,5 +1,0 @@
-bixi-common==0.1.0
-cassandra-driver==3.30.1
-
-[test]
-pytest==8.4.2
