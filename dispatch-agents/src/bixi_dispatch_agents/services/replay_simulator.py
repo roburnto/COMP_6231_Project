@@ -31,7 +31,9 @@ class ReplaySimulator:
     distance at truck speed, and unloads after the other half, leaving what the destination's
     docks allow. Bikes that find no free dock stay on the truck, which drives them back to the
     origin and unloads them there, busy until then. Any that find no dock there either stay on
-    the truck and are counted as stranded, so no bike is lost. Distances are straight lines.
+    the truck and are counted as stranded, so no bike is lost. Stranded bikes are never
+    unloaded later, and the truck takes its next move as if it were empty. Distances are
+    straight lines.
     """
 
     def __init__(
