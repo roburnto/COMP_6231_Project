@@ -93,3 +93,9 @@ def test_report_gives_the_share_each_policy_prevented(tmp_path: Path) -> None:
         "failed_trips": -0.2,
     }
     assert "drift" in content["limitations"]
+
+
+def test_the_reviewed_policy_runs_only_when_asked() -> None:
+    """REPLAY_PLAN_REVIEW adds the model-reviewed agents, since it costs tokens."""
+    assert not ReplaySettings.from_env(ENV).plan_review
+    assert ReplaySettings.from_env(ENV | {"REPLAY_PLAN_REVIEW": "true"}).plan_review

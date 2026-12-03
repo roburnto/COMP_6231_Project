@@ -68,3 +68,10 @@ def test_model_order_must_name_known_kinds_once(order: str) -> None:
     """An unknown or repeated kind of model is refused."""
     with pytest.raises(ValueError, match="LLM_ORDER"):
         AgentSettings.from_env({"CASSANDRA_CONTACT_POINTS": "a", "LLM_ORDER": order})
+
+
+def test_plan_reviews_are_on_unless_turned_off() -> None:
+    """PLAN_REVIEW defaults to on, and false turns it off."""
+    assert AgentSettings.from_env({"CASSANDRA_CONTACT_POINTS": "a"}).plan_review
+    off = AgentSettings.from_env({"CASSANDRA_CONTACT_POINTS": "a", "PLAN_REVIEW": "false"})
+    assert not off.plan_review

@@ -534,6 +534,7 @@ On a keyspace made before these columns were added, run `ALTER TABLE bixi.statio
 |`HOSTED_LLM_API_KEY`|None|Key for the hosted API, only in `.env`|
 |`HOSTED_LLM_COMPARE_MODELS`|None|Hosted models to compare, separated by commas. Set in `.env`|
 |`COMPARE_SUSPECTS`|`10`|Suspects each model is asked about in a comparison|
+|`PLAN_REVIEW`|`true`|Whether the hosted model reviews each zone's stored plan. Set `false` to plan with the solver alone|
 
 ### Comparing models
 
@@ -559,9 +560,13 @@ It also gives each model's share of verdicts that agree with the majority of mod
 
 When the live feed has few suspects, loosen the rules for the comparison, for example `-e ANOMALY_QUIET_HOURS=1 -e ANOMALY_BUSY_TRIPS=2 -e AGENT_FORECAST_HOUR=2026-11-13T20:00:00Z`.
 
+### Plan review
+
+After a zone's plan is stored, the hosted model reviews it on a background job, so planning never waits. It may keep, drop or reorder the solver's moves, but never add or change one, and it gives each move one plain-language reason. The verdict, order, reason, model and the level it was written at go onto each move's row in `dispatch_plans`, at `QUORUM` with a fallback to `ONE`, and the board's agent data shows them as each move's `review`. If no model gives a valid answer, the solver's order stands and the review says `rules`. A plan with the same moves as the zone's last one reuses that review without asking again. On a keyspace created before plan reviews, add the columns with the `ALTER TABLE` in `cassandra/schema.cql` first; until then, reviews stay off and the board shows plans without them.
+
 ### Replay scoring
 
-The replay scorer replays a window of real 2026 trips minute by minute and counts the empty and full station-minutes and failed trips under three policies: doing nothing, greedy rules that serve the station most at risk now from its nearest neighbour, and the agents' own planner with contract net. Every policy gets the same trucks:
+The replay scorer replays a window of real 2026 trips minute by minute and counts the empty and full station-minutes and failed trips under three policies: doing nothing, greedy rules that serve the station most at risk now from its nearest neighbour, and the agents' own planner with contract net. With `REPLAY_PLAN_REVIEW=true` it adds a fourth, `agents-reviewed`, where the hosted model reviews each zone's moves before they run, to compare with the solver alone. Every policy gets the same trucks:
 
 - Each zone has a fixed number of trucks.
 - A move needs a free truck from the zone of the station the bikes leave.
@@ -590,6 +595,7 @@ The report is written to `results/task-5/replay-score-<UTC time>.json`. It holds
 |`REPLAY_CYCLE_MINUTES`|`10`|Minutes between planning cycles|
 |`REPLAY_HANDLING_MINUTES`|`10`|Minutes to load and unload a move, on top of driving|
 |`REPLAY_TRUCK_SPEED_KMH`|`20`|Average driving speed|
+|`REPLAY_PLAN_REVIEW`|`false`|Adds a fourth policy, `agents-reviewed`, where the hosted model reviews each zone's moves. Needs `HOSTED_LLM_MODEL` and `HOSTED_LLM_API_KEY`, and costs tokens|
 |`AGENT_TRUCK_CAPACITY`, `AGENT_TRUCKS_PER_ZONE`, `AGENT_RISK_THRESHOLD`, `AGENT_MAX_MOVE_M`, `AGENT_CALLS_PER_ZONE`|As for the agents|The same dispatch settings as the live agents|
 
 ## Development

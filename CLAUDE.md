@@ -411,6 +411,8 @@ On 2026-12-01 the anomaly work was sharded across agents, and OpenRouter became 
 - Killing an agent left two working claims with 55 s to run. The other agent decided both 70.5 s and 72.8 s after the kill, within the claim TTL plus one cycle.
 - The earlier test runs' rules-only anomalies (222 rows) and suspect leases were deleted.
 
+On 2026-12-03 a model review of each zone's plan was added (#69), checked only in unit tests. After the solver stores a plan, a background job asks the hosted model to keep, drop or reorder its moves, choosing only among them, and stores one plain-language reason per move on the move's row at `QUORUM`, with a fallback to `ONE`. With no valid answer the solver's order stands, marked `rules`. The replay scorer can add the reviewed agents as a fourth policy with `REPLAY_PLAN_REVIEW=true`. No run has used it yet.
+
 The award reason written by the model and the precision check are still to do.
 
 ### Shared by All Tasks
