@@ -1,0 +1,27 @@
+@startuml lease-failover
+' UML sequence diagram of how agents coordinate: a lease claimed by a lightweight transaction
+' (Paxos), renewed, and taken over by a standby once its holder dies and the TTL expires.
+!include ../style.iuml
+
+participant "Holder\n(node A)" as a
+participant "Lease\nreplicas" as db
+participant "Standby\n(node B)" as b
+
+a -> db : INSERT … IF\nNOT EXISTS\nUSING TTL
+db -> db : Paxos:\nprepare,\npropose,\ncommit
+db --> a : applied
+b -> db : same INSERT
+db --> b : not applied
+loop
+  a -> db : renew IF\nholder = A,\neach cycle
+end
+|||
+destroy a
+note right of a : crashes
+...
+note over db : TTL expires
+b -> db : INSERT … IF\nNOT EXISTS\nUSING TTL
+db --> b : applied
+b -> b : resume from\nthe last\nstored state
+
+@enduml

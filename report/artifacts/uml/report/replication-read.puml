@@ -1,0 +1,25 @@
+@startuml replication-read
+' UML sequence diagram of one QUORUM read with RF 3: one data read, one digest read,
+' and read repair when they disagree. 2 + 2 > 3, so it overlaps the last QUORUM write.
+!include ../style.iuml
+
+participant "Reader" as rd
+participant "Coordinator" as co
+participant "R1" as r1
+participant "R2" as r2
+
+rd -> co : read at\nQUORUM
+co -> r1 : data read
+co -> r2 : digest read
+r1 --> co : row
+r2 --> co : digest
+alt match
+  co --> rd : row
+else else
+  co -> co : digests differ:\nnewest timestamp\nwins
+  co -> r2 : read repair
+  co --> rd : newest row
+end
+note over rd, r2 : Under 2 replicas up: Unavailable;\nthe reader retries at ONE and\nmarks its output stale.
+
+@enduml

@@ -1,0 +1,19 @@
+@startuml sharding
+' UML sequence diagram of sharding by consistent hashing. The partition key hashes to a token;
+' the replicas are the first RF distinct nodes clockwise from it. Any node can coordinate.
+!include ../style.iuml
+
+participant "Client" as cl
+participant "Coordinator\n(any node)" as co
+participant "Replicas\nof key A" as ra
+participant "Replicas\nof key B" as rb
+
+cl -> co : write key A
+co -> co : token = hash(A);\nnext 3 nodes\nclockwise
+co -> ra : write ×3
+cl -> co : write key B
+co -> co : token = hash(B);\nnext 3 nodes\nclockwise
+co -> rb : write ×3
+note over ra, rb : Different keys land on\ndifferent sets of 3 nodes.\nEach of N nodes holds\nabout 3/N of the data.
+
+@enduml

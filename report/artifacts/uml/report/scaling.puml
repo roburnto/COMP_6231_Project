@@ -1,0 +1,34 @@
+@startuml scaling
+' UML sequence diagram of horizontal scaling. A node joins (bootstrap) and later leaves
+' (decommission) while the others keep serving. Join starts the node's agent with Cassandra; Leave
+' stops it after the decommission, and a stopped agent releases its zones. Agents keep a fair share
+' (zones / live agents) by LWT claims. The agent starts with Cassandra and can
+' claim zones while its own Cassandra node is still joining; the par fragment shows the two run at once.
+!include ../style.iuml
+
+participant "New\nnode" as nn
+participant "Existing\nnodes" as ex
+participant "Its\nagent" as ag
+participant "Other\nagents" as oa
+
+== Join ==
+nn -> ag : start agent
+par
+  nn -> ex : gossip: join,\nlearn the ring
+  nn -> nn : take tokens\n(JOINING)
+  ex -> nn : stream its\nnew ranges
+  nn -> ex : NORMAL (UN)
+else
+  oa -> oa : release\nextra\nzones
+  ag -> ag : claim\nfree\nzones
+end
+note over nn, ex : Share per node:\n3/N → 3/(N+1)
+== Leave ==
+nn -> nn : decommission\n(LEAVING)
+nn -> ex : stream its\nranges to\nnew owners
+nn -> ex : gossip: left
+nn -> ag : stop
+ag -> ag : release\nits zones
+oa -> oa : claim\nfree\nzones
+
+@enduml

@@ -1,0 +1,27 @@
+@startuml ingestion
+' UML activity diagram of trip-history preparation and ingestion: a map-reduce on Ray.
+' The reduce step writes final values per key, so a rerun cannot double count.
+!include ../style.iuml
+
+|Ray driver|
+start
+:Split each CSV into
+byte ranges at line
+boundaries;
+|Ray workers|
+:Map, one task per
+chunk in parallel:
+clean rows, add trip
+ID and duration,
+match stations;
+:Reduce: merge
+counts per station
+group, write final
+values at QUORUM;
+|Ray driver|
+:Reconcile input rows
+with loaded, skipped
+and unmatched;
+stop
+
+@enduml

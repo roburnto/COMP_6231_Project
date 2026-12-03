@@ -1,0 +1,33 @@
+@startuml deployment
+' UML deployment diagram, generic. Every device hosts one or more identical cluster nodes;
+' each node is a set of containers (artifacts) deployed on a container engine, run directly or in a VM.
+!include ../style.iuml
+top to bottom direction
+node "<<device>>\nHost" as host {
+  node "<<executionEnvironment>>\nVM {optional}" as vm {
+    node "<<executionEnvironment>>\nContainer engine\n{1..* cluster nodes, each one set of these containers}" as engine {
+      artifact "<<container>>\nCassandra node" as cas
+      artifact "<<container>>\nDispatch board" as board
+      artifact "<<container>>\nRay worker" as ray
+      artifact "<<container>>\nNode control {optional}" as ctl
+      artifact "<<container>>\nDispatch agent" as agent
+      artifact "<<container>>\nOverlay sidecar" as vpn
+      artifact "<<container>>\nCollector" as col
+    }
+  }
+}
+node "<<external system>>\nHosted LLM API" as llm
+node "<<device>>\nOther hosts {1..*}" as others
+node "<<external system>>\nGBFS feeds" as gbfs
+cas -[hidden]right- board
+board -[hidden]right- ray
+ray -[hidden]right- ctl
+cas -[hidden]down- agent
+board -[hidden]down- vpn
+ray -[hidden]down- col
+agent -[hidden]right- vpn
+vpn -[hidden]right- col
+agent -down- llm : <<HTTPS>>\n{optional}
+col -down- gbfs : <<HTTPS>>\nlive feed
+vpn -down- others : <<overlay network>>\ngossip, CQL, Ray
+@enduml

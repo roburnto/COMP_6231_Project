@@ -1,0 +1,27 @@
+@startuml replication-write
+' UML sequence diagram of one QUORUM write with RF 3 while one replica is down,
+' and the hint the coordinator replays when it returns. R1 to R3 are the key's 3 replicas.
+!include ../style.iuml
+
+participant "Writer" as w
+participant "Coordinator" as co
+participant "R1" as r1
+participant "R2" as r2
+participant "R3\n(down)" as r3
+
+w -> co : write at\nQUORUM
+par
+  co -> r1 : mutation
+  co -> r2 : mutation
+  co -[#gray]>o r3 : mutation\n(lost)
+end
+r1 --> co : ack
+r2 --> co : ack
+co -> co : 2 of 3:\nstore hint
+co --> w : success
+...
+note over r3 : back up
+co -> r3 : replay hint
+r3 --> co : ack
+
+@enduml
