@@ -4,7 +4,9 @@ import logging
 import statistics
 import threading
 import time
+import uuid
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from datetime import UTC, datetime
 
 from bixi_common.domain.station import Station
@@ -14,12 +16,14 @@ from bixi_dispatch_agents.domain.plan_result import PlanResult
 from bixi_dispatch_agents.domain.zone_map import ZoneMap
 from bixi_dispatch_agents.domain.zone_plan import ZonePlan
 from bixi_dispatch_agents.domain.zone_reading import ZoneReading
+from bixi_dispatch_agents.ports.job_queue import JobQueue
 from bixi_dispatch_agents.ports.plan_sink import PlanSink
 from bixi_dispatch_agents.ports.zone_read_error import ZoneReadError
 from bixi_dispatch_agents.ports.zone_source import ZoneSource
 from bixi_dispatch_agents.services.contract_net import ContractNet
 from bixi_dispatch_agents.services.lease_manager import LeaseManager
 from bixi_dispatch_agents.services.move_planner import MovePlanner
+from bixi_dispatch_agents.services.plan_reviewer import PlanReviewer
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +49,8 @@ class ZoneAgent:
         forecast_hour: datetime | None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         timer: Callable[[], float] = time.perf_counter,
+        reviewer: PlanReviewer | None = None,
+        queue: JobQueue | None = None,
     ) -> None:
         """Initialize the agent without reading anything yet.
 
@@ -60,6 +66,8 @@ class ZoneAgent:
             forecast_hour: A fixed forecast hour in UTC, or None for the current hour.
             clock: Current UTC time.
             timer: Monotonic clock in seconds, used to measure latency.
+            reviewer: Has a model review each stored plan, or None for the solver alone.
+            queue: Runs the reviews beside the cycle, needed with a reviewer.
         """
         self._source = source
         self._leases = leases
@@ -72,6 +80,8 @@ class ZoneAgent:
         self._clock = clock
         self._timer = timer
         self._contract_net = contract_net
+        self._reviewer = reviewer
+        self._queue = queue
         self._zones: dict[str, tuple[Station, ...]] = {}
         self._stations: dict[str, Station] = {}
         self._zones_loaded_at: float | None = None
@@ -164,16 +174,20 @@ class ZoneAgent:
         reading, consistency = read
         self._check_drift(zone, reading)
         result = self._planner.plan(stations, reading.statuses, reading.forecasts)
+        # Each move gets its ID before it is stored, so the review can update the same row.
         plan = ZonePlan(
             zone=zone,
             planned_at=now,
             consistency=consistency,
             stale=consistency != "QUORUM",
-            moves=result.moves,
+            moves=tuple(replace(m, move_id=m.move_id or uuid.uuid4()) for m in result.moves),
             at_risk=result.at_risk,
         )
-        if plan.moves and not self._sink.write(plan):
-            logger.warning("Could not store every move of the %s plan", zone)
+        if plan.moves:
+            if self._sink.write(plan):
+                self._queue_review(plan, reading)
+            else:
+                logger.warning("Could not store every move of the %s plan", zone)
         self._expected[zone] = self._expectation(reading)
         self._report.add_plan(plan, (self._timer() - started) * 1000)
         logger.info(
@@ -186,6 +200,25 @@ class ZoneAgent:
             plan.bikes_moved,
         )
         return plan, result
+
+    def _queue_review(self, plan: ZonePlan, reading: ZoneReading) -> None:
+        """Hand a stored plan to the model for review, without waiting for it.
+
+        Args:
+            plan: The stored plan.
+            reading: The state it was planned from.
+        """
+        reviewer, queue = self._reviewer, self._queue
+        if reviewer is None or queue is None:
+            return
+        stations = self._stations
+
+        def review() -> None:
+            """Review the plan and store the verdicts on its rows."""
+            reviewer.review_and_store(plan, stations, reading.statuses, reading.forecasts)
+
+        if not queue.submit("plan_review", review):
+            self._report.reviews_not_queued += 1
 
     def _read(
         self, stations: tuple[Station, ...], hour: datetime

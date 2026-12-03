@@ -467,6 +467,10 @@ services:
     profiles:
       - tools
     command: ["bixi-replay-score"]
+    # The hosted model for REPLAY_PLAN_REVIEW is read from .env, as for the agents.
+    env_file:
+      - path: ../.env
+        required: false
     environment:
       CASSANDRA_CONTACT_POINTS: ${CASSANDRA_CONTACT_POINTS}
       CASSANDRA_LOCAL_DC: dc1
@@ -479,6 +483,7 @@ services:
       REPLAY_CYCLE_MINUTES: ${REPLAY_CYCLE_MINUTES:-10}
       REPLAY_HANDLING_MINUTES: ${REPLAY_HANDLING_MINUTES:-10}
       REPLAY_TRUCK_SPEED_KMH: ${REPLAY_TRUCK_SPEED_KMH:-20}
+      REPLAY_PLAN_REVIEW: ${REPLAY_PLAN_REVIEW:-false}
       AGENT_TRUCK_CAPACITY: ${AGENT_TRUCK_CAPACITY:-20}
       AGENT_TRUCKS_PER_ZONE: ${AGENT_TRUCKS_PER_ZONE:-2}
       AGENT_RISK_THRESHOLD: ${AGENT_RISK_THRESHOLD:-3}
