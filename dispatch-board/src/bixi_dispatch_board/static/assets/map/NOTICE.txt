@@ -1,0 +1,3 @@
+maplibre-gl 5.24.1 (BSD-3-Clause), pmtiles 4.5.0 (BSD-3-Clause), @protomaps/basemaps 5.7.2 (BSD-3-Clause), from npm.
+Glyphs and sprites from github.com/protomaps/basemaps-assets: Noto Sans fonts under the SIL Open Font License 1.1.
+Map data (fetched separately) (c) OpenStreetMap contributors, ODbL, through the Protomaps basemap.

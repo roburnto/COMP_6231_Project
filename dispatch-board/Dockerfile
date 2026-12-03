@@ -27,6 +27,10 @@ RUN pip install --no-cache-dir --root-user-action=ignore . \
 
 WORKDIR /
 
+# The street map, if dispatch-board/basemap/fetch.sh was run before the build. The script is
+# copied too, so the folder always exists. Without the map the page shows stations only.
+COPY dispatch-board/basemap/ /opt/basemap/
+
 # UID 1000 matches the first user on the team's Ubuntu VMs, for bind-mounted results.
 RUN useradd --create-home --uid 1000 board
 

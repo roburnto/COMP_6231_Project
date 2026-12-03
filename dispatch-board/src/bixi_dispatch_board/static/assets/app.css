@@ -190,12 +190,9 @@ body.deck .bx-ring { max-width: 520px; }
 }
 
 /* The station map, drawn from the stations' own positions so it works offline. */
-.bx-map { width: 100%; max-height: calc(100vh - 230px); display: block; margin: 0 auto; }
-.bx-map .dot.calm { fill: var(--tblr-secondary-color); opacity: .45; }
-.bx-map .dot.short-bikes { fill: var(--bx-down); stroke: var(--tblr-bg-surface); stroke-width: 1.5; }
-.bx-map .dot.short-docks { fill: var(--bx-a); stroke: var(--tblr-bg-surface); stroke-width: 1.5; }
-.bx-map .move { opacity: .9; stroke-linecap: round; }
-.bx-map .map-empty { fill: var(--tblr-secondary-color); font-size: 16px; }
+.bx-map { width: 100%; height: min(70vh, 640px); min-height: 360px; border-radius: 8px; overflow: hidden;
+  border: 1px solid var(--tblr-border-color); }
+body.deck .bx-map { height: calc(100vh - 240px); }
 .bx-legend { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 6px; font-weight: 500; }
 .bx-legend .sw { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 8px; vertical-align: -2px; }
 .bx-legend .sw-bikes { background: var(--bx-down); }

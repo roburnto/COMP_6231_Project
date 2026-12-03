@@ -1,6 +1,7 @@
 """HTTP server that holds what the board's request handler needs."""
 
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 
 from bixi_dispatch_board.adapters.board_request_handler import BoardRequestHandler
 from bixi_dispatch_board.adapters.static_assets import StaticAssets
@@ -27,6 +28,7 @@ class BoardHttpServer(ThreadingHTTPServer):
         demo_page: The demo console page, as bytes.
         assets: The stylesheet, script and fonts the pages load.
         hub: Announces each new snapshot to the pages' live streams.
+        basemap: The street map's PMTiles file, or None without one.
     """
 
     daemon_threads = True
@@ -45,6 +47,7 @@ class BoardHttpServer(ThreadingHTTPServer):
         demo_page: bytes,
         assets: StaticAssets,
         hub: SnapshotHub,
+        basemap: Path | None = None,
     ) -> None:
         """Bind the server.
 
@@ -61,6 +64,7 @@ class BoardHttpServer(ThreadingHTTPServer):
             demo_page: The demo console page.
             assets: The stylesheet, script and fonts the pages load.
             hub: Announces each new snapshot to the pages' live streams.
+            basemap: The street map's PMTiles file, or None without one.
         """
         super().__init__(address, BoardRequestHandler)
         self.refresher = refresher
@@ -74,3 +78,4 @@ class BoardHttpServer(ThreadingHTTPServer):
         self.demo_page = demo_page
         self.assets = assets
         self.hub = hub
+        self.basemap = basemap

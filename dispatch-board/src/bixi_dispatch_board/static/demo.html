@@ -6,7 +6,11 @@
 <title>BIXI Demo Console</title>
 <link rel="stylesheet" href="/assets/tabler.min.css">
 <link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/map/maplibre-gl.css">
 <script src="/assets/app.js"></script>
+<script src="/assets/map/maplibre-gl.js"></script>
+<script src="/assets/map/pmtiles.js"></script>
+<script src="/assets/map/basemaps.js"></script>
 </head>
 <body>
 <header id="shell"></header>
@@ -85,11 +89,10 @@
             <li><span class="sw sw-move"></span>Planned truck move</li>
           </ul>
           <div class="bx-label" id="map-note"></div>
+          <div class="bx-label mt-2" id="map-basemap"></div>
         </div>
         <div class="stage">
-          <svg id="map" class="bx-map" viewBox="0 0 600 600" role="img" aria-labelledby="map-title">
-            <title id="map-title">Map of stations at risk and planned truck moves</title>
-          </svg>
+          <div id="map" class="bx-map" role="img" aria-label="Street map of Montréal with the stations at risk and planned truck moves"></div>
         </div>
       </div>
     </section>
@@ -882,65 +885,109 @@
     const s = mapStations && mapStations.stations.find(x => x.id === id);
     return s ? s.name : `station ${id}`;
   }
-  // An equirectangular projection, squeezed by the cosine of the latitude, fits Montréal well enough.
+  // The street map: MapLibre with the bundled Montréal basemap, served by this board, so it works
+  // with no internet. Without the basemap file the stations show on a plain background.
+  let mapView = null;
+  let mapLoaded = false;
+  function cssColour(value) {
+    const name = /var\((--[\w-]+)\)/.exec(value);
+    return name ? getComputedStyle(document.documentElement).getPropertyValue(name[1]).trim() : value;
+  }
+  async function initMap() {
+    if (mapView || typeof maplibregl === "undefined") return;
+    let basemap = false;
+    try {
+      const probe = await fetch("/basemap.pmtiles", { headers: { Range: "bytes=0-0" } });
+      basemap = probe.ok;
+    } catch (error) { /* Stations only. */ }
+    const dark = document.documentElement.getAttribute("data-bs-theme") === "dark";
+    const flavor = dark ? "dark" : "light";
+    const root = location.origin;
+    const style = { version: 8, glyphs: `${root}/assets/map/glyphs/{fontstack}/{range}.pbf`,
+      sprite: `${root}/assets/map/sprites/${flavor}`, sources: {}, layers: [] };
+    if (basemap) {
+      const protocol = new pmtiles.Protocol();
+      maplibregl.addProtocol("pmtiles", protocol.tile);
+      style.sources.protomaps = { type: "vector", url: `pmtiles://${root}/basemap.pmtiles`,
+        attribution: "© OpenStreetMap contributors, Protomaps" };
+      style.layers = basemaps.layers("protomaps", basemaps.namedFlavor(flavor), { lang: "en" });
+    } else {
+      style.layers = [{ id: "background", type: "background",
+        paint: { "background-color": cssColour("var(--tblr-bg-surface-secondary)") } }];
+      document.getElementById("map-basemap").textContent = "The street map isn't installed on this board, so only the stations show.";
+    }
+    mapView = new maplibregl.Map({ container: "map", style, center: [-73.585, 45.515], zoom: 11.6,
+      attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false });
+    mapView.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+    mapView.on("load", () => {
+      // An arrow head, drawn once and tinted per move.
+      const size = 32, canvas = document.createElement("canvas");
+      canvas.width = canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      ctx.beginPath(); ctx.moveTo(size / 2, 2); ctx.lineTo(size - 4, size - 4); ctx.lineTo(size / 2, size - 10);
+      ctx.lineTo(4, size - 4); ctx.closePath(); ctx.fillStyle = "#fff"; ctx.fill();
+      mapView.addImage("bx-arrow", ctx.getImageData(0, 0, size, size), { sdf: true });
+      const empty = { type: "FeatureCollection", features: [] };
+      for (const id of ["bx-stations", "bx-moves", "bx-heads"]) mapView.addSource(id, { type: "geojson", data: empty });
+      mapView.addLayer({ id: "bx-calm", type: "circle", source: "bx-stations", filter: ["!", ["get", "risky"]],
+        paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 1.8, 15, 4],
+          "circle-color": cssColour("var(--tblr-secondary-color)"), "circle-opacity": 0.55 } });
+      mapView.addLayer({ id: "bx-moves", type: "line", source: "bx-moves",
+        layout: { "line-cap": "round" },
+        paint: { "line-color": ["get", "colour"], "line-width": ["get", "width"], "line-opacity": 0.9 } });
+      mapView.addLayer({ id: "bx-heads", type: "symbol", source: "bx-heads",
+        layout: { "icon-image": "bx-arrow", "icon-size": 0.8, "icon-rotate": ["get", "bearing"],
+          "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true },
+        paint: { "icon-color": ["get", "colour"] } });
+      mapView.addLayer({ id: "bx-risky", type: "circle", source: "bx-stations", filter: ["get", "risky"],
+        paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 5, 15, 9],
+          "circle-color": ["get", "colour"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 } });
+      mapLoaded = true;
+      drawMap();
+    });
+  }
+  // Compass bearing from one point to another, for the arrow heads.
+  function bearing(a, b) {
+    const rad = Math.PI / 180;
+    const y = Math.sin((b.lon - a.lon) * rad) * Math.cos(b.lat * rad);
+    const x = Math.cos(a.lat * rad) * Math.sin(b.lat * rad)
+      - Math.sin(a.lat * rad) * Math.cos(b.lat * rad) * Math.cos((b.lon - a.lon) * rad);
+    return Math.atan2(y, x) / rad;
+  }
   function drawMap() {
-    const map = document.getElementById("map");
-    const title = map.querySelector("title");
-    map.replaceChildren(title);
     if (!mapStations) {
-      map.append(svg("text", { x: 300, y: 300, "text-anchor": "middle", class: "map-empty" }, "Waiting for station positions…"));
+      document.getElementById("map-note").textContent = "Waiting for station positions…";
       return;
     }
     const all = mapStations.stations;
-    // Trim the far suburbs so the dense centre fills the picture.
-    const sorted = key => all.map(s => s[key]).sort((a, b) => a - b);
-    const lats = sorted("lat"), lons = sorted("lon");
-    const pick = (list, q) => list[Math.min(list.length - 1, Math.max(0, Math.floor(q * (list.length - 1))))];
-    const [lat0, lat1, lon0, lon1] = [pick(lats, .01), pick(lats, .99), pick(lons, .01), pick(lons, .99)];
-    const k = Math.cos(((lat0 + lat1) / 2) * Math.PI / 180);
-    const w = (lon1 - lon0) * k, h = lat1 - lat0;
-    const scale = 560 / Math.max(w, h);
-    const ox = 300 - (w * scale) / 2, oy = 300 - (h * scale) / 2;
-    const xy = s => [ox + (s.lon - lon0) * k * scale, oy + (lat1 - s.lat) * scale];
-    const inside = ([x, y]) => x > -20 && x < 620 && y > -20 && y < 620;
-    const byId = Object.fromEntries(all.map(s => [s.id, s]));
     const top = mapStations.top;
-    const layer = svg("g", {});
-    for (const s of all) {
-      const p = xy(s);
-      if (!inside(p)) continue;
-      const risky = s.rank <= top;
-      const dot = svg("circle", { cx: p[0], cy: p[1], r: risky ? 6 : 2.4,
-        class: risky ? (s.kind === "empty" ? "dot short-bikes" : "dot short-docks") : "dot calm" });
-      dot.append(svg("title", {}, `${s.name}: ${s.bikes} bikes, ${s.docks} docks now`));
-      (risky ? map : layer).append(dot);
-    }
-    map.insertBefore(layer, title.nextSibling);
-    // Arrows for each zone's latest plan, coloured by the agent holding the zone.
+    const byId = Object.fromEntries(all.map(s => [s.id, s]));
     const holders = Object.fromEntries(((state.agents && state.agents.zones) || []).map(z => [z.zone, z.holder]));
-    let drawn = 0;
+    const bikes = cssColour("var(--bx-down)"), docks = cssColour("var(--bx-a)");
+    const stations = all.map(s => ({ type: "Feature", geometry: { type: "Point", coordinates: [s.lon, s.lat] },
+      properties: { risky: s.rank <= top, colour: s.kind === "empty" ? bikes : docks, name: s.name } }));
+    const moves = [], heads = [];
     for (const plan of (state.agents && state.agents.plans) || []) {
+      const colour = cssColour(holders[plan.zone] ? App.colour(holders[plan.zone]) : "var(--tblr-body-color)");
       for (const move of plan.moves) {
         const a = byId[move.from], b = byId[move.to];
         if (!a || !b) continue;
-        const [x1, y1] = xy(a), [x2, y2] = xy(b);
-        const stroke = holders[plan.zone] ? colour(holders[plan.zone]) : "var(--tblr-body-color)";
-        const line = svg("line", { x1, y1, x2, y2, stroke, "stroke-width": 2 + Math.min(4, move.bikes / 5),
-          "marker-end": "url(#arrow)", class: "move", style: `color:${stroke}` });
-        line.append(svg("title", {}, `${a.name} to ${b.name}: ${move.bikes} bikes`));
-        map.append(line);
-        drawn += 1;
+        moves.push({ type: "Feature", geometry: { type: "LineString", coordinates: [[a.lon, a.lat], [b.lon, b.lat]] },
+          properties: { colour, width: 2 + Math.min(4, move.bikes / 5) } });
+        heads.push({ type: "Feature", geometry: { type: "Point", coordinates: [b.lon, b.lat] },
+          properties: { colour, bearing: bearing(a, b) } });
       }
     }
-    const defs = svg("defs", {});
-    const marker = svg("marker", { id: "arrow", viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 5,
-      markerHeight: 5, orient: "auto-start-reverse" });
-    marker.append(svg("path", { d: "M0 0 L10 5 L0 10 z", fill: "context-stroke" }));
-    defs.append(marker);
-    map.prepend(defs);
-    const risky = all.filter(s => s.rank <= top);
+    const risky = all.filter(s => s.rank <= top).length;
     document.getElementById("map-note").textContent =
-      `${all.length} stations in service. The ${risky.length} most at risk are coloured, and ${drawn} truck moves are planned.`;
+      `${all.length} stations in service. The ${risky} most at risk are coloured, and ${moves.length} truck moves are planned.`;
+    if (!mapLoaded) return;
+    mapView.getSource("bx-stations").setData({ type: "FeatureCollection", features: stations });
+    mapView.getSource("bx-moves").setData({ type: "FeatureCollection", features: moves });
+    mapView.getSource("bx-heads").setData({ type: "FeatureCollection", features: heads });
+  }
+  function resizeMap() {
+    if (mapView) requestAnimationFrame(() => mapView.resize());
   }
 
   // The agents' planning, trades and anomaly checks, in plain words.
@@ -1007,6 +1054,7 @@
     document.getElementById("prev").disabled = current === 0;
     document.getElementById("next").disabled = current === slides.length - 1;
     placeRing();
+    resizeMap();
     if (push) history.replaceState(null, "", "#" + (current + 1));
   }
   // The ring is one picture, moved into whichever visible page needs it.
@@ -1022,6 +1070,7 @@
     document.getElementById("view-grid").setAttribute("aria-pressed", String(!deck));
     storageSet("bixi-demo-view", deck ? "" : "grid");
     placeRing();
+    resizeMap();
   }
   function buildDots() {
     document.getElementById("dots").replaceChildren(...slides.map((slide, i) => {
@@ -1132,6 +1181,7 @@
 
   try { state.lastNodes = JSON.parse(storageGet(LAST_NODES_KEY) || "null"); } catch (error) { /* Ignore. */ }
   App.setNodes(state.lastNodes);
+  initMap();
   buildDots();
   setView(storageGet("bixi-demo-view") !== "grid");
   showSlide(stepFromHash(), false);

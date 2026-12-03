@@ -379,7 +379,7 @@ Every board also serves a demo console at `/demo`, built as an interactive prese
 |Page|What it shows|Source|
 |-|-|-|
 |The story|The problem, and how many stations run out of bikes or docks in the next hour|The board|
-|Map|Every station in service at its position, the most at risk coloured by what they run out of, and each zone's planned truck moves as arrows in its agent's colour. Drawn from the stations' coordinates, with no map tiles, so it works offline|`/api/stations` and the agents' plans|
+|Map|A street map of Montréal with every station in service, the most at risk coloured by what they run out of, and each zone's planned truck moves as arrows in its agent's colour|`/api/stations`, the agents' plans and the bundled street map|
 |Agents at work|Agents planning, the biggest planned moves with their reasons, trades between zones, and today's anomaly verdicts with the model that decided or rules only|`dispatch_plans`, `dispatch_tenders` and `station_anomalies`|
 |The cluster|The ring, the board's level, `QUORUM` reads, the live writer and the agents|The driver, the board and `node_registry`|
 |Sharding|Two station-days' replicas, tagged A and B on the nodes and the ring|The driver's token map|
@@ -391,6 +391,14 @@ Every board also serves a demo console at `/demo`, built as an interactive prese
 |A node joins|Each node's effective ownership, and node 3's leave and start buttons|The driver's token map|
 |Summary|The four features, and every button pressed|The console|
 |Before the demo|The trip data load's chunk progress|The `pipeline` entry in `node_registry`|
+
+The map page draws on a street map that the board serves itself, so it works with no internet at school. The map library, its fonts and its icons ship in the image. The street map is a cut of Protomaps' OpenStreetMap basemap, about the island at street level. Download it once on a machine with internet, before building the board image, and the build copies it in:
+
+```bash
+dispatch-board/basemap/fetch.sh
+```
+
+It writes `dispatch-board/basemap/montreal.pmtiles`, which git ignores. The board serves the map at `/basemap.pmtiles`, in the byte ranges the page asks for, from `BOARD_BASEMAP` (`/opt/basemap/montreal.pmtiles` in the image). An image built without the file shows the stations on a plain background and says so. Map data © OpenStreetMap contributors (ODbL), and the map shows that credit.
 
 Nothing sensitive is shown on any page: no addresses, MagicDNS or tailnet names, URLs, ports, container names or file paths. Each node appears by a friendly name, `NODE_LABEL` from its env file (such as `Node 1 (PC)`), which its board announces as `label` in `node_registry`, or `Node <n>` without one. Messages from the cluster, such as errors and button results, have addresses and container names replaced by node names before they are shown.
 

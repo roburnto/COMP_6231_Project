@@ -77,7 +77,10 @@ def main() -> None:
         demo_page,
         assets,
         hub,
+        settings.basemap,
     )
+    if not settings.basemap.is_file():
+        logger.info("No street map at %s, so the map shows stations only", settings.basemap)
     stop = threading.Event()
     loops = {
         "board": RefreshLoop("board", refresher.refresh, hub, settings.refresh_seconds),
