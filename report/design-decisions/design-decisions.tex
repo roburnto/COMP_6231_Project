@@ -367,7 +367,7 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
       \item The replay's 4,324 station-hour forecasts all came from the model trained to 31 July.
       \item In the replay, a policy sees only current counts and moves on their way, never future trips (\sref{services/replay_simulator.py:154-176}).
     \end{itemize}
-  \item[Limits.] The run keeps whichever of LightGBM or the average scored better on August, then reports that score, a small bias with two fixed options. The comment at \sref{cassandra/schema.cql:80} wrongly says \code{station\_hourly\_demand}, which includes August, is a model input. The code does not use it as one.
+  \item[Limits.] The run keeps whichever of LightGBM or the average scored better on August, then reports that score, a small bias with two fixed options. The comment at \sref{cassandra/schema.cql:80} says \code{station\_hourly\_demand} is a model input. The code does not use it as one, and that table stops at 31 July 2026 (\sref{pipeline/src/bixi_pipeline/settings.py:78}), so it holds no August data either way.
 \end{decision}
 
 \section{How AI was used to build this}
@@ -403,7 +403,7 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
     4 & Replay five more weekday mornings & Whether the result holds beyond one day & 1--2 h \\
     5 & Hand-check 20 to 30 anomaly verdicts & Precision with the model and with the rules alone & 1--2 h \\
     6 & Run one central planner in the replay & What splitting into zones costs & 1--2 h \\
-    7 & Fix the comment at \sref{cassandra/schema.cql:80} & Removes a line that reads like leakage & 5 min \\
+    7 & Fix the comment at \sref{cassandra/schema.cql:80} & Corrects a line that misdescribes the model inputs & 5 min \\
     8 & Check anomaly verdicts against what BIXI later reported & An outside answer key & About 2 h \\
     9 & Add a BIXI-style priority rule to the replay, after Silva et al.~\cite{silva2024} & A baseline from published work instead of our own & 2--3 h \\
     \bottomrule
