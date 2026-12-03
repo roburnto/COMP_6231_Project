@@ -475,7 +475,7 @@
   // One short line under the shares, so a join or leave stays in view on every feature.
   function shortScaleText(s) {
     const time = s.seconds === null || s.seconds === undefined ? "" : `, ${s.seconds} s so far`;
-    if (s.kind === "leaving") return `${label(s.id)} leaving${time} (about 100 s in all)`;
+    if (s.kind === "leaving") return `${label(s.id)} leaving${time}`;
     if (s.kind === "joining") return `${label(s.id)} joining${time}`;
     return `${label(s.id)} outside the ring`;
   }
@@ -1545,6 +1545,8 @@
   // The header and strip change height when they wrap or show a result, so the live screen refits.
   new ResizeObserver(fitStage).observe(document.getElementById("strip"));
   new ResizeObserver(fitStage).observe(document.getElementById("shell"));
+  // The stale banner shows above the stage when the board falls back to ONE.
+  new ResizeObserver(fitStage).observe(document.getElementById("banner"));
   window.addEventListener("resize", fitStage);
   document.getElementById("view-deck").addEventListener("click", () => setView(true));
   document.getElementById("view-grid").addEventListener("click", () => setView(false));
