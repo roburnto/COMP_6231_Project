@@ -400,7 +400,7 @@ body.deck .bx-stage .bx-claim { font-size: 1.05rem; }
 .bx-stage .bx-moves, body.deck .bx-stage .bx-moves { max-height: 34vh; min-height: 0; }
 .bx-live-feeds { display: grid; gap: 8px; }
 .bx-live-feeds .bx-feed { gap: 4px; }
-html.bx-fit .bx-stage .bx-live-work { flex: 1 1 0; overflow-y: auto; }
+html.bx-fit .bx-stage .bx-live-work { flex: 1 1 0; overflow-y: auto; scrollbar-width: auto; scrollbar-color: var(--tblr-secondary-color) transparent; }
 /* On the live screen every move shows its reason, not only the one picked. */
 .bx-stage .bx-move-why { display: block; font-size: .9rem; }
 /* Each route on one line, "A → B", so two or three moves and a trade fit beside the map. */

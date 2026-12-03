@@ -257,11 +257,13 @@
     });
     // Replica lines go under the nodes, and only while Sharding is the feature shown.
     const sharding = focus === "shard";
+    let replicaLines = false;
     [["A", state.shard[0], "var(--bx-a)"], ["B", state.shard[1], "var(--bx-b)"]].forEach(([key, result, stroke]) => {
       if (!sharding || !result || result.error) return;
       const a = tokenAngle(result.token);
       if (a === null) return;
       const x = cx + r * Math.cos(a), y = c + r * Math.sin(a);
+      replicaLines = true;
       for (const replica of result.replicas) {
         const p = place[replica];
         if (p) ring.append(svg("line", { x1: x, y1: y, x2: p[0], y2: p[1], stroke, "stroke-width": 2.5,
@@ -270,7 +272,8 @@
       ring.append(svg("rect", { x: x - 7, y: y - 7, width: 14, height: 14, rx: 2, fill: stroke,
         transform: `rotate(45 ${x} ${y})` }));
       const lx = cx + (r - 26) * Math.cos(a), ly = c + (r - 26) * Math.sin(a) + 4;
-      ring.append(svg("text", { x: lx, y: ly, "text-anchor": "middle", class: "key-label", fill: stroke }, key));
+      ring.append(svg("text", { x: lx, y: ly, "text-anchor": "middle", class: "key-label", fill: stroke,
+        stroke: "var(--tblr-bg-surface)", "stroke-width": 5, "paint-order": "stroke" }, key));
     });
     hosts.forEach(h => {
       const [x, y, a] = place[h.address];
@@ -295,9 +298,12 @@
     const centre = svg("text", { x: cx, y: c + 8, "text-anchor": "middle", class: "center-big" },
       hosts.length ? `${up}/${hosts.length}` : "–");
     if (downCount) centre.setAttribute("fill", downCount >= 2 ? "var(--bx-down)" : "var(--bx-warn)");
-    ring.append(centre);
-    ring.append(svg("text", { x: cx, y: c + 30, "text-anchor": "middle", class: "center-small" },
-      "nodes up, 3 replicas"));
+    // The replica lines cross the centre, so its count gives way to them while they show.
+    if (!replicaLines) {
+      ring.append(centre);
+      ring.append(svg("text", { x: cx, y: c + 30, "text-anchor": "middle", class: "center-small" },
+        "nodes up, 3 replicas"));
+    }
     title.textContent = `Cassandra ring: ${up} of ${hosts.length} nodes up`;
     fitRing(ring);
   }

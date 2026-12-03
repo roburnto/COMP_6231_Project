@@ -340,7 +340,7 @@ Later on 2026-12-02 Roberto moved node 2 from the laptop to the PC, beside node 
 - Each node's single-use auth key goes in `cluster/tailscale-<n>.env`, or `.env` for a machine's only node, and is used only at the first join.
 - Node 4 on the laptop has not joined yet, and no data is loaded on the new ring.
 
-The run across devices and the fallback for a slow join are still to do.
+The run across devices and the fallback for a slow leave are still to do.
 
 ### Task 5: Dispatch Agents
 
