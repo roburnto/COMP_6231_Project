@@ -156,7 +156,7 @@
         <div class="copy">
           <div class="bx-kicker">Feature 2 of 4</div>
           <h2 class="bx-title" id="h-scale">Horizontal scaling</h2>
-          <p class="bx-claim">The home server's node joined the running cluster during the talk. It took
+          <p class="bx-claim">A node on the PC joined the running cluster during the talk. It took
             positions on the ring and streamed its share of the data, every node's share fell, and its agent
             started claiming zones. Now it leaves the same way: it streams its data back out, and nothing stops.</p>
           <div class="bx-do"><span>Click:</span> Leave the cluster on the node that joined. It takes about 100 s, so carry on to Replication.</div>
@@ -208,7 +208,7 @@
           <h2 class="bx-title" id="h-fault">A node fails</h2>
           <p class="bx-claim">With one node down every key keeps 2 live copies, so the board stays at
             <code>QUORUM</code> and the agents keep planning.</p>
-          <div class="bx-do"><span>Click:</span> Stop Cassandra on one node, such as Node 5.</div>
+          <div class="bx-do"><span>Click:</span> Stop Cassandra on one node, such as Node 3.</div>
           <div class="bx-watch">Watch for: the ring at one node down, and the board still at QUORUM.</div>
           <div class="d-flex flex-wrap gap-4 mb-2">
             <div><div class="bx-figure" id="ft-up">–</div><div class="bx-label">nodes up</div></div>
@@ -227,7 +227,7 @@
           <p class="bx-claim">Each zone of the city is a lease its agent renews every cycle. A dead agent stops
             renewing, its zones count down to zero, and the live agents claim them, so planning carries on. Claims
             need <code>QUORUM</code>, so this runs while only one node is down.</p>
-          <div class="bx-do"><span>Click:</span> Kill agent on one node, such as Node 5, while only one node is down.</div>
+          <div class="bx-do"><span>Click:</span> Kill agent on one node, such as Node 3, while only one node is down.</div>
           <div class="bx-watch">Watch for: the killed agent's zones count down, then change colour within about 30 s.</div>
           <div class="bx-controls" id="ctl-agent"></div>
         </div>
