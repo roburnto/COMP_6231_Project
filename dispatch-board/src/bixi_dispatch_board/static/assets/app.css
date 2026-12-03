@@ -44,7 +44,9 @@
 }
 
 body { font-feature-settings: "tnum" 1; letter-spacing: 0; }
-body.present { zoom: 1.25; }
+/* Present mode grows the type, not the page through CSS zoom, which throws off where the
+   map thinks the pointer is. */
+html.bx-present { font-size: 20px; }
 a { color: var(--tblr-primary); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .text-up { color: var(--bx-up) !important; }
@@ -208,6 +210,7 @@ body.deck .bx-map { height: calc(100vh - 240px); }
    monitor shows the same layout bigger, not a narrow column in the middle. */
 @media (min-width: 1600px) {
   html { font-size: clamp(16px, calc(6px + .6vw), 24px); }
+  html.bx-present { font-size: clamp(20px, calc(7.5px + .75vw), 30px); }
   .container-xl { max-width: 96rem; }
   body.deck .container-xl { max-width: 112rem; }
   .bx-slides { grid-template-columns: repeat(auto-fill, minmax(min(100%, 34rem), 1fr)); }
@@ -247,3 +250,5 @@ body.deck .bx-map { height: calc(100vh - 240px); }
 .bx-map .maplibregl-popup-content { background: var(--tblr-bg-surface); color: var(--tblr-body-color); font: inherit;
   font-size: .9rem; border: 1px solid var(--tblr-border-color); box-shadow: var(--tblr-shadow-dropdown); max-width: 22rem; }
 .bx-map .maplibregl-popup-tip { display: none; }
+.bx-map-note { display: grid; gap: 2px; line-height: 1.35; }
+.bx-map-route { border-left: 3px solid var(--bx-warn); padding-left: 8px; margin: 4px 0; }

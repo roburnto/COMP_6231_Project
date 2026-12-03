@@ -79,8 +79,8 @@
         <div class="copy">
           <h2 class="bx-title" id="h-map">Where bikes will run out</h2>
           <p class="bx-claim">Every station in service, from its live status and the next hour's forecast. The
-            stations most at risk are coloured, and the arrows are the truck moves the agents planned. Zoom in to
-            see every move and how many bikes each carries, and point at one to see which agent planned it.</p>
+            stations most at risk are coloured, and the arrows are the truck moves the agents planned. Point at a
+            move or a coloured station to see what it is, and zoom in to see how many bikes each move carries.</p>
           <ul class="bx-legend">
             <li><span class="sw sw-bikes"></span>Running out of bikes</li>
             <li><span class="sw sw-docks"></span>Running out of docks</li>
@@ -934,20 +934,26 @@
         "circle-color": cssColour("var(--tblr-secondary-color)"), "circle-opacity": 0.6 } });
     // Each move is a still, gently curved line from the station with spare bikes to the one
     // short of them, as thick as the bikes it carries, with one small arrow head near its end.
-    // The whole city shows only the biggest moves, and zooming in shows the rest.
-    for (const [suffix, filter, minzoom] of [["", ["get", "major"], 0], ["-minor", ["!", ["get", "major"]], MAP_ALL_MOVES_ZOOM]]) {
+    // The biggest moves stand out, and the rest stay faint until you zoom in.
+    const faint = ["interpolate", ["linear"], ["zoom"], MAP_ALL_MOVES_ZOOM - 1, 0.3, MAP_ALL_MOVES_ZOOM, 0.9];
+    for (const [suffix, filter, opacity] of [["", ["get", "major"], 0.9], ["-minor", ["!", ["get", "major"]], faint]]) {
+      const minzoom = 0;
       mapView.addLayer({ id: "bx-moves-casing" + suffix, type: "line", source: "bx-moves", filter, minzoom,
         layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": cssColour("var(--tblr-bg-surface)"), "line-width": ["+", ["get", "width"], 3],
           "line-opacity": 0.6 } });
       mapView.addLayer({ id: "bx-moves" + suffix, type: "line", source: "bx-moves", filter, minzoom,
         layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": ["get", "colour"], "line-width": ["get", "width"], "line-opacity": 0.9 } });
+        paint: { "line-color": ["get", "colour"], "line-width": ["get", "width"], "line-opacity": opacity } });
       mapView.addLayer({ id: "bx-heads" + suffix, type: "symbol", source: "bx-heads", filter, minzoom,
         layout: { "icon-image": "bx-arrow", "icon-size": ["get", "size"], "icon-rotate": ["get", "bearing"],
           "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true },
-        paint: { "icon-color": ["get", "colour"] } });
+        paint: { "icon-color": ["get", "colour"], "icon-opacity": opacity } });
     }
+    // Wide, invisible copies of the moves and the stations at risk, so the pointer or a finger
+    // doesn't have to land exactly on a thin line to show what it is.
+    mapView.addLayer({ id: "bx-moves-hit", type: "line", source: "bx-moves",
+      paint: { "line-color": "#000", "line-width": 18, "line-opacity": 0.01 } });
     // The number of bikes on each move, where the street map's fonts are available.
     if (mapView.getStyle().glyphs) {
       mapView.addLayer({ id: "bx-move-bikes", type: "symbol", source: "bx-labels", minzoom: MAP_ALL_MOVES_ZOOM,
@@ -958,22 +964,46 @@
     mapView.addLayer({ id: "bx-risky", type: "circle", source: "bx-stations", filter: ["get", "risky"],
       paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 5, 15, 9],
         "circle-color": ["get", "colour"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 } });
+    mapView.addLayer({ id: "bx-risky-hit", type: "circle", source: "bx-stations", filter: ["get", "risky"],
+      paint: { "circle-radius": 14, "circle-color": "#000", "circle-opacity": 0.01 } });
     if (!mapView.bxHover) {
       mapView.bxHover = true;
-      const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 8 });
-      for (const layer of ["bx-moves", "bx-moves-minor"]) {
-        mapView.on("mousemove", layer, event => {
-          const move = event.features[0].properties;
-          mapView.getCanvas().style.cursor = "pointer";
-          popup.setLngLat(event.lngLat).setText(`${move.bikes} bikes from ${move.from} to ${move.to}, `
-            + `planned by the agent on ${move.agent}`).addTo(mapView);
-        });
-        mapView.on("mouseleave", layer, () => { mapView.getCanvas().style.cursor = ""; popup.remove(); });
-      }
+      const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10, maxWidth: "22rem" });
+      // A station takes priority over a move under the pointer, since it is the smaller target.
+      const explain = event => {
+        const [hit] = mapView.queryRenderedFeatures(event.point, { layers: ["bx-risky-hit", "bx-moves-hit"] });
+        mapView.getCanvas().style.cursor = hit ? "pointer" : "";
+        if (!hit) { popup.remove(); return; }
+        popup.setLngLat(event.lngLat).setDOMContent(hit.layer.id === "bx-risky-hit"
+          ? stationNote(hit.properties) : moveNote(hit.properties)).addTo(mapView);
+      };
+      mapView.on("mousemove", explain);
+      // A tap on a touch screen, or a click, shows the same note.
+      mapView.on("click", explain);
+      mapView.getCanvas().addEventListener("mouseleave", () => popup.remove());
     }
     mapDrawn = "";
     mapLoaded = true;
     drawMap();
+  }
+  // The notes shown when pointing at a move or a station at risk.
+  function moveNote(move) {
+    const note = el("div", null, "bx-map-note");
+    note.append(el("div", `${move.bikes} bikes by truck`, "fw-bold"));
+    const route = el("div", null, "bx-map-route");
+    route.append(el("div", `From ${move.from}`), el("div", `To ${move.to}`));
+    note.append(route, el("div", `Planned by the agent on ${move.agent}`, "bx-label small"));
+    if (move.reason) note.append(el("div", App.scrub(move.reason), "bx-label small mt-1"));
+    return note;
+  }
+  function stationNote(station) {
+    const note = el("div", null, "bx-map-note");
+    note.append(el("div", station.name, "fw-bold"),
+      el("div", station.kind === "empty" ? "Running out of bikes" : "Running out of docks",
+        station.kind === "empty" ? "text-down fw-semibold" : "fw-semibold"),
+      el("div", `Now: ${station.bikes} bikes, ${station.docks} free docks`),
+      el("div", `In an hour: ${station.bikes_1h} bikes, ${station.docks_1h} docks`, "bx-label small"));
+    return note;
   }
   function initMap() {
     if (mapView || typeof maplibregl === "undefined") return;
@@ -1025,7 +1055,8 @@
     const holders = Object.fromEntries(((state.agents && state.agents.zones) || []).map(z => [z.zone, z.holder]));
     const bikes = cssColour("var(--bx-down)"), docks = cssColour("var(--bx-a)");
     const stations = all.map(s => ({ type: "Feature", geometry: { type: "Point", coordinates: [s.lon, s.lat] },
-      properties: { risky: s.rank <= top, colour: s.kind === "empty" ? bikes : docks, name: s.name } }));
+      properties: { risky: s.rank <= top, colour: s.kind === "empty" ? bikes : docks, name: s.name, kind: s.kind,
+        bikes: s.bikes, docks: s.docks, bikes_1h: s.bikes_1h, docks_1h: s.docks_1h } }));
     const moves = [], heads = [], labels = [];
     const colour = cssColour("var(--bx-warn)");
     const planned = ((state.agents && state.agents.plans) || [])
@@ -1041,7 +1072,8 @@
         const width = 1.5 + Math.min(4.5, move.bikes / 4);
         const at = Math.round(path.length * 0.78);
         moves.push({ type: "Feature", geometry: { type: "LineString", coordinates: path },
-          properties: { colour, width, major, agent, bikes: move.bikes, from: a.name, to: b.name } });
+          properties: { colour, width, major, agent, bikes: move.bikes, from: a.name, to: b.name,
+            reason: move.reason || "" } });
         heads.push({ type: "Feature", geometry: { type: "Point", coordinates: path[at] },
           properties: { colour, major, size: 0.45 + width / 14,
             bearing: bearing(point(path[at - 1]), point(path[at + 1])) } });
@@ -1053,7 +1085,7 @@
     const shown = Math.min(moves.length, MAP_MAJOR_MOVES);
     document.getElementById("map-note").textContent =
       `${all.length} stations in service. The ${risky} most at risk are coloured. ${moves.length} truck moves are planned`
-      + (moves.length > shown ? `, and the ${shown} biggest show until you zoom in.` : ".");
+      + (moves.length > shown ? `, and the ${shown} biggest stand out.` : ".");
     if (!mapLoaded) return;
     // A new snapshot with the same stations at risk and the same moves leaves the map still.
     const drawn = JSON.stringify([stations.map(f => f.properties), moves.map(f => [f.geometry.coordinates[0], f.properties])]);
