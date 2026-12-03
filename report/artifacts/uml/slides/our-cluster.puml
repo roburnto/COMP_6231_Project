@@ -7,7 +7,7 @@ node "<<device>>\nPC at home" as pc {
   node "<<executionEnvironment>>\nDocker Desktop" as dd {
     node "Node 1\n{seed, Ray head}" as n1
     node "Node 2" as n2
-    node "Node 5\n{joins and\nleaves live}" as n5
+    node "Node 5\n{leaves live}" as n5
   }
 }
 node "<<device>>\nLaptop at school" as lap {
