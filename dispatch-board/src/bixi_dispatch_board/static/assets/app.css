@@ -198,7 +198,7 @@ body.deck .bx-map { height: calc(100vh - 240px); }
 .bx-legend .sw-bikes { background: var(--bx-down); }
 .bx-legend .sw-docks { background: var(--bx-a); }
 .bx-legend .sw-calm { background: var(--tblr-secondary-color); opacity: .5; width: 8px; height: 8px; margin: 0 11px 0 3px; vertical-align: 1px; }
-.bx-legend .sw-move { border-radius: 2px; height: 4px; width: 22px; background: var(--tblr-body-color); vertical-align: 3px; }
+.bx-legend .sw-move { border-radius: 2px; height: 4px; width: 22px; background: var(--bx-warn); vertical-align: 3px; }
 .bx-strip .bx-armbar { padding: 2px 8px; border-radius: 6px; }
 
 /* Screen sizes: phones, laptops, a 1080p projector and ultrawide monitors. */
@@ -238,3 +238,12 @@ body.deck .bx-map { height: calc(100vh - 240px); }
 @media (min-width: 768px) and (max-width: 1199px) {
   .bx-stations-table th:nth-child(6), .bx-stations-table td:nth-child(6) { display: none; }
 }
+
+/* The Sharding page's key: the diamond where a station's day lands, and the dashed copy lines. */
+.bx-key-mark { display: inline-block; width: 11px; height: 11px; margin: 0 10px 0 2px; transform: rotate(45deg);
+  background: var(--bx-a); border-radius: 2px; vertical-align: -1px; }
+.bx-key-line { display: inline-block; width: 22px; margin-right: 8px; border-top: 3px dashed var(--bx-a); vertical-align: 3px; }
+/* The map's hover note, in the page's own colours. */
+.bx-map .maplibregl-popup-content { background: var(--tblr-bg-surface); color: var(--tblr-body-color); font: inherit;
+  font-size: .9rem; border: 1px solid var(--tblr-border-color); box-shadow: var(--tblr-shadow-dropdown); max-width: 22rem; }
+.bx-map .maplibregl-popup-tip { display: none; }

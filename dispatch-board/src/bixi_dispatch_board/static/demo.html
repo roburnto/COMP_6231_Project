@@ -79,12 +79,13 @@
         <div class="copy">
           <h2 class="bx-title" id="h-map">Where bikes will run out</h2>
           <p class="bx-claim">Every station in service, from its live status and the next hour's forecast. The
-            stations most at risk are coloured, and the arrows are the truck moves the agents planned.</p>
+            stations most at risk are coloured, and the arrows are the truck moves the agents planned. Zoom in to
+            see every move and how many bikes each carries, and point at one to see which agent planned it.</p>
           <ul class="bx-legend">
             <li><span class="sw sw-bikes"></span>Running out of bikes</li>
             <li><span class="sw sw-docks"></span>Running out of docks</li>
             <li><span class="sw sw-calm"></span>Fine for the next hour</li>
-            <li><span class="sw sw-move"></span>Planned truck move, thicker for more bikes</li>
+            <li><span class="sw sw-move"></span>Truck move, thicker for more bikes</li>
           </ul>
           <div class="bx-label" id="map-note"></div>
           <div class="bx-label mt-2" id="map-basemap"></div>
@@ -148,21 +149,27 @@
       <div class="card-body bx-slide-body">
         <div class="copy">
           <h2 class="bx-title" id="h-shard">Sharding</h2>
-          <p class="bx-claim">Each station-day hashes to a position on the ring, and its 3 copies go to the next
-            nodes after it, like <code>nodetool getendpoints</code>. A different key lands on a different set.</p>
+          <p class="bx-claim">Cassandra splits the data by station and day, so no node holds all of it. Pick two
+            stations, A and B. Each one's day lands on a spot on the ring, and its data is copied to the 3 nodes
+            that follow that spot. Two stations usually land on different nodes, so the data and the work are
+            spread across the cluster.</p>
+          <ul class="bx-legend">
+            <li><span class="bx-key-mark"></span>Where a station's day lands on the ring</li>
+            <li><span class="bx-key-line"></span>The 3 nodes that keep a copy of it</li>
+          </ul>
           <form id="shard-form" class="d-flex flex-wrap align-items-center gap-2 mb-3">
-            <label class="d-flex align-items-center gap-1 m-0"><span class="bx-tag a">A</span>
+            <label class="d-flex align-items-center gap-1 m-0"><span class="bx-tag a">Station A</span>
               <input id="station-a" list="stations" class="form-control form-control-sm" style="width:7em"
-                placeholder="Station" aria-label="Station A"></label>
-            <label class="d-flex align-items-center gap-1 m-0"><span class="bx-tag b">B</span>
+                placeholder="Number" aria-label="Station A"></label>
+            <label class="d-flex align-items-center gap-1 m-0"><span class="bx-tag b">Station B</span>
               <input id="station-b" list="stations" class="form-control form-control-sm" style="width:7em"
-                placeholder="Station" aria-label="Station B"></label>
+                placeholder="Number" aria-label="Station B"></label>
             <input id="day" type="date" class="form-control form-control-sm" style="width:auto" aria-label="Day">
-            <button class="btn btn-primary">Find replicas</button>
+            <button class="btn btn-primary">Show where they're stored</button>
           </form>
           <datalist id="stations"></datalist>
           <div id="shard-ring" class="d-flex flex-wrap gap-2 mb-3"></div>
-          <div id="shard-out" class="bx-result bx-label">Press Find replicas to see where two stations are stored.</div>
+          <div id="shard-out" class="bx-result bx-label">Press the button to see which nodes store each station.</div>
         </div>
         <div class="stage"><div class="ring-slot"></div></div>
       </div>
@@ -482,13 +489,14 @@
     for (const [key, result] of [["A", a], ["B", b]]) {
       if (!result) continue;
       if (result.error) { lines.push(`${key}: ${App.scrub(result.error)}`); continue; }
-      lines.push(`${key}: station ${result.station_id} on ${result.day} is stored on ` +
+      lines.push(`Station ${key}, ${stationName(result.station_id)}, on ${result.day}: stored on ` +
         `${result.replicas.map(r => label(r)).join(", ")}.`);
     }
     if (a && b && !a.error && !b.error) {
       const shared = a.replicas.filter(r => inB.has(r)).length;
-      lines.push(shared === a.replicas.length ? "Same replica set. Try another station."
-        : `${a.replicas.length - shared} of ${a.replicas.length} replicas differ.`);
+      const differ = a.replicas.length - shared;
+      lines.push(differ === 0 ? "Both landed on the same 3 nodes this time. Try another station."
+        : `${differ} of the ${a.replicas.length} nodes holding B are different from A's, so the two are spread out.`);
     }
     if (lines.length) {
       out.className = "bx-result";
@@ -888,6 +896,11 @@
   // needs no key. If the map can't be reached, the stations show on a plain background.
   const STREET_MAP = "https://tiles.openfreemap.org/styles/";
   const STREET_MAP_WAIT_MS = 8000;
+  // The city at full view shows this many of the biggest moves, and all of them from this zoom.
+  const MAP_MAJOR_MOVES = 8;
+  const MAP_ALL_MOVES_ZOOM = 12.8;
+  // Greater Montréal, so panning or zooming out stays where the street map and stations are.
+  const MAP_BOUNDS = [[-74.25, 45.25], [-73.15, 45.85]];
   let mapView = null;
   let mapLoaded = false;
   let mapSettled = false;
@@ -921,23 +934,26 @@
         "circle-color": cssColour("var(--tblr-secondary-color)"), "circle-opacity": 0.6 } });
     // Each move is a still, gently curved line from the station with spare bikes to the one
     // short of them, as thick as the bikes it carries, with one small arrow head near its end.
-    mapView.addLayer({ id: "bx-moves-casing", type: "line", source: "bx-moves",
-      layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": cssColour("var(--tblr-bg-surface)"), "line-width": ["+", ["get", "width"], 2.5],
-        "line-opacity": 0.7 } });
-    mapView.addLayer({ id: "bx-moves", type: "line", source: "bx-moves",
-      layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": ["get", "colour"], "line-width": ["get", "width"], "line-opacity": 0.85 } });
-    mapView.addLayer({ id: "bx-heads", type: "symbol", source: "bx-heads",
-      layout: { "icon-image": "bx-arrow", "icon-size": ["get", "size"], "icon-rotate": ["get", "bearing"],
-        "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true },
-      paint: { "icon-color": ["get", "colour"] } });
+    // The whole city shows only the biggest moves, and zooming in shows the rest.
+    for (const [suffix, filter, minzoom] of [["", ["get", "major"], 0], ["-minor", ["!", ["get", "major"]], MAP_ALL_MOVES_ZOOM]]) {
+      mapView.addLayer({ id: "bx-moves-casing" + suffix, type: "line", source: "bx-moves", filter, minzoom,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": cssColour("var(--tblr-bg-surface)"), "line-width": ["+", ["get", "width"], 3],
+          "line-opacity": 0.6 } });
+      mapView.addLayer({ id: "bx-moves" + suffix, type: "line", source: "bx-moves", filter, minzoom,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": ["get", "colour"], "line-width": ["get", "width"], "line-opacity": 0.9 } });
+      mapView.addLayer({ id: "bx-heads" + suffix, type: "symbol", source: "bx-heads", filter, minzoom,
+        layout: { "icon-image": "bx-arrow", "icon-size": ["get", "size"], "icon-rotate": ["get", "bearing"],
+          "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true },
+        paint: { "icon-color": ["get", "colour"] } });
+    }
     // The number of bikes on each move, where the street map's fonts are available.
     if (mapView.getStyle().glyphs) {
-      mapView.addLayer({ id: "bx-move-bikes", type: "symbol", source: "bx-labels", minzoom: 11,
+      mapView.addLayer({ id: "bx-move-bikes", type: "symbol", source: "bx-labels", minzoom: MAP_ALL_MOVES_ZOOM,
         layout: { "text-field": ["to-string", ["get", "bikes"]], "text-font": ["Noto Sans Bold"],
           "text-size": 12, "text-allow-overlap": false },
-        paint: { "text-color": "#ffffff", "text-halo-color": ["get", "colour"], "text-halo-width": 2.5 } });
+        paint: { "text-color": cssColour("var(--tblr-bg-surface)"), "text-halo-color": ["get", "colour"], "text-halo-width": 3 } });
     }
     mapView.addLayer({ id: "bx-risky", type: "circle", source: "bx-stations", filter: ["get", "risky"],
       paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 5, 15, 9],
@@ -945,12 +961,15 @@
     if (!mapView.bxHover) {
       mapView.bxHover = true;
       const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 8 });
-      mapView.on("mousemove", "bx-moves", event => {
-        const move = event.features[0].properties;
-        mapView.getCanvas().style.cursor = "pointer";
-        popup.setLngLat(event.lngLat).setText(`${move.bikes} bikes: ${move.from} to ${move.to}`).addTo(mapView);
-      });
-      mapView.on("mouseleave", "bx-moves", () => { mapView.getCanvas().style.cursor = ""; popup.remove(); });
+      for (const layer of ["bx-moves", "bx-moves-minor"]) {
+        mapView.on("mousemove", layer, event => {
+          const move = event.features[0].properties;
+          mapView.getCanvas().style.cursor = "pointer";
+          popup.setLngLat(event.lngLat).setText(`${move.bikes} bikes from ${move.from} to ${move.to}, `
+            + `planned by the agent on ${move.agent}`).addTo(mapView);
+        });
+        mapView.on("mouseleave", layer, () => { mapView.getCanvas().style.cursor = ""; popup.remove(); });
+      }
     }
     mapDrawn = "";
     mapLoaded = true;
@@ -960,8 +979,10 @@
     if (mapView || typeof maplibregl === "undefined") return;
     const dark = document.documentElement.getAttribute("data-bs-theme") === "dark";
     mapView = new maplibregl.Map({ container: "map", style: STREET_MAP + (dark ? "dark" : "positron"),
-      center: [-73.585, 45.515], zoom: 11.6, attributionControl: { compact: true },
-      dragRotate: false, pitchWithRotate: false });
+      center: [-73.585, 45.515], zoom: 11.6, minZoom: 10, maxZoom: 17, maxBounds: MAP_BOUNDS,
+      renderWorldCopies: false, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false });
+    // The map follows its box whenever the page or the slide changes its size.
+    new ResizeObserver(() => mapView.resize()).observe(document.getElementById("map"));
     mapView.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     mapView.on("style.load", () => { mapSettled = true; addOverlays(); });
     // A street map that fails or never arrives, such as with no internet, falls back to a plain one.
@@ -1006,26 +1027,33 @@
     const stations = all.map(s => ({ type: "Feature", geometry: { type: "Point", coordinates: [s.lon, s.lat] },
       properties: { risky: s.rank <= top, colour: s.kind === "empty" ? bikes : docks, name: s.name } }));
     const moves = [], heads = [], labels = [];
-    for (const plan of (state.agents && state.agents.plans) || []) {
-      const colour = cssColour(holders[plan.zone] ? App.colour(holders[plan.zone]) : "var(--tblr-body-color)");
-      for (const move of plan.moves) {
+    const colour = cssColour("var(--bx-warn)");
+    const planned = ((state.agents && state.agents.plans) || [])
+      .flatMap(plan => plan.moves.map(move => ({ ...move, agent: holders[plan.zone] })))
+      .filter(move => byId[move.from] && byId[move.to])
+      .sort((x, y) => y.bikes - x.bikes);
+    {
+      for (const [rank, move] of planned.entries()) {
         const a = byId[move.from], b = byId[move.to];
-        if (!a || !b) continue;
+        const major = rank < MAP_MAJOR_MOVES;
+        const agent = move.agent ? App.label(move.agent) : "a node";
         const path = arc(a, b);
         const width = 1.5 + Math.min(4.5, move.bikes / 4);
         const at = Math.round(path.length * 0.78);
         moves.push({ type: "Feature", geometry: { type: "LineString", coordinates: path },
-          properties: { colour, width, bikes: move.bikes, from: a.name, to: b.name } });
+          properties: { colour, width, major, agent, bikes: move.bikes, from: a.name, to: b.name } });
         heads.push({ type: "Feature", geometry: { type: "Point", coordinates: path[at] },
-          properties: { colour, size: 0.45 + width / 14,
+          properties: { colour, major, size: 0.45 + width / 14,
             bearing: bearing(point(path[at - 1]), point(path[at + 1])) } });
         labels.push({ type: "Feature", geometry: { type: "Point", coordinates: path[Math.round(path.length / 2)] },
           properties: { colour, bikes: move.bikes } });
       }
     }
     const risky = all.filter(s => s.rank <= top).length;
+    const shown = Math.min(moves.length, MAP_MAJOR_MOVES);
     document.getElementById("map-note").textContent =
-      `${all.length} stations in service. The ${risky} most at risk are coloured, and ${moves.length} truck moves are planned.`;
+      `${all.length} stations in service. The ${risky} most at risk are coloured. ${moves.length} truck moves are planned`
+      + (moves.length > shown ? `, and the ${shown} biggest show until you zoom in.` : ".");
     if (!mapLoaded) return;
     // A new snapshot with the same stations at risk and the same moves leaves the map still.
     const drawn = JSON.stringify([stations.map(f => f.properties), moves.map(f => [f.geometry.coordinates[0], f.properties])]);
@@ -1224,7 +1252,7 @@
         option.label = r.name;
         return option;
       }));
-      // Suggest two stations as placeholders only, so the card stays empty until Find replicas.
+      // Suggest two stations as placeholders only, so the card stays empty until the button is pressed.
       const a = document.getElementById("station-a");
       const b = document.getElementById("station-b");
       if (board.rows.length) a.placeholder = board.rows[0].station_id;
