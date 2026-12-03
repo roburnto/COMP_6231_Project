@@ -1,34 +1,41 @@
 # Report and Slide Artifacts
 
-Shared figures and tables for the final PVLDB report and the separate Google Slides deck. Both use the same artifacts, so the numbers match. The report itself is not written yet.
+Shared figures and tables for the final PVLDB report and the separate Google Slides deck. Both use the same artifacts, so the numbers match.
 
-The focus is the four course features (sharding, horizontal scaling, replication and fault tolerance), with the dispatch agents as the application that keeps running on top of them. Leases and contract net appear only as how the agents coordinate. Ray gets one line.
+The focus is the four course features: sharding, horizontal scaling, replication and fault tolerance. The dispatch agents are the application that keeps running on top of them. Leases and contract net appear only as how the agents coordinate, and Ray gets one line.
 
 ## Figures
 
-Each figure is a Mermaid source in `diagrams/`. `out/` holds its renders:
+The figures are UML, written in PlantUML like `progress/diagrams/`. They come in two sets:
 
-- `<name>.svg` for viewing.
-- `<name>.pdf` for LaTeX, in vector form so it stays sharp at any width.
-- `<name>-slide.png`, a 1920x1080 (16:9) image for Google Slides.
+- **Report figures (`uml/report/`)** are generic. They describe any number of devices and nodes, and leave our hardware out. The report names our own setup in its text and in the test-environment table (`tab:setup` in `tables.tex`).
+- **Slide figures (`uml/slides/`)** show our own setup, for the talk and demo. The slides also reuse the report's feature figures.
 
-|Figure|Source|Shows|Report width|
+|File|UML type|Shows|Report width|
 |-|-|-|-|
-|Architecture|`diagrams/architecture.mmd`|Five identical nodes on the tailnet: three in Docker Desktop on the PC, one in a Proxmox VM and one in Docker on the laptop. Each runs Cassandra (RF 3), an agent, a board, a collector standby and a Ray worker. The hosted model is reached through OpenRouter|Both columns (`figure*`)|
-|Data and ingestion|`diagrams/data-pipeline.mmd`|Two trip CSVs and five GBFS feeds, through the Ray jobs and the elected collector, into the tables the agents read|Both columns|
-|Feature 1, sharding|`diagrams/sharding.mmd`|A partition key hashes to a token range on the ring, and that range decides its 3 replica nodes. Two keys land on different sets. The node numbers are an example, and the demo shows the real ones|One column|
-|Feature 2, horizontal scaling|`diagrams/scaling.mmd`|Node 3 joins (each node's share falls from about 75% to 60%), then leaves, and the zone leases spread over one agent more or fewer|Both columns|
-|Feature 3, replication|`diagrams/replication.mmd`|Writes and reads at `QUORUM` with RF 3 each need 2 of 3 replicas, so a read always meets the latest write|Both columns|
-|Feature 4, fault tolerance|`diagrams/fault-tolerance.mmd`|One node down keeps `QUORUM`. Two down fall back to `ONE` with the stale marker. Restart replays missed writes. A killed agent's leases move to another agent|Both columns|
+|`uml/report/deployment.puml`|Deployment|A device runs a container runtime, directly or in a VM, hosting identical cluster nodes on an overlay network. Each node holds Cassandra (one ring, RF 3), an agent, a board, a collector and a Ray worker|Both columns (`figure*`)|
+|`uml/report/ingestion.puml`|Activity|The map-reduce on Ray that cleans the trip files, matches stations and writes the hourly counts once per key|One column|
+|`uml/report/sharding.puml`|Sequence|Feature 1. A partition key hashes to a token, the ring gives its 3 replicas, and two keys land on different sets|Both columns|
+|`uml/report/scaling.puml`|Sequence|Feature 2. A node joins (gossip, tokens, streaming) and later leaves (decommission). Each node's share goes from 3/N to 3/(N+1) and back, and the agents' leases follow|One column|
+|`uml/report/replication-write.puml`|Sequence|Feature 3. A `QUORUM` write with one replica down, and the hint replayed when it returns|One column|
+|`uml/report/replication-read.puml`|Sequence|Feature 3. A `QUORUM` read with digest and read repair. 2 + 2 > 3, so a read overlaps the latest write|One column|
+|`uml/report/fault-tolerance.puml`|State machine|Feature 4. A reader moves between `QUORUM` and `ONE` (with stale output), and a lease moves between free and held|One column|
+|`uml/report/lease-failover.puml`|Sequence|Feature 4. How agents coordinate: a lease taken with a lightweight transaction (Paxos), renewed, then taken over after its holder dies|Both columns|
+|`uml/slides/our-cluster.puml`|Deployment|Our five nodes: three in Docker Desktop on the PC, one in a Debian VM on the Proxmox server (joins and leaves live) and one on the laptop, all on Tailscale|Slides only|
 
-To re-render after editing a source, from the repository root:
+Rendered files go in `out/`:
+
+- `out/report/<name>.svg` and `out/report/<name>.eps` for the report. The LaTeX build converts EPS to PDF with `epstopdf`, as `progress/` does.
+- `out/slides/<name>.png`, a 1920x1080 (16:9) image for Google Slides.
+
+After editing a source, re-render from the repository root:
 
 ```sh
-docker compose -f report/docker-compose.yml run --rm report-diagram-renderer
+docker compose -f report/docker-compose.yml run --rm report-uml-renderer
 docker compose -f report/docker-compose.yml run --rm report-slide-fitter
 ```
 
-In LaTeX, include the PDF with `\includegraphics[width=\columnwidth]{...}` in a `figure`, or with `width=\textwidth` in a `figure*`. PVLDB puts figure captions below the figure and table captions above the table.
+PVLDB puts figure captions below the figure and table captions above the table.
 
 ## Dataset
 
@@ -43,7 +50,7 @@ In LaTeX, include the PDF with `\includegraphics[width=\columnwidth]{...}` in a 
 
 ## Results
 
-Every value comes from a committed run report or from a result recorded in `CLAUDE.md`. "One device" means four or five Cassandra nodes in Docker on one machine. "Tailnet" means the real cluster across the PC, the laptop and the Proxmox VM.
+Every value comes from a committed run report or from a result recorded in `CLAUDE.md`. "One device" is the single-host environment and "Tailnet" the multi-device one, as `tab:setup` in `tables.tex` describes them. `tables.tex` holds the same values for the report, with the labels `tab:dataset`, `tab:setup`, `tab:replay` and `tab:features`.
 
 ### Application: replayed rush hour
 

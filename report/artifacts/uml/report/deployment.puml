@@ -1,0 +1,31 @@
+@startuml deployment
+' UML deployment diagram, generic: any number of devices, each hosting one or more identical nodes.
+' A node is a set of containers; a device may run it directly or inside a VM.
+!include ../style.iuml
+
+node "BIXI GBFS feeds" <<external system>> as gbfs
+node "Hosted language model API" <<external system>> as llm
+cloud "Overlay network\n(one address per node)" as net
+
+node "Device" <<device>> as dev {
+  node "Container runtime\n{directly, or inside a VM}" <<executionEnvironment>> as rt {
+    node "Cluster node 1..N" <<container group>> as cn {
+      database "Cassandra node\n{one ring, RF 3}" as cas
+      component "Dispatch agent\n{leases its share of zones}" as agent
+      component "Dispatch board" as board
+      component "Collector\n{writes only while\nholding the role lease}" as col
+      component "Ray worker" as ray
+    }
+  }
+}
+
+dev "1..*" -- net : joins
+agent --> cas : plans, leases,\ntenders (CQL)
+board --> cas : reads (CQL)
+col --> cas : live status (CQL)
+ray --> cas : batch load (CQL)
+col --> gbfs : HTTPS poll
+agent ..> llm : HTTPS {optional}
+cas -- net : gossip, replication
+
+@enduml

@@ -1,13 +1,12 @@
 name: comp6231-bixi-report
 
-# Renders the report and slide figures in artifacts/diagrams/ to artifacts/out/.
-# Run the renderer, then the slide fitter:
-#   docker compose -f report/docker-compose.yml run --rm report-diagram-renderer
+# Renders the UML figures in artifacts/uml/ to artifacts/out/, then fits the slide images to 16:9.
+#   docker compose -f report/docker-compose.yml run --rm report-uml-renderer
 #   docker compose -f report/docker-compose.yml run --rm report-slide-fitter
 services:
-  report-diagram-renderer:
-    image: minlag/mermaid-cli:12.0.1
-    container_name: comp6231-bixi-report-diagram-renderer
+  report-uml-renderer:
+    image: plantuml/plantuml:1.2025.4
+    container_name: comp6231-bixi-report-uml-renderer
     working_dir: /report/artifacts
     volumes:
       - ./artifacts:/report/artifacts

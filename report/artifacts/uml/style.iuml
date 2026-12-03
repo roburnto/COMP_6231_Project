@@ -1,0 +1,10 @@
+' Shared look for every figure: plain UML, Helvetica, no shadows.
+' Smetana is PlantUML's built-in layout, so renders match with or without Graphviz.
+!pragma layout smetana
+!theme plain
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam nodesep 25
+skinparam ranksep 40

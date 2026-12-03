@@ -14,7 +14,21 @@
     Preparation & Split at line boundaries, cleaned, given IDs and durations, matched to stations by name or within 100\,m \\
     Match rate & 95.7\% (2026) and 90.9\% (2025) of trip endpoints; all rows reconciled \\
     Stored & 5.9\,M hourly counts, 182\,K demand rows, 8.3\,M station-pair flows; about 90 to 140\,MiB per node \\
-    Load time & 966\,s on one device; 1,307\,s across devices (aggregates) \\
+    Load time & 966\,s single host; 1,307\,s multi-device (aggregates) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}
+  \caption{Test environments used for the measurements}
+  \label{tab:setup}
+  \small
+  \begin{tabularx}{\columnwidth}{@{}lX@{}}
+    \toprule
+    Environment & Description \\
+    \midrule
+    Single host & 4 or 5 Cassandra nodes and Ray workers in Docker on one PC (Ryzen 7 5700X, 48\,GB, NVMe), with real replication \\
+    Multi-device & 5 nodes over a Tailscale overlay: 3 in Docker Desktop on the PC, 1 in a Debian VM on a Proxmox server (Ryzen 5 2400G, hard disks), 1 in Docker on a laptop (i5-13450HX, 14\,GiB) \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -35,23 +49,23 @@
 \end{table}
 
 \begin{table*}
-  \caption{Measured behaviour of the four distributed features}
+  \caption{Measured behaviour of the four distributed features (environments in Table~\ref{tab:setup})}
   \label{tab:features}
   \small
   \begin{tabularx}{\textwidth}{@{}llXl@{}}
     \toprule
     Feature & Measurement & Value & Setting \\
     \midrule
-    Sharding & Replicas of 4 station-days & Matched \texttt{nodetool getendpoints}; different keys, different replica sets & One device \\
-    Sharding & Suspects over 1, 2, 4 agents & 54.4\,s, 30.3\,s, 5.0\,s, none investigated twice & One device \\
-    Scaling & Node joins & About 108\,s (120\,MiB streamed in 19\,s); share per node 75\% to 60\% & One device \\
-    Scaling & Node joins over the tailnet & About 70\,s & Tailnet \\
-    Scaling & Node leaves & 72\,s & One device \\
-    Replication & p50 write and read & \texttt{ONE} 16 and 20\,ms, \texttt{QUORUM} 17 and 22\,ms, \texttt{ALL} 18 and 23\,ms & One device \\
-    Replication & \texttt{QUORUM} read & Contacts 2 of 3 replicas & One device \\
-    Fault tolerance & 1, then 2 nodes down & 1 down: all \texttt{QUORUM}. 2 down: 1,117 of 2,227 reads failed, board switched to \texttt{ONE} & One device \\
-    Fault tolerance & Restart & Nodes \texttt{UN} again after 18 to 26\,s & One device \\
-    Fault tolerance & Agent killed & Zones taken in 28.7\,s (one device), 17.3\,s (tailnet) & Both \\
+    Sharding & Replicas of 4 station-days & Matched \texttt{nodetool getendpoints}; different keys, different replica sets & Single host \\
+    Sharding & Suspects over 1, 2, 4 agents & 54.4\,s, 30.3\,s, 5.0\,s, none investigated twice & Single host \\
+    Scaling & Node joins & About 108\,s (120\,MiB streamed in 19\,s); share per node 75\% to 60\% & Single host \\
+    Scaling & Node joins & About 70\,s & Multi-device \\
+    Scaling & Node leaves & 72\,s & Single host \\
+    Replication & p50 write and read & \texttt{ONE} 16 and 20\,ms, \texttt{QUORUM} 17 and 22\,ms, \texttt{ALL} 18 and 23\,ms & Single host \\
+    Replication & \texttt{QUORUM} read & Contacts 2 of 3 replicas & Single host \\
+    Fault tolerance & 1, then 2 nodes down & 1 down: all \texttt{QUORUM}. 2 down: 1,117 of 2,227 reads failed, board switched to \texttt{ONE} & Single host \\
+    Fault tolerance & Restart & Nodes \texttt{UN} again after 18 to 26\,s & Single host \\
+    Fault tolerance & Agent killed & Zones taken in 28.7\,s (single host), 17.3\,s (multi-device) & Both \\
     \bottomrule
   \end{tabularx}
 \end{table*}

@@ -1,0 +1,37 @@
+@startuml lease-failover
+' UML sequence diagram of a single-holder role failing over between nodes: the Paxos rounds of one
+' lightweight transaction, renewal, the holder dying, and a standby node taking the role.
+!include ../style.iuml
+
+participant "Collector\non node A" as n2
+participant "Collector\non node B" as n3
+participant "Lease replicas\n(3 Cassandra nodes)" as db
+participant "GBFS feed" as gbfs
+
+== Claim: one lightweight transaction ==
+n2 -> db : INSERT role:collector holder = node A\nIF NOT EXISTS USING TTL 30
+db -> db : 1. Paxos prepare and promise\n(quorum of replicas)
+db -> db : 2. read the current row (none)
+db -> db : 3. propose and accept\n(quorum of replicas)
+db -> db : 4. commit
+db --> n2 : [applied] = true
+n3 -> db : same INSERT, holder = node B
+db --> n3 : [applied] = false, holder = node A
+note right of n3 : standby: waits,\nchecks every 10 s
+
+== Work ==
+loop every 10 s
+  n2 -> gbfs : poll five feeds
+  n2 -> db : renew: UPDATE ... USING TTL 30\nIF holder = node A
+end
+
+== Failover ==
+n2 -[#red]x n2 : node A stops
+...no renewals, the TTL expires about 30 s after the last one...
+n3 -> db : INSERT ... IF NOT EXISTS USING TTL 30
+db --> n3 : [applied] = true
+n3 -> n3 : read the newest stored snapshot\nfrom history
+n3 -> gbfs : resume polling right after it
+note over n2, gbfs : Zone and suspect leases of the agents fail over the same way,\nwithin one lease TTL plus one cycle.
+
+@enduml

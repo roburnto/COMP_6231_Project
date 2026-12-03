@@ -1,0 +1,44 @@
+@startuml our-cluster
+' UML deployment diagram of our demo cluster: five identical nodes on three devices, joined by Tailscale.
+' For the slides only; the report uses the generic report/deployment.puml and names this setup in text.
+!include ../style.iuml
+
+node "BIXI GBFS feeds" <<external system>> as gbfs
+node "OpenRouter\n(hosted model)" <<external system>> as llm
+cloud "Tailscale tailnet\n(one address per node)" as net
+
+node "PC at home\nRyzen 7, 48 GB" <<device>> as pc {
+  node "Docker Desktop" <<executionEnvironment>> as dd {
+    node "Node 1\n{seed, Ray head}" <<cluster node>> as n1
+    node "Node 2" <<cluster node>> as n2
+    node "Node 5" <<cluster node>> as n5
+  }
+}
+node "Proxmox server at home\nRyzen 5, 8 GB" <<device>> as pve {
+  node "Debian VM" <<executionEnvironment>> as vm {
+    node "Docker" <<executionEnvironment>> as dvm {
+      node "Node 3\n{joins and leaves live}" <<cluster node>> as n3
+    }
+  }
+}
+node "Laptop at school\ni5, 14 GB" <<device>> as lap {
+  node "Docker Desktop" <<executionEnvironment>> as dlap {
+    node "Node 4\n{shows the demo}" <<cluster node>> as n4
+  }
+}
+
+note bottom of net
+  Every node runs the same containers:
+  Cassandra (one ring, RF 3), dispatch agent,
+  dispatch board, collector, Ray worker
+end note
+
+n1 -- net
+n2 -- net
+n5 -- net
+n3 -- net
+n4 -- net
+net -- gbfs
+net -- llm
+
+@enduml
