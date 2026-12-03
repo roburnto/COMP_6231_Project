@@ -13,6 +13,7 @@ import pytest
 from bixi_node_control.adapters.control_http_server import ControlHttpServer
 from bixi_node_control.adapters.docker_engine import DockerEngine
 from bixi_node_control.adapters.jsonl_audit_log import JsonlAuditLog
+from bixi_node_control.adapters.nodetool_ring_changes import NodetoolRingChanges
 from bixi_node_control.domain.action_result import ActionResult
 from bixi_node_control.domain.container_state import ContainerState
 from bixi_node_control.services.node_controller import (
@@ -99,11 +100,14 @@ class FakeEngine:
             The exit code and output.
         """
         self.calls.append(("exec " + " ".join(command), name))
-        if command[0] == "nodetool" and self.decommission_fails:
+        if command == ["nodetool", "decommission"] and self.decommission_fails:
             return 1, "error: Not enough live nodes"
+        if command == ["nodetool", "status"]:
+            return 0, self.ring_status
         return 0, ""
 
     decommission_fails = False
+    ring_status = ""
 
 
 class FakeRing:
@@ -153,8 +157,42 @@ class ListAudit:
         self.results.append(result)
 
 
+class FixedChanges:
+    """A ring that is or isn't changing.
+
+    Attributes:
+        value: Whether a node is joining or leaving.
+        asked: The containers asked.
+    """
+
+    def __init__(self, value: bool) -> None:
+        """Set the answer.
+
+        Args:
+            value: Whether a node is joining or leaving.
+        """
+        self.value = value
+        self.asked: list[str] = []
+
+    def changing(self, container: str) -> bool:
+        """Answer.
+
+        Args:
+            container: The container asked.
+
+        Returns:
+            The fixed answer.
+        """
+        self.asked.append(container)
+        return self.value
+
+
 def _controller(
-    engine: FakeEngine, up: int = 4, protected: bool = False, total: int = 4
+    engine: FakeEngine,
+    up: int = 4,
+    protected: bool = False,
+    total: int = 4,
+    changes: FixedChanges | None = None,
 ) -> tuple[NodeController, ListAudit]:
     """Build node 2's controller, which may leave the ring.
 
@@ -163,6 +201,7 @@ def _controller(
         up: Cassandra nodes up.
         protected: Whether the node runs the Ray head.
         total: Cassandra nodes in the ring.
+        changes: Whether a node is joining or leaving, or None to skip the check.
 
     Returns:
         The controller and its audit log.
@@ -176,6 +215,7 @@ def _controller(
         audit,
         protected,
         clock=lambda: NOW,
+        changes=changes,
     )
     return controller, audit
 
@@ -479,6 +519,7 @@ def test_leave_decommissions_empties_and_stops_after_the_typed_confirmation() ->
     assert engine.calls[0] == ("exec nodetool decommission", CASSANDRA)
     assert engine.calls[1][0].startswith("exec sh -c rm -rf /var/lib/cassandra/data")
     assert engine.calls[2] == ("stop", CASSANDRA)
+    assert len(engine.calls) == 3
 
 
 def test_leave_needs_every_node_up_and_three_left() -> None:
@@ -510,3 +551,103 @@ def test_leave_is_offered_only_when_allowed() -> None:
     """Only a node started with CONTROL_ALLOW_LEAVE offers to leave the ring."""
     assert "node-leave" not in {action.name for action in actions_for("3")}
     assert "node-leave" in {action.name for action in actions_for("3", allow_leave=True)}
+    assert "node-join" not in {action.name for action in actions_for("3")}
+    assert "node-join" in {action.name for action in actions_for("3", allow_leave=True)}
+
+
+def test_leave_also_stops_the_agent_so_it_never_runs_outside_the_ring() -> None:
+    """After the decommission, the node's agent is stopped with its Cassandra."""
+    engine = FakeEngine({CASSANDRA: True, AGENT: True})
+    controller, _ = _controller(engine)
+
+    result = controller.run("node-leave", confirm="node-2")
+
+    assert result.ok
+    assert engine.calls[-2:] == [("stop", CASSANDRA), ("stop", AGENT)]
+    assert AGENT in result.message
+
+
+def test_join_starts_cassandra_then_the_agent() -> None:
+    """Joining starts Cassandra first, then the agent, and is refused while Cassandra runs."""
+    engine = FakeEngine({CASSANDRA: False, AGENT: False})
+    controller, _ = _controller(engine)
+
+    joined = controller.run("node-join")
+    again = controller.run("node-join")
+
+    assert joined.ok
+    assert engine.calls == [("start", CASSANDRA), ("start", AGENT)]
+    assert "already running" in again.message
+
+
+def test_join_leaves_a_running_agent_alone() -> None:
+    """An agent already running is not started again."""
+    engine = FakeEngine({CASSANDRA: False, AGENT: True})
+    controller, _ = _controller(engine)
+
+    assert controller.run("node-join").ok
+    assert engine.calls == [("start", CASSANDRA)]
+
+
+def test_no_stop_or_leave_while_a_node_joins_or_leaves_even_forced() -> None:
+    """A node streaming in or out blocks stopping Cassandra and leaving, force or not."""
+    engine = FakeEngine({CASSANDRA: True, AGENT: True})
+    changes = FixedChanges(True)
+    controller, _ = _controller(engine, changes=changes)
+
+    stop = controller.run("cassandra-stop", force=True)
+    leave = controller.run("node-leave", confirm="node-2")
+    kill = controller.run("agent-kill")
+
+    assert "joining or leaving" in stop.message and not stop.ok
+    assert "joining or leaving" in leave.message and not leave.ok
+    assert kill.ok
+    assert engine.calls == [("kill", AGENT)]
+    assert changes.asked == [CASSANDRA, CASSANDRA]
+    changes.value = False
+    assert controller.run("cassandra-stop").ok
+
+
+def test_nodetool_ring_changes_reads_the_state_letter() -> None:
+    """J, L and M in nodetool status mean the ring is changing, N means it is not."""
+    engine = FakeEngine({CASSANDRA: True})
+    changes = NodetoolRingChanges(engine)
+    header = "Datacenter: dc1\n--  Address  Load  Tokens  Owns  Host ID  Rack\n"
+    one = "UN  100.1.1.1  90 MiB  16  ?  a  r1\n"
+
+    engine.ring_status = header + one + "DN  100.1.1.2  80 MiB  16  ?  b  r1\n"
+    steady = changes.changing(CASSANDRA)
+    engine.ring_status = header + one + "UJ  100.1.1.3  1 MiB  16  ?  c  r1\n"
+    joining = changes.changing(CASSANDRA)
+    engine.ring_status = header + "UL  100.1.1.3  90 MiB  16  ?  c  r1\n"
+    leaving = changes.changing(CASSANDRA)
+
+    assert not steady
+    assert joining and leaving
+    assert engine.calls[0] == ("exec nodetool status", CASSANDRA)
+
+
+def test_a_failed_agent_start_still_reports_the_join() -> None:
+    """Cassandra joined, so a failed agent start is reported beside it, not as a failed join."""
+    engine = FakeEngine({CASSANDRA: False, AGENT: False})
+
+    def broken(name: str) -> None:
+        """Start a container, failing for the agent.
+
+        Args:
+            name: The container.
+
+        Raises:
+            RuntimeError: For the agent.
+        """
+        if name == AGENT:
+            raise RuntimeError("no such image")
+        engine.running[name] = True
+
+    engine.start = broken
+    controller, _ = _controller(engine)
+
+    result = controller.run("node-join")
+
+    assert result.ok
+    assert "but starting" in result.message and "no such image" in result.message

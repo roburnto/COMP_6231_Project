@@ -317,3 +317,12 @@ body.deck .bx-moves { max-height: calc(100vh - 470px); min-height: 180px; }
 .bx-read.stale { border-color: var(--bx-warn, #f59f00); color: var(--bx-warn, #f59f00); }
 .bx-move.dropped { opacity: .6; }
 .bx-move.dropped .bx-move-route { text-decoration: line-through; text-decoration-color: var(--tblr-secondary-color); }
+
+/* Guided demo: what to click, beside what to watch for. */
+.bx-do { border-left: 4px solid var(--tblr-primary); padding: 6px 12px; margin: 0 0 8px; font-weight: 600;
+  background: color-mix(in srgb, var(--tblr-primary) 10%, transparent); border-radius: 0 6px 6px 0; }
+.bx-do span { color: var(--tblr-primary); }
+.bx-checks { list-style: none; padding: 0 0 0 1.4em; margin: 0 0 12px; display: grid; gap: 4px; }
+.bx-checks li::before { display: inline-block; width: 1.4em; margin-left: -1.4em; font-weight: 700; }
+.bx-checks li.ok::before { content: "✓"; color: var(--bx-up); }
+.bx-checks li.warn::before { content: "!"; color: var(--bx-warn); }

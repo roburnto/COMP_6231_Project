@@ -374,23 +374,23 @@ Every board also serves an Agent View at `/agents`, with its data at `/api/agent
 
 If the tender read fails, only the contract-net panel says so, and the rest still shows.
 
-Every board also serves a demo console at `/demo`, built as an interactive presentation: one page per step, in the demo's order. Next and Back, the arrow keys, Page Up and Page Down, or the dots move between pages, and the page number is kept in the address (`/demo#5`), so a refresh stays on the same page. Overview shows every page at once as cards. A strip on every page shows how many nodes are up, the Demo mode switch and the last button's result, and the header shows the live indicator and the board's consistency level. Results such as replica lookups stay empty until their button is pressed. Open it on a node the demo does not stop, such as node 4 on the laptop.
+Every board also serves a demo console at `/demo`, a guided live demo. The talk runs from its own slides, so the console holds only the live steps: the agents at work as the application, then the four course features in the talk's order (sharding, horizontal scaling, replication, fault tolerance). Each step says what to click and what to watch for. Next and Back, the arrow keys, Page Up and Page Down, or the dots move between steps, and the step is kept in the address (`/demo#5`, `/demo#6.2` for a step's second part), so a refresh stays on the same step. Overview shows every step at once as cards. A strip on every step shows how many nodes are up, the Demo mode switch and the last button's result, and the header shows the live indicator and the board's consistency level. Results such as replica lookups stay empty until their button is pressed. Open it on a node the demo does not stop, such as node 4 on the laptop.
 
-|Page|What it shows|Source|
+|Step|What it shows|Source|
 |-|-|-|
-|The story|The problem, and how many stations run out of bikes or docks in the next hour|The board|
-|Map|A street map of Montréal with every station in service, the most at risk coloured by what they run out of, and each zone's planned truck moves as arrows in its agent's colour|`/api/stations`, the agents' plans and the bundled street map|
-|Agents at work|Agents planning, the biggest planned moves with their reasons, trades between zones, and today's anomaly verdicts with the model that decided or rules only|`dispatch_plans`, `dispatch_tenders` and `station_anomalies`|
-|The cluster|The ring, the board's level, `QUORUM` reads, the live writer and the agents|The driver, the board and `node_registry`|
-|Sharding|Two station-days' replicas, tagged A and B on the nodes and the ring|The driver's token map|
-|Quorum|This board's `QUORUM` and `ONE` reads in the last 60 s, succeeded and failed|The board's request log|
-|A node fails|Nodes up, the board's level and stale marker, and the Cassandra buttons|The driver, the board and `node_registry`|
-|Training|The training run's stage, rounds, restarts from a checkpoint, each target's MAE against the weekday-and-hour average, Ray's workers, and the training and Ray worker buttons|The `training` entry in `node_registry`, and the Ray dashboard's `/api/v0/nodes`|
-|An agent dies|The zones coloured by holder with their lease countdown, and the agent buttons|`zone:` leases|
-|Recovery|The ring, nodes still down, the board's level, and the Start Cassandra buttons|The driver and the board|
-|A node joins|Each node's effective ownership, and node 3's leave and start buttons|The driver's token map|
-|Summary|The four features, and every button pressed|The console|
-|Before the demo|The trip data load's chunk progress|The `pipeline` entry in `node_registry`|
+|Before you start|Checks before the talk: nodes up, the scaling node outside the ring, one agent per node in the ring, the board at `QUORUM`. The Join button, pressed as the talk starts, and a Kill agent button for an agent left running outside the ring|The driver, the agents' heartbeats, the board and node control|
+|The agents at work: map|A street map of Montréal with every station in service, the most at risk coloured by what they run out of, and each zone's planned truck moves, from station to station, in its agent's colour|`/api/stations`, the agents' plans and the street map|
+|The agents at work: AI review and trades|Agents planning, the biggest planned moves with their reasons, trades between zones, and today's anomaly verdicts with the model that decided or rules only|`dispatch_plans`, `dispatch_tenders` and `station_anomalies`|
+|1 Sharding|Two station-days' replicas, tagged A and B on the nodes and the ring|The driver's token map|
+|2 Horizontal scaling|Nodes in the ring and agents, each node's effective ownership, whether the scaling node is in the ring, joining or leaving with a timer, and its Join and Leave buttons|The driver's token map, the agents' heartbeats and node control|
+|3 Replication|This board's `QUORUM` and `ONE` reads in the last 60 s, succeeded and failed|The board's request log|
+|4 Fault tolerance: a node fails|Nodes up, the board's level and stale marker, and the Cassandra buttons|The driver, the board and `node_registry`|
+|4 Fault tolerance: an agent dies|The zones coloured by holder with their lease countdown, and the agent buttons|`zone:` leases|
+|4 Fault tolerance: recovery|The ring, nodes still down, the board's level, and the Start Cassandra and Start agent buttons|The driver and the board|
+|What you saw|The four features, and every button pressed|The console|
+|Setup: load trip data|The trip load's progress and its button, kept last, outside the demo|`node_registry`|
+
+The scaling node (the one with `CONTROL_ALLOW_LEAVE=true`) is driven only from the Before you start and scaling steps, so a Start in Recovery never starts a join by mistake. Training is no longer a step. Its results are in `results/task-3/`.
 
 The map page draws the stations and truck moves over [OpenFreeMap](https://openfreemap.org)'s hosted street map, dark or light to match the page, which needs no account or key, so the board needs internet for it. The map library ships in the image. If the street map can't be reached within a few seconds, the stations show on a plain background and the page says so. Map data © OpenStreetMap contributors (ODbL), and the map shows that credit.
 
@@ -408,7 +408,8 @@ With the `control` profile, each node also runs `node-control` (port 8095), and 
 - Stopping Cassandra is refused if it would leave fewer than 2 nodes up, unless "Show the QUORUM failure" is ticked.
 - Only one action runs at a time on a node, and only one job at a time on a machine.
 - Each node finds the others through `control_url` in `node_registry`, from `NODE_IP` or `CONTROL_PUBLIC_URL`. The tailnet policy lets Roberto's devices reach port 8095, while the other nodes cannot.
-- A node started with `CONTROL_ALLOW_LEAVE=true` (node 3, for the scaling step) also offers "Leave the ring" (the console sends the node name the service checks, so it acts in one click): it runs `nodetool decommission`, empties Cassandra's state once its data has streamed away, and stops the container, so "Start Cassandra" then joins it afresh and streams its share back. It is refused unless every node is up and 3 would remain. Never on the Ray head's node.
+- A node started with `CONTROL_ALLOW_LEAVE=true` (node 3, for the scaling step) also offers "Join the cluster" and "Leave the cluster" (the console sends the node name the service checks, so leaving acts in one click). Join starts Cassandra, which bootstraps and streams its share, then the node's agent. Leave runs `nodetool decommission`, empties Cassandra's state once its data has streamed away, stops the container, then stops the agent, so the agents shown always match the nodes in the ring. Leave is refused unless every node is up and 3 would remain. Never on the Ray head's node.
+- Stop Cassandra and Leave are refused while any node is joining, leaving or moving (`nodetool status` shows `J`, `L` or `M`), because a stop during streaming can fail the join or leave. The force switch doesn't lift this.
 - Every request, done or refused, is appended to `results/demo/console-<n>.jsonl`, which also marks the events for the report's figures.
 - The job buttons start existing containers, so create them once on the machine that runs them, with the same files and env file as the node: `docker compose -f cluster/node.yml -f cluster/tailnet.yml --env-file <node env> --profile jobs create trip-data-pipeline demand-forecasting`. A finished job's container is started again for the next run.
 
