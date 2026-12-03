@@ -171,7 +171,8 @@ CREATE TABLE IF NOT EXISTS node_registry (
 
 -- Contract-net tenders between zones. The call is the row with an empty bidder: posted_by is
 -- the zone short at station_id, kind is "bikes" or "docks", and awarded_to and awarded_at are
--- set by a lightweight transaction. Each other row is one zone's bid from bid_station_id, with
+-- set by a lightweight transaction, with award_reason saying why that bid won and award_model
+-- naming the model that chose it, or "rules" if the nearest-bid rule chose. Each other row is one zone's bid from bid_station_id, with
 -- bid_cost in metres. Every row expires with the tender TTL.
 -- Partitions are a Montreal day and a 10-minute bucket of that day (0 to 143) from posted_at,
 -- and agents read only the buckets a live tender can be in. One partition per day collected
@@ -195,10 +196,15 @@ CREATE TABLE IF NOT EXISTS dispatch_tenders (
   bid_cost double,
   awarded_to text,
   awarded_at timestamp,
+  award_reason text,
+  award_model text,
   PRIMARY KEY ((day, bucket), tender_id, bidder)
 ) WITH gc_grace_seconds = 3600
   AND compaction = {'class': 'TimeWindowCompactionStrategy',
     'compaction_window_unit': 'HOURS', 'compaction_window_size': 1};
+
+-- Adds the award's reason and model to a table created before they existed.
+ALTER TABLE dispatch_tenders ADD IF NOT EXISTS (award_reason text, award_model text);
 
 -- Each agent's use of the model on one Montreal day, rewritten every few seconds, so any
 -- node's board can show calls per minute, tokens, latency, cost and how often the rules

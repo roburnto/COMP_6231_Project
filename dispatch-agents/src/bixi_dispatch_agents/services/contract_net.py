@@ -18,10 +18,13 @@ from bixi_dispatch_agents.domain.tender_bid import TenderBid
 from bixi_dispatch_agents.domain.zone_plan import ZonePlan
 from bixi_dispatch_agents.ports.tender_store import TenderStore
 from bixi_dispatch_agents.services.move_planner import MovePlanner
+from bixi_dispatch_agents.services.trade_awards import TradeAwards
 
 logger = logging.getLogger(__name__)
 
 MONTREAL = ZoneInfo("America/Montreal")
+# Stored as the award's model when the nearest-bid rule chose the winner.
+RULES = "rules"
 
 
 class ContractNet:
@@ -29,7 +32,8 @@ class ContractNet:
 
     Each cycle, for the zones this agent read at QUORUM, it:
 
-    - awards each of its open calls whose bid window has passed to the lowest-cost bid
+    - awards each of its open calls whose bid window has passed, to the bid a model picks
+      if one is set and answers in time, and otherwise to the lowest-cost bid
     - adds every awarded move it is part of, as poster or winner, to that zone's plan
     - bids on other zones' open calls from its stations that can still spare bikes or docks
     - posts a call for each station at risk that its own moves left short
@@ -47,6 +51,7 @@ class ContractNet:
         calls_per_zone: int,
         bid_window_seconds: int,
         tender_ttl_seconds: int,
+        awards: TradeAwards | None = None,
     ) -> None:
         """Initialize the protocol with nothing traded yet.
 
@@ -58,6 +63,7 @@ class ContractNet:
             calls_per_zone: Calls a zone may post each cycle.
             bid_window_seconds: Time a call stays open for bids.
             tender_ttl_seconds: Lifetime of calls, bids and awards.
+            awards: Lets a model choose each winner, or None to always use the rule.
         """
         self._store = store
         self._report = report
@@ -67,6 +73,7 @@ class ContractNet:
         self._window = timedelta(seconds=bid_window_seconds)
         self._ttl = tender_ttl_seconds
         self._recorded: set[uuid.UUID] = set()
+        self._awards = awards
 
     def cycle(
         self,
@@ -90,18 +97,25 @@ class ContractNet:
         if tenders is None:
             logger.warning("Could not read tenders, so no moves are traded this cycle")
             return []
-        tenders = [self._award(t, results, now) for t in tenders]
+        tenders = [self._award(t, results, stations, now) for t in tenders]
         plans = self._awarded_plans(tenders, results, stations)
         self._bid(tenders, results, stations)
         self._post(tenders, results, stations, day, now)
         return plans
 
-    def _award(self, tender: Tender, results: Mapping[str, PlanResult], now: datetime) -> Tender:
-        """Award one of this agent's calls if its bid window has passed.
+    def _award(
+        self,
+        tender: Tender,
+        results: Mapping[str, PlanResult],
+        stations: Mapping[str, Station],
+        now: datetime,
+    ) -> Tender:
+        """Award one of this agent's calls if its bid window has passed and a winner is chosen.
 
         Args:
             tender: A live call.
             results: Plans of the zones this agent holds.
+            stations: Every station by ID.
             now: Time of the cycle.
 
         Returns:
@@ -114,17 +128,27 @@ class ContractNet:
             or now < tender.posted_at + self._window
         ):
             return tender
-        best = min(tender.bids, key=lambda b: (b.cost, -b.bikes, b.bidder))
-        if not self._store.award(tender, best.bidder, now, self._ttl):
+        if self._awards is None:
+            choice = TradeAwards.by_rule(tender)
+        else:
+            choice = self._awards.decide(tender, stations, now)
+            # The model is still choosing, so the call stays open until a later cycle.
+            if choice is None:
+                return tender
+        best = choice.bid
+        model = choice.model or RULES
+        if not self._store.award(tender, best.bidder, now, self._ttl, choice.reason, model):
             return tender
-        self._report.awards += 1
+        self._report.add_award(choice.model)
         logger.info(
-            "Awarded %s call for %s to %s from %s, %.0f m",
+            "Awarded %s call for %s to %s from %s, %.0f m, by %s: %s",
             tender.kind,
             tender.station_id,
             best.bidder,
             best.station_id,
             best.cost,
+            model,
+            choice.reason,
         )
         return Tender(
             day=tender.day,
@@ -137,6 +161,8 @@ class ContractNet:
             awarded_to=best.bidder,
             awarded_at=now,
             bids=tender.bids,
+            award_reason=choice.reason,
+            award_model=model,
         )
 
     def _awarded_plans(
@@ -335,6 +361,9 @@ class ContractNet:
             f"Contract net: {name} in {tender.posted_by} is short of {tender.kind}, "
             f"and {bid.bidder} won the call at {bid.cost:.0f} m"
         )
+        if tender.award_model not in (None, RULES) and tender.award_reason:
+            reason += f". {tender.award_model} chose it: {tender.award_reason}"
+
         move = PlannedMove(
             from_station_id=origin,
             to_station_id=destination,

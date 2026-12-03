@@ -85,7 +85,13 @@ class MemoryTenderStore:
         return True
 
     def award(
-        self, tender: Tender, bidder: str, awarded_at: datetime, ttl_seconds: int
+        self,
+        tender: Tender,
+        bidder: str,
+        awarded_at: datetime,
+        ttl_seconds: int,
+        reason: str | None = None,
+        model: str | None = None,
     ) -> bool | None:
         """Award a call if it is still open.
 
@@ -94,6 +100,8 @@ class MemoryTenderStore:
             bidder: The winner.
             awarded_at: Time of the award.
             ttl_seconds: Ignored.
+            reason: Why the bidder won.
+            model: The model that chose the bidder, or "rules" if the rule chose.
 
         Returns:
             Whether this award applied.
@@ -102,6 +110,6 @@ class MemoryTenderStore:
         if call is None or call.awarded_to is not None:
             return False
         self.calls[tender.tender_id] = dataclasses.replace(
-            call, awarded_to=bidder, awarded_at=awarded_at
+            call, awarded_to=bidder, awarded_at=awarded_at, award_reason=reason, award_model=model
         )
         return True

@@ -437,7 +437,9 @@ On 2026-12-03 a model review of each zone's plan was added (#69), checked only i
 
 On 2026-12-03 a shared AI client was added for the agents (#68): one guarded hosted model (Gemini 3.5 Flash Lite by default) behind a per-call timeout, a per-minute token budget, daily cost caps per agent and for the cluster, and a breaker after repeated failures. It asks for answers checked against a JSON schema, or for one of a list of options, on worker threads after the solver's plan is written. Each agent writes its calls per minute, tokens, p50 and p95 latency, cost and fallback rate to `agent_ai_metrics`, and every board serves them at `/api/ai`. Checked only in unit tests, not on the cluster.
 
-The award reason written by the model and the precision check are still to do.
+On 2026-12-03 contract-net awards moved to the model, checked only in unit tests (#67). When a call's bid window passes, its poster sends the bids to the shared model client as a queued job, and keeps the call open until the answer arrives, at most the model timeout plus one cycle. The model can only pick a zone that bid, and writes one line of reason. If it declines, fails or is late, or the queue is full, the nearest bid wins as before. The award is still the same lightweight transaction, and it now stores `award_reason` and `award_model` (the model's label, or `rules`) in `dispatch_tenders`, and the reason in the traded move's plan. The run report counts awards by model and by rules.
+
+The precision check is still to do.
 
 ### Shared by All Tasks
 

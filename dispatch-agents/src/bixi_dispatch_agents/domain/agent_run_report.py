@@ -34,6 +34,8 @@ class AgentRunReport:
         calls: Contract-net calls posted.
         bids: Bids made on other zones' calls.
         awards: Calls this agent awarded.
+        awards_by_model: Of those, calls whose winner a model chose.
+        awards_by_rules: Of those, calls whose winner the rule chose.
         traded_moves: Awarded moves stored in this agent's zones, as poster or winner.
         traded_bikes: Bikes in those moves.
         anomaly_cycles: Cycles run while holding the anomaly role.
@@ -75,6 +77,8 @@ class AgentRunReport:
     calls: int = 0
     bids: int = 0
     awards: int = 0
+    awards_by_model: int = 0
+    awards_by_rules: int = 0
     traded_moves: int = 0
     traded_bikes: int = 0
     anomaly_cycles: int = 0
@@ -123,6 +127,18 @@ class AgentRunReport:
             self.verdicts_by_model[verdict.model] = self.verdicts_by_model.get(verdict.model, 0) + 1
         self.prompt_tokens += investigation.prompt_tokens
         self.completion_tokens += investigation.completion_tokens
+
+    def add_award(self, model: str | None) -> None:
+        """Count one call this agent awarded.
+
+        Args:
+            model: The model that chose the winner, or None if the rule chose.
+        """
+        self.awards += 1
+        if model is None:
+            self.awards_by_rules += 1
+        else:
+            self.awards_by_model += 1
 
     def add_trade(self, plan: ZonePlan) -> None:
         """Count an awarded move stored in one of this agent's zones.
@@ -174,6 +190,8 @@ class AgentRunReport:
                 "calls": self.calls,
                 "bids": self.bids,
                 "awards": self.awards,
+                "awards_by_model": self.awards_by_model,
+                "awards_by_rules": self.awards_by_rules,
                 "traded_moves": self.traded_moves,
                 "traded_bikes": self.traded_bikes,
             },

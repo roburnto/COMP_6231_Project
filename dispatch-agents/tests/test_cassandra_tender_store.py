@@ -88,7 +88,7 @@ def row(**values: Any) -> SimpleNamespace:
     """
     columns = (
         "tender_id bidder posted_by kind station_id bikes posted_at bid_station_id bid_bikes "
-        "bid_cost awarded_to awarded_at"
+        "bid_cost awarded_to awarded_at award_reason award_model"
     ).split()
     return SimpleNamespace(**({column: None for column in columns} | values))
 
@@ -109,6 +109,19 @@ def test_rows_group_into_calls_with_their_bids() -> None:
             tender_id=TENDER_ID, bidder="plateau", bid_station_id="s2", bid_bikes=5, bid_cost=420.0
         ),
         row(tender_id=uuid.UUID(int=2), bidder="", awarded_to="west"),
+        row(
+            tender_id=uuid.UUID(int=3),
+            bidder="",
+            posted_by="east",
+            kind="docks",
+            station_id="s3",
+            bikes=4,
+            posted_at=POSTED,
+            awarded_to="west",
+            awarded_at=POSTED,
+            award_reason="Closest with enough docks.",
+            award_model="hosted:openrouter.ai",
+        ),
     ]
     reader = ScriptedReader([rows, [], None, []])
     store = CassandraTenderStore(FakeSession(), reader)
@@ -116,8 +129,13 @@ def test_rows_group_into_calls_with_their_bids() -> None:
 
     tenders = store.tenders(now)
 
-    assert tenders is not None and len(tenders) == 1
-    tender = tenders[0]
+    assert tenders is not None and len(tenders) == 2
+    tender, awarded = tenders
+    assert (awarded.award_reason, awarded.award_model) == (
+        "Closest with enough docks.",
+        "hosted:openrouter.ai",
+    )
+    assert (tender.award_reason, tender.award_model) == (None, None)
     assert (tender.posted_by, tender.station_id, tender.bikes) == ("downtown", "s1", 8)
     assert tender.posted_at.tzinfo is UTC
     assert [(b.bidder, b.station_id, b.bikes, b.cost) for b in tender.bids] == [
@@ -135,9 +153,21 @@ def test_award_is_conditional_on_the_call_being_open() -> None:
     tender = Tender(DAY, TENDER_ID, "downtown", "bikes", "s1", 8, POSTED.replace(tzinfo=UTC))
     at = datetime(2026, 11, 13, 20, 42, tzinfo=UTC)
 
-    assert store.award(tender, "plateau", at, 600) is True
+    assert store.award(tender, "plateau", at, 600, "Nearest.", "m") is True
     assert store.award(tender, "plateau", at, 600) is False
     assert store.award(tender, "plateau", at, 600) is None
     assert "IF posted_by = ? AND awarded_to = null" in reader.calls[0][0]
-    assert reader.calls[0][1] == (600, "plateau", at, DAY, 94, TENDER_ID, "", "downtown")
+    assert "award_reason = ?, award_model = ?" in reader.calls[0][0]
+    assert reader.calls[0][1] == (
+        600,
+        "plateau",
+        at,
+        "Nearest.",
+        "m",
+        DAY,
+        94,
+        TENDER_ID,
+        "",
+        "downtown",
+    )
     assert {call[3] for call in reader.calls} == {"QUORUM"}

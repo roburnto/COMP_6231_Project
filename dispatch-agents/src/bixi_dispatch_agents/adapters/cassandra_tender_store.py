@@ -39,8 +39,8 @@ class CassandraTenderStore:
         self._ttl = ttl_seconds
         self._read = session.prepare(
             "SELECT tender_id, bidder, posted_by, kind, station_id, bikes, posted_at, "
-            "bid_station_id, bid_bikes, bid_cost, awarded_to, awarded_at "
-            "FROM dispatch_tenders WHERE day = ? AND bucket = ?"
+            "bid_station_id, bid_bikes, bid_cost, awarded_to, awarded_at, award_reason, "
+            "award_model FROM dispatch_tenders WHERE day = ? AND bucket = ?"
         )
         self._post = session.prepare(
             "INSERT INTO dispatch_tenders (day, bucket, tender_id, bidder, posted_by, kind, "
@@ -51,7 +51,8 @@ class CassandraTenderStore:
             "bid_bikes, bid_cost) VALUES (?, ?, ?, ?, ?, ?, ?) USING TTL ?"
         )
         self._award = session.prepare(
-            "UPDATE dispatch_tenders USING TTL ? SET awarded_to = ?, awarded_at = ? "
+            "UPDATE dispatch_tenders USING TTL ? SET awarded_to = ?, awarded_at = ?, "
+            "award_reason = ?, award_model = ? "
             "WHERE day = ? AND bucket = ? AND tender_id = ? AND bidder = ? "
             "IF posted_by = ? AND awarded_to = null"
         )
@@ -91,6 +92,8 @@ class CassandraTenderStore:
                 awarded_to=row.awarded_to,
                 awarded_at=None if row.awarded_at is None else self._utc(row.awarded_at),
                 bids=tuple(bids.get(row.tender_id, ())),
+                award_reason=row.award_reason,
+                award_model=row.award_model,
             )
             for row in calls
         ]
@@ -141,7 +144,13 @@ class CassandraTenderStore:
         return self._reader.run(self._bid, values, "bid_tender", LEVEL) is not None
 
     def award(
-        self, tender: Tender, bidder: str, awarded_at: datetime, ttl_seconds: int
+        self,
+        tender: Tender,
+        bidder: str,
+        awarded_at: datetime,
+        ttl_seconds: int,
+        reason: str | None = None,
+        model: str | None = None,
     ) -> bool | None:
         """Award a call to one bidder, only if it is still open.
 
@@ -150,6 +159,8 @@ class CassandraTenderStore:
             bidder: The winning zone.
             awarded_at: UTC time of the award.
             ttl_seconds: Time after which the award disappears.
+            reason: Why the bidder won.
+            model: The model that chose the bidder, or "rules" if the rule chose.
 
         Returns:
             Whether this award was the one applied, or None if the request failed.
@@ -158,6 +169,8 @@ class CassandraTenderStore:
             ttl_seconds,
             bidder,
             awarded_at,
+            reason,
+            model,
             *bucket_of(tender.posted_at),
             tender.tender_id,
             CALL_ROW,
