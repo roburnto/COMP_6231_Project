@@ -621,7 +621,19 @@ After a zone's plan is stored, the hosted model reviews it on a background job, 
 
 ### Replay scoring
 
-The replay scorer replays a window of real 2026 trips minute by minute and counts the empty and full station-minutes and failed trips under three policies: doing nothing, greedy rules that serve the station most at risk now from its nearest neighbour, and the agents' own planner with contract net. With `REPLAY_PLAN_REVIEW=true` it adds a fourth, `agents-reviewed`, where the hosted model reviews each zone's moves before they run, to compare with the solver alone. Every policy gets the same trucks:
+The replay scorer replays a window of real 2026 trips minute by minute and counts the empty and full station-minutes and failed trips under each policy:
+
+|Policy|What it does|
+|-|-|
+|`nothing`|Moves no bikes, the reference|
+|`greedy`|Serves the stations most at risk now, each from its nearest neighbour in its zone|
+|`bixi-priority`|An emulation of BIXI's own priority rules as published by Silva, Aloise and Jena (CIRRELT-2022-16, section 5.1): critical stations first (empty or full, with every station within 600 m the same), then stations within 600 m of a metro, then stations next to those already chosen. Each is served as greedy serves it. Without `REPLAY_METRO_GTFS` the metro part is left out|
+|`central`|The agents' min-cost flow over every station at once, with no zones and no contract net, then each move takes a truck of its origin's zone, largest first. It shows what splitting into zones costs|
+|`agents`|The agents' own planner with contract net, with no model|
+|`agents-reviewed`|With `REPLAY_PLAN_REVIEW=true`: the hosted model reviews each zone's moves before they run|
+|`agents-ai-trades`|With `REPLAY_TRADE_ADVICE=true`: the hosted model picks each contract-net winner, in the same cycle, instead of the nearest bid|
+
+Every policy gets the same trucks:
 
 - Each zone has a fixed number of trucks.
 - A move needs a free truck from the zone of the station the bikes leave.
@@ -641,7 +653,13 @@ NODE_NUMBER=1 $NODE --profile tools run --rm -e REPLAY_START=2026-11-11T11:00:00
 NODE_NUMBER=1 $NODE --profile tools run --rm -e REPLAY_START=2026-08-27T06:00 -e REPLAY_END=2026-08-27T10:00 -e REPLAY_STATE_AT=2026-11-11T06:15 dispatch-replay-scorer
 ```
 
-The report is written to `results/task-5/replay-score-<UTC time>.json`. It holds the settings, the input counts, each policy's totals with the share prevented compared with doing nothing, and the per-minute counts of empty and full stations for Figure F4. Trips do not record starting counts or truck moves, so the replayed counts drift from what riders saw, as the report states.
+To replay several mornings, set `REPLAY_DAYS` to a comma-separated list of dates. Each day is replayed over the same local hours as `REPLAY_START` to `REPLAY_END`, from the same start state, and needs its trips and the model's forecasts for its hours, so run forecasting with a window covering every day first, for example `-e FORECAST_WINDOW_START=2026-08-17T00:00 -e FORECAST_WINDOW_HOURS=288`. A day where any station-hour would fall back to the weekday-and-hour averages is skipped and listed under `excluded_days` in the summary, unless `REPLAY_ALLOW_AVERAGE_FORECASTS=true`. For the BIXI-style baseline's metro part, put the STM's GTFS zip in `data/raw/gtfs/` and set `REPLAY_METRO_GTFS=/data/raw/gtfs/<file>.zip`:
+
+```bash
+NODE_NUMBER=1 $NODE --profile tools run --rm -e REPLAY_START=2026-08-18T06:00 -e REPLAY_END=2026-08-18T10:00 -e REPLAY_STATE_AT=2026-11-11T06:15 -e REPLAY_DAYS=2026-08-18,2026-08-19,2026-08-20,2026-08-25,2026-08-27 -e REPLAY_METRO_GTFS=/data/raw/gtfs/gtfs_stm.zip dispatch-replay-scorer
+```
+
+The report is written to `results/task-5/replay-score-<UTC time>.json`, one per day. A run of several days, or one that uses the model, also writes `results/task-5/replay-summary-<UTC time>.json`, with each policy's mean, standard deviation, minimum and maximum over the days, paired day-by-day comparisons (agents against greedy and the BIXI-style rules, central against agents, and each model policy against the agents alone) with a 95% t interval, and what the model calls cost and how often the rules answered instead. All model calls go through the agents' guardrails and daily cost caps, so a run that hits a cap shows it as fallbacks with the reason `cost_cap`. It holds the settings, the input counts, each policy's totals with the share prevented compared with doing nothing, and the per-minute counts of empty and full stations for Figure F4. Trips do not record starting counts or truck moves, so the replayed counts drift from what riders saw, as the report states.
 
 |Setting|Default|Purpose|
 |-|-|-|
@@ -650,8 +668,51 @@ The report is written to `results/task-5/replay-score-<UTC time>.json`. It holds
 |`REPLAY_CYCLE_MINUTES`|`10`|Minutes between planning cycles|
 |`REPLAY_HANDLING_MINUTES`|`10`|Minutes to load and unload a move, on top of driving|
 |`REPLAY_TRUCK_SPEED_KMH`|`20`|Average driving speed|
-|`REPLAY_PLAN_REVIEW`|`false`|Adds a fourth policy, `agents-reviewed`, where the hosted model reviews each zone's moves. Needs `HOSTED_LLM_MODEL` and `HOSTED_LLM_API_KEY`, and costs tokens|
+|`REPLAY_PLAN_REVIEW`|`false`|Adds `agents-reviewed`, where the hosted model reviews each zone's moves. Needs `HOSTED_LLM_MODEL` and `HOSTED_LLM_API_KEY`, and costs tokens|
+|`REPLAY_TRADE_ADVICE`|`false`|Adds `agents-ai-trades`, where the hosted model picks each contract-net winner. Needs the same keys, and costs tokens|
+|`REPLAY_DAYS`|Empty|Dates to replay, each over the local hours of `REPLAY_START` to `REPLAY_END`|
+|`REPLAY_POLICIES`|All|Comma-separated policies to run without the model, of `nothing`, `greedy`, `bixi-priority`, `central` and `agents`|
+|`REPLAY_ALLOW_AVERAGE_FORECASTS`|`false`|Scores days whose forecasts partly fall back to the weekday-and-hour averages|
+|`REPLAY_METRO_GTFS`|Empty|A GTFS zip with the metro, inside `data/raw/gtfs/` (or `GTFS_DATA_HOST_DIR`), for `bixi-priority`|
 |`AGENT_TRUCK_CAPACITY`, `AGENT_TRUCKS_PER_ZONE`, `AGENT_RISK_THRESHOLD`, `AGENT_MAX_MOVE_M`, `AGENT_CALLS_PER_ZONE`|As for the agents|The same dispatch settings as the live agents|
+
+### Running the evaluation
+
+`scripts/eval/run.sh` runs the whole evaluation from one place, with its settings in `scripts/eval/eval.env`. It is off by default: nothing runs until `EVAL_ENABLED=true`, no demo node is stopped until `EVAL_STOP_DEMO=true`, and the model is not called until `EVAL_AI=true`. Change a setting in the file, or for one run in the environment or with a flag, which wins over both:
+
+```bash
+bash scripts/eval/run.sh config                                    # print the settings, run nothing
+bash scripts/eval/run.sh replay --enable                           # replays without the model
+bash scripts/eval/run.sh replay --enable --ai --ai-days 2026-08-20 # plus the model on one morning
+bash scripts/eval/run.sh compare --enable                          # model comparison on the live ring
+bash scripts/eval/run.sh judge model-compare-<UTC time>.json --enable   # a day after compare
+```
+
+|Setting|Flag|Default|Purpose|
+|-|-|-|-|
+|`EVAL_ENABLED`|`--enable`|`false`|Lets any evaluation run|
+|`EVAL_STOP_DEMO`|`--stop-demo`|`false`|Lets `replay` stop the demo nodes running on this machine and restart them after. Without it, `replay` refuses while any run|
+|`EVAL_DAYS`, `EVAL_HOURS`|`--days`|Five August weekdays, `06:00-10:00`|Mornings to replay without the model|
+|`EVAL_POLICIES`|`--policies`|All five|Policies without the model (`REPLAY_POLICIES`)|
+|`EVAL_AI`|`--ai`, `--no-ai`|`false`|Adds the model's policies|
+|`EVAL_AI_DAYS`, `EVAL_AI_POLICIES`|`--ai-days`, `--ai-policies`|Three of the days, `review,trades`|Mornings and policies with the model, each run beside the agents alone|
+|`EVAL_COST_CAP_USD`|`--cost-cap`|`1`|Most the replay's model calls may spend|
+|`EVAL_NODES`|`--nodes`|`4`|Size of the eval cluster, at least 3|
+|`EVAL_LOAD`|`--no-load`|`true`|Loads trips, the start state and forecasts, or reuses the eval volumes of an earlier run|
+|`EVAL_TESTS`|`--no-tests`|`true`|Runs the tests and Ruff first|
+|`EVAL_PUSH_BRANCH`|`--push`|Empty|Commits the new result files to that branch, or leaves them in `results/task-5`|
+
+`replay` runs the code checked out where it is started, on a separate cluster: projects `comp6231-bixi-eval-N`, volumes `comp6231-bixi-eval_cassandra-N-data` and cluster name `comp6231-bixi-eval`, so it never writes to the demo's data. With `EVAL_STOP_DEMO=true`, every demo node running on the same machine is drained, stopped and renamed for the run, since the eval cluster uses the same container names, then renamed back and restarted with its own images, even after a failure or Ctrl-C. On the PC that is nodes 1, 2 and 5, so the demo ring loses `QUORUM` for the whole run, about 1.5 to 2 hours: never run it near the demo or a rehearsal. It exits non-zero if fewer nodes are `UN` afterwards than before. `compare` and `judge` only read the live ring, through a running agent's network. Logs go to `~/comp6231-eval/`.
+
+### Judging anomaly verdicts
+
+The models were compared only by agreeing with each other. The anomaly judge uses BIXI's own later signals as an answer key instead: after a `bixi-compare-models` run, it reads `station_status_history` for every station from a day before the verdicts to `JUDGE_WINDOW_HOURS` after, and counts a suspect as a real problem when BIXI reported it not installed, not renting or not returning after the verdict, or an alert naming it started in the window, and it carried no such flag at the verdict. A suspect that reported again with no new flag is no problem, and one that sent nothing more and got no flag is unknown and left out of the scores, since a station that stopped reporting cannot show a flag. The window starts when the compare run sensed its suspects (`started_at` in its report). It scores the rules alone (every suspect is an anomaly) and each model, with precision and recall, beside the share of other stations, among those whose answer is known, that BIXI flagged in the same window. It only reads, at `ONE`, and refuses to run before the window has ended:
+
+```bash
+NODE_NUMBER=1 $NODE --profile tools run --rm -e JUDGE_REPORT=model-compare-<UTC time>.json dispatch-anomaly-judge
+```
+
+The report is written to `results/task-5/anomaly-judge-<UTC time>.json`. In winter BIXI removes stations for the season, and `system_alerts` holds only the newest snapshot, so compare precision with the base rate, as the report states.
 
 ## Development
 
