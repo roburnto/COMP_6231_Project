@@ -18,6 +18,7 @@ cluster/tailscale-*.env
 # LaTeX build output
 proposal/build/
 progress/build/
+report/build/
 
 # Python
 __pycache__/

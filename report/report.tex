@@ -1,0 +1,233 @@
+% Final report for COMP 6231, in the PVLDB Vol. 14 format.
+% The class and bibliography style are the VLDB versions of acmart, from https://github.com/cwida/pvldbstyle.
+% Build with: docker compose -f report/docker-compose.yml run --rm report-latex-builder
+\documentclass[sigconf, nonacm]{acmart}
+
+\usepackage{tabularx}
+
+% Paper details for the PVLDB block. This is a course report, not a PVLDB publication, so the volume details stay as the template's placeholders.
+\newcommand\vldbdoi{XX.XX/XXX.XX}
+\newcommand\vldbpages{XXX-XXX}
+\newcommand\vldbvolume{14}
+\newcommand\vldbissue{1}
+\newcommand\vldbyear{2026}
+\newcommand\vldbauthors{\authors}
+\newcommand\vldbtitle{\shorttitle}
+% Empty, since the repository is private.
+\newcommand\vldbavailabilityurl{}
+\newcommand\vldbpagestyle{plain}
+
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+% Marks a value that is measured during the rehearsal on the full cluster.
+\newcommand{\rehearsal}{\textit{[measure at rehearsal]}}
+
+\begin{document}
+
+\title{Keeping BIXI Moving: Dispatch Agents on a Sharded, Replicated Store}
+\subtitle{COMP 6231 Final Report, Team 7}
+
+\author{Abdullah Itani}
+\author{Mohamed Sanoko}
+\author{Roberto Rodriguez}
+\author{Carlo Aldabi}
+\affiliation{%
+  \institution{COMP 6231, Team 7}
+  \country{Canada}
+}
+
+\begin{abstract}
+During a rush hour, bike-share stations run out of bikes or of free docks faster than crews can react. We present a system in which a group of software agents watches every station of BIXI Montr\'eal, forecasts which ones will fail next, and plans truck moves to prevent it. The agents have no coordinator. They share their memory, their plans and their claims on work through Apache Cassandra, so the store under them carries the whole system. The design shows four distributed-systems features. Data is sharded across the nodes by consistent hashing; the cluster scales horizontally by adding or removing identical nodes while it runs; every row is replicated three times and read and written at quorum, so a read always sees the latest write; and the system tolerates the loss of nodes and of agents, falling back to weaker consistency only when it must and saying so. The system is built from containers, runs the same on any number of nodes, and is deployed for the demonstration on five nodes across a desktop PC, a laptop and a virtual machine on a home server, joined by a private overlay network. It ingests 4.66\,GB of trip history and a live feed polled every 10\,seconds.
+\end{abstract}
+
+\maketitle
+
+%%% VLDB block start %%%
+\pagestyle{\vldbpagestyle}
+\begingroup\small\noindent\raggedright\textbf{PVLDB Reference Format:}\\
+\vldbauthors. \vldbtitle. PVLDB, \vldbvolume(\vldbissue): \vldbpages, \vldbyear.\\
+\href{https://doi.org/\vldbdoi}{doi:\vldbdoi}
+\endgroup
+\begingroup
+\renewcommand\thefootnote{}\footnote{\noindent
+This work is licensed under the Creative Commons BY-NC-ND 4.0 International License. Visit \url{https://creativecommons.org/licenses/by-nc-nd/4.0/} to view a copy of this license. For any use beyond those covered by this license, obtain permission by emailing \href{mailto:info@vldb.org}{info@vldb.org}. Copyright is held by the owner/author(s). Publication rights licensed to the VLDB Endowment. \\
+\raggedright Proceedings of the VLDB Endowment, Vol. \vldbvolume, No. \vldbissue\ %
+ISSN 2150-8097. \\
+\href{https://doi.org/\vldbdoi}{doi:\vldbdoi} \\
+}\addtocounter{footnote}{-1}\endgroup
+%%% VLDB block end %%%
+
+%%% VLDB block start %%%
+\ifdefempty{\vldbavailabilityurl}{}{
+\vspace{.3cm}
+\begingroup\small\noindent\raggedright\textbf{PVLDB Artifact Availability:}\\
+The source code, data, and/or other artifacts have been made available at \url{\vldbavailabilityurl}.
+\endgroup
+}
+%%% VLDB block end %%%
+
+\section{Introduction}
+
+BIXI Montr\'eal runs about 1,100 bike-share stations. On a weekday morning, riders empty the stations in residential areas and fill the ones downtown, so some stations have no bikes to rent while others have no free dock to return one. Crews rebalance the network with trucks, but they have few trucks and little time, so they need to know which stations will fail next, not only which have failed already.
+
+We built a system that gives them that answer continuously. Every station reports its state through a public live feed~\cite{bixi-gbfs}, and two years of trip history~\cite{bixi-open-data} tell us how busy each station usually is at each hour. A demand forecast turns the history into expected departures and arrivals. Dispatch agents then read the live state and the forecast, split the city into zones, plan truck moves inside their zones, and trade moves between zones when a zone cannot fix a station by itself. A language model, reached through a hosted API, reviews the plans and explains the trades in plain words, but planning never waits on it.
+
+The agents are the application. What makes them work is the distributed store under them, and that store is the focus of this report. A single database server would be a bottleneck and a single point of failure at the moment the data matters most, so we spread the data and the work over several machines, and every agent and every dashboard can use any of them. The system demonstrates four distributed-systems features, one per team member:
+
+\begin{enumerate}
+  \item \textbf{Sharding.} Each row's partition key is hashed onto a token ring, so the data spreads over every node with no central directory~\cite{stoica2001chord}.
+  \item \textbf{Horizontal scaling.} A new node, started with the same definition as the others, takes over part of the ring and part of the agents' work while the system runs, and can leave the same way.
+  \item \textbf{Replication.} Every row has three copies, and reads and writes at quorum overlap in at least one copy, so a read sees the latest write~\cite{gifford1979quorum}.
+  \item \textbf{Fault tolerance.} The system keeps working through the loss of a node or an agent. It drops to weaker consistency only when it must, and marks what it shows as possibly stale.
+\end{enumerate}
+
+Section~\ref{sec:system} describes the design in general terms, for any number of nodes, and then the instance we deploy. Section~\ref{sec:demo} describes the demonstration and the measurements behind it.
+
+\section{System}
+\label{sec:system}
+
+\subsection{Overview}
+
+The system is a set of identical nodes. Figure~\ref{fig:deployment} shows the deployment for $N$ nodes. Every node runs the same containers: a Cassandra~\cite{lakshman2010cassandra} node, a Ray~\cite{moritz2018ray} worker, a feed collector, a dispatch board and a dispatch agent. There is no master node and no separate service host. Application code reads only the addresses of Cassandra and Ray from its environment, so the same images run with every node on one machine or with one node per machine.
+
+\begin{figure*}
+  \centering
+  \includegraphics[width=\textwidth]{build/diagrams/deployment.pdf}
+  \caption{UML deployment diagram. Every device runs a container runtime, directly or inside a virtual machine, holding one or more identical cluster nodes. The nodes reach each other over an overlay network, and their Cassandra nodes form one ring with replication factor 3, so $N \ge 3$. Braces give each role's rule.}
+  \Description{Deployment diagram: a device with a container runtime holding cluster nodes 1 to N, each with a Cassandra node, a dispatch agent, a board, a collector and a Ray worker, linked to an overlay network, the GBFS feeds and an optional hosted model.}
+  \label{fig:deployment}
+\end{figure*}
+
+Each service is a pluggable role. A role announces itself and its node in a registry table, so any node can list the live nodes and what runs on each. Roles are placed by what they need:
+
+\begin{itemize}
+  \item \textbf{Active on every node:} Cassandra, which is peer to peer; the Ray workers; and the boards, which only read, so any node's address serves them.
+  \item \textbf{Shared out by lease:} the zones the agents plan, and the suspect stations they investigate. Each has its own lease, so the work spreads over every agent and losing one agent moves only its share.
+  \item \textbf{One elected holder:} the collector, which polls the feed and writes it. Two pollers would store every snapshot twice, so every node runs a standby, and only the holder of the collector lease works.
+  \item \textbf{Pinned to one node:} the Ray head, which coordinates only the batch jobs (loading and training). Both jobs are safe to rerun, and nothing on the live path uses Ray.
+\end{itemize}
+
+Components never call each other. Each one reads and writes Cassandra tables, so any component can stop without breaking the others, and the tables are the agents' shared memory: live state, forecasts, plans, trades between zones, leases and the node registry.
+
+\subsection{Data and Ingestion}
+
+The system uses two datasets, summarised in Table~\ref{tab:dataset}. The trip history is two CSV files of 4.66\,GB and 23,753,414 trips, for 2025 and for January to August 2026. The files have no trip identifier, no duration and no station identifier, only station names and coordinates. A batch pipeline on Ray, shown in Figure~\ref{fig:ingestion}, splits each file into byte ranges at line boundaries, so every worker cleans a share of the rows. It gives each trip a deterministic identifier and a duration, and matches each endpoint to a station by exact name, then normalised name, then the nearest station within 100\,m. It then aggregates the trips into hourly counts per station, average demand per weekday and hour, and counts of trips between station pairs. Counts are written once per station and hour as final values, so rerunning a job cannot count a trip twice. A distributed gradient-boosted model~\cite{ke2017lightgbm} trained on Ray across the workers turns the hourly counts into a forecast of each station's departures and arrivals.
+
+The live feed follows the General Bikeshare Feed Specification~\cite{bixi-gbfs}: five JSON feeds, refreshed every 10\,s. The elected collector polls them and writes each station's latest state and its history. A station's report time is part of the history key, so a repeated poll overwrites one row instead of adding another.
+
+\begin{figure}
+  \centering
+  \includegraphics[width=\columnwidth]{build/diagrams/ingestion.pdf}
+  \caption{UML activity diagram of the batch ingestion of the trip history, split across the Ray workers.}
+  \Description{Activity diagram with swimlanes for the Ray driver, map tasks and reduce tasks: split, clean, add IDs, match stations, group counts, merge, write, reconcile.}
+  \label{fig:ingestion}
+\end{figure}
+
+\input{artifacts/tables}
+
+\subsection{Sharding}
+
+Cassandra places data by consistent hashing, as in Dynamo~\cite{decandia2007dynamo} and Chord~\cite{stoica2001chord}. Each node owns ranges of a token ring. A row's partition key, for example a station and a day, is hashed to a token, and the node owning that token holds the first copy, with the next nodes on the ring holding the others. Any node can coordinate a request, because every node can compute where a key lives. No directory is needed, different keys land on different sets of nodes, as Figure~\ref{fig:sharding} shows, and adding a node moves only the ranges it takes over. With $N$ nodes and three copies of each row, every node holds about $3/N$ of the data.
+
+\begin{figure}
+  \centering
+  \includegraphics[width=\columnwidth]{build/diagrams/sharding.pdf}
+  \caption{UML sequence diagram of sharding. The coordinator hashes each partition key to a token and walks the ring to find its 3 replicas, so two keys reach different sets of nodes without any directory.}
+  \Description{A client sends requests for keys A and B to a coordinator, which hashes each key, walks the token ring, and sends each request to a different set of three replicas.}
+  \label{fig:sharding}
+\end{figure}
+
+Keys are chosen so that one query reads one partition. History is partitioned by station and day, so a day of one station lives together and a busy day spreads over many nodes. Contract-net messages are partitioned by day and 10-minute bucket, after a single partition per day collected so many expired cells that reading it failed. The agents' work is sharded the same way the data is: zones and suspects are claimed one at a time, so they spread over every agent.
+
+\subsection{Horizontal Scaling}
+
+Every node is started from one definition, so scaling out means starting one more copy of it. Figure~\ref{fig:scaling} shows a join and a leave. A new Cassandra node takes token ranges from the others and streams the data for them, and each node's share of the data falls. A new agent finds unclaimed zones and suspects and takes its share of them. A node leaves by decommissioning: it streams its ranges back to the remaining nodes before it stops, and its agent's leases expire and pass to the others. Neither a join nor a leave stops the service. The board and the agents keep reading throughout, since the ring changes ownership range by range.
+
+\begin{figure}
+  \centering
+  \includegraphics[width=\columnwidth,height=0.33\textheight,keepaspectratio]{build/diagrams/scaling.pdf}
+  \caption{UML sequence diagram of a node joining and later leaving the ring, and of the agents following it.}
+  \Description{A new node gossips with the seed, takes tokens, receives streamed data, becomes normal, and its agent takes zone leases; on leave it decommissions, streams its ranges away, and its leases pass to other agents.}
+  \label{fig:scaling}
+\end{figure}
+
+\subsection{Replication and Consistency}
+
+Every keyspace has a replication factor of 3. Writes and reads use \texttt{QUORUM}: a write succeeds once 2 of the 3 replicas acknowledge it, and a read asks 2 replicas and returns the newest value. Because $2 + 2 > 3$, every quorum read overlaps the last quorum write in at least one replica~\cite{gifford1979quorum}, so the board and the agents always see the latest state. Figure~\ref{fig:write} follows one write with one replica down: the coordinator stores a hint for the missing replica and replays it when that replica returns. A read, in Figure~\ref{fig:read}, fetches the row from one replica and only a hash from another. If they disagree, the newest write wins and is copied to the stale replica.
+
+\begin{figure*}
+  \centering
+  \begin{minipage}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.4\textheight,keepaspectratio]{build/diagrams/replication-write.pdf}
+    \caption{UML sequence diagram of one \texttt{QUORUM} write. The coordinator hashes the key to its 3 replicas, answers after 2 acknowledgements, and later replays a hint to the replica that was down.}
+    \Description{The collector writes to a coordinator, which hashes the key to three replicas, gets two acknowledgements, answers success, and later replays a hint to the replica that was down.}
+    \label{fig:write}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.4\textheight,keepaspectratio]{build/diagrams/replication-read.pdf}
+    \caption{UML sequence diagram of one \texttt{QUORUM} read, with read repair when the two replicas disagree.}
+    \Description{A reader asks a coordinator, which sends a full read to one replica and a digest read to another, and repairs the stale replica if the digests differ.}
+    \label{fig:read}
+  \end{minipage}
+\end{figure*}
+
+Because the agents' memory is ordinary replicated tables, every agent sees the same plans, trades and leases. The agents coordinate through it in two ways. Leases on zones, suspects and the collector role are Cassandra lightweight transactions, which run Paxos~\cite{lamport2001paxos} among the replicas, so two agents can never hold the same lease. Figure~\ref{fig:lease} shows a lease being claimed, renewed and taken over. Trades between zones follow the contract-net protocol~\cite{smith1980contractnet}: a zone that is still short posts a call, agents holding other zones bid, and the poster awards one bid, again with a lightweight transaction, so two agents can never both win.
+
+\begin{figure}
+  \centering
+  \includegraphics[width=\columnwidth,height=0.5\textheight,keepaspectratio]{build/diagrams/lease-failover.pdf}
+  \caption{UML sequence diagram of a lease, here the collector role, claimed by one lightweight transaction whose Paxos steps each need a quorum of replicas, renewed every cycle, and taken over by a standby after its holder stops. The agents' zone and suspect leases work the same way.}
+  \Description{Node A claims the collector role through Paxos, node B's claim is refused, node A polls and renews until it stops, and after the lease expires node B claims the role and resumes polling after the last stored snapshot.}
+  \label{fig:lease}
+\end{figure}
+
+\subsection{Fault Tolerance}
+
+Figure~\ref{fig:faults} shows how readers and leases react to failures. With one of three replicas down, every key still has two copies, so \texttt{QUORUM} succeeds and nothing visible changes. With two nodes down, some keys keep only one copy and some quorum reads fail. The board and the agents then read at \texttt{ONE} and mark their output as possibly stale, and stale zones do not trade, since stale state could promise the same bikes twice. Leases favour safety over availability: without a quorum no one can claim a lease, so a zone may go unplanned for a while but is never planned twice. When the nodes return, missed writes reach them through hints and repair, and readers move back to \texttt{QUORUM} on their next cycle.
+
+\begin{figure}
+  \centering
+  \includegraphics[width=\columnwidth]{build/diagrams/fault-tolerance.pdf}
+  \caption{UML state machines of a reader's consistency level, and of a lease on a zone, a suspect or a single-holder role.}
+  \Description{Two state machines: a reader moves between QUORUM and ONE, and a lease moves between free and held.}
+  \label{fig:faults}
+\end{figure}
+
+Failures outside Cassandra follow the same pattern. When an agent dies, its leases expire after 30\,s and the other agents claim its zones and suspects. When the collector holding the role dies, a standby on another node claims it and resumes polling right after the last stored snapshot (Figure~\ref{fig:lease}). When a Ray worker dies during a batch job, Ray retries its tasks on the others. When the language model fails, is slow or exceeds its budget, the solver's plan stands and the nearest bid wins a trade. Every model call goes through shared guardrails: a timeout, a schema check on the answer, a token budget, daily cost caps per agent and per cluster, and a breaker that falls back to the rules after repeated failures.
+
+\subsection{Deployment for the Demonstration}
+
+The design is generic over $N \ge 3$ nodes. For the demonstration we run five nodes on three machines, which covers both containerisation and virtualisation. Table~\ref{tab:setup} lists this multi-device environment and the single-host environment used for most measurements. Three nodes run in Docker Desktop on a desktop PC (8 cores, 48\,GB), one runs in Docker on a laptop (14\,GiB), and one runs in Docker inside a Debian virtual machine on a small Proxmox server with hard disks. Node 1 also runs the Ray head. The machines sit on different networks, at home and at school, so each node joins a private Tailscale overlay network through its own sidecar container and gets its own address there, which lets several nodes share one machine. The hosted model is Gemini 3.5 Flash Lite through OpenRouter, chosen for its speed in a comparison of five models. Before the demonstration, the trip aggregates are loaded and the forecast trained; per-trip rows are not kept on this cluster, so each node holds about 90 to 140\,MiB and a joining node streams little.
+
+\section{Demo Scenario}
+\label{sec:demo}
+
+The demonstration follows one rush-hour story and lasts five minutes, after a five-minute presentation of the same four features in the same order. Each team member presents one feature and runs its step. Every node serves the same web console, and its buttons start and stop that node's containers, so the audience sees the cluster react on the same page. The console is opened from the laptop in the room, since the steps stop nodes elsewhere.
+
+\textbf{Setup.} Before the demonstration the ring holds four nodes, and node~3, the virtual machine, is outside it. It is asked to join during the presentation, so its join, which took 70 to 110\,s in earlier runs, finishes before the demonstration starts. No node is stopped while another is joining or leaving.
+
+\textbf{Story.} The console opens on a map of the stations at risk, with the agents' truck moves drawn from station to station, each with the model's one-line reason, and the trades between zones.
+
+\textbf{Step 1: Sharding.} The presenter asks where two stations' data for today is stored. The console shows the token ranges and the three replica nodes of each key, read from the cluster's own metadata, and the two keys land on different sets of nodes. It also shows the zones spread over the agents.
+
+\textbf{Step 2: Horizontal scaling.} The ring now has five nodes, and every node's share of the data has fallen from about 75\% to about 60\%. Node~3's agent holds zones of its own. The presenter then asks node~3 to leave. While it streams its ranges back, the next step runs, and afterwards the shares grow back and node~3's zones pass to the other agents, with no downtime either way.
+
+\textbf{Step 3: Replication.} The console shows the replication factor and the live count of quorum reads per minute, with none failing, while node~3 is leaving. The presenter explains why a quorum read sees the latest write, using the agents' shared plans and trades as the example.
+
+\textbf{Step 4: Fault tolerance.} The presenter kills one node's agent, and its zones are claimed by another agent within one lease period. They stop one Cassandra node, and the board keeps reading at \texttt{QUORUM}. They stop a second node, some quorum reads fail, and the board and the agents fall back to \texttt{ONE} with a visible stale marker. They restart both nodes, which return to the ring, and the readers move back to \texttt{QUORUM}. The seed node and the node serving the console are never stopped.
+
+\textbf{Results.} The demonstration ends on the results. Table~\ref{tab:features} lists the measurements behind each feature. Most were made in the single-host environment of Table~\ref{tab:setup}, which exercises the same protocols without real network delays. Values marked as measured at rehearsal will come from the timed rehearsal on the five-node cluster: node~3's join and leave times and the shares before and after (\rehearsal), the quorum reads succeeded and failed per minute with one and two nodes down and the time back to \texttt{QUORUM} (\rehearsal), and the model's cost per hour (\rehearsal).
+
+Table~\ref{tab:replay} scores the application. We replayed the busiest weekday morning of August 2026, 06:00 to 10:00 with 29,401 trips, through the zone planner with two trucks of 20 bikes per zone, and compared it with doing nothing and with a greedy rule that refills the emptiest stations. The agents cut full station-minutes by 16.3\% and failed trips by 6.8\%, more than the greedy rule, but cut empty station-minutes by only 7.7\% against its 18.4\%. A likely cause is that the agents plan from the forecast hour ahead and spend trucks on stations forecast to fill, while the greedy rule refills stations already near empty. The starting bike counts come from a November snapshot and the trips from August, and trips record no truck moves, so the replayed counts drift over the four hours.
+
+\textbf{Limits.} The Ray head runs on one node without election, so losing that node pauses batch loading and training until it returns. Electing a new head would start with an empty cluster state, and the live path never uses Ray. The model's anomaly verdicts have not yet been checked by hand, so their precision is not reported.
+
+\section{Conclusion}
+
+The dispatch agents need a shared memory that is never lost and never stops answering, and a sharded, replicated store gives them one. Consistent hashing spreads both the data and the agents' work over every node, identical nodes let the cluster grow and shrink while it runs, quorum reads and writes keep every agent's view current, and leases, hints and the fallback to weaker consistency let the system ride through the loss of nodes and agents while telling its users when its data may be stale.
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}
