@@ -191,3 +191,32 @@ def test_any_failed_read_stops_the_replay() -> None:
 
     with pytest.raises(ReplayReadError):
         CassandraReplaySource(FakeSession(), reader).read(START, END, STATE_AT)
+
+
+def test_a_trip_from_a_station_without_counts_is_skipped_at_both_ends() -> None:
+    """A trip from a station with no counts is skipped at both ends, so no bike appears."""
+    other = UUID("00000000-0000-0000-0000-000000000002")
+
+    def with_trip_from_c(table: str, values: tuple[Any, ...]) -> list[Any]:
+        if table != "station_trips_by_day":
+            return answer(table, values)
+        if values[0] == "c":
+            return [
+                SimpleNamespace(
+                    event_time=datetime(2026, 8, 12, 10, 1), direction=DEPARTURE, trip_id=other
+                )
+            ]
+        if values[0] == "a":
+            return [
+                SimpleNamespace(
+                    event_time=datetime(2026, 8, 12, 10, 9), direction=ARRIVAL, trip_id=other
+                )
+            ]
+        return []
+
+    replay = CassandraReplaySource(FakeSession(), TableReader(with_trip_from_c)).read(
+        START, END, STATE_AT
+    )
+
+    assert replay.events == ()
+    assert replay.skipped_events == 2

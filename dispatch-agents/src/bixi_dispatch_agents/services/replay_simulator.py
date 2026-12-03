@@ -25,9 +25,9 @@ class ReplaySimulator:
     applied, returns first, except a return whose own rental is in the same minute. A rental
     from an empty station fails, and that trip's return is dropped too, since the bike never
     left. A return to a full station fails, and the rider docks at the nearest station with a
-    free dock, at once, so the bike count stays constant. Every policy gets the same trucks:
-    each zone has a fixed number, a move needs a free truck of its origin's zone, and the
-    truck is busy until the move lands. The nearest free truck takes a move. It first drives
+    free dock, at once, with no distance limit, so no bike is created or lost by a failed
+    trip. Every policy gets the same trucks: each zone has a fixed number, a move needs a free
+    truck of its origin's zone, and the truck is busy until the move lands. The nearest free truck takes a move. It first drives
     empty from where it last unloaded (no drive for its first move), loads at the origin after
     half the handling time,
     taking what the planned bikes and the origin's bikes allow at that moment, drives the
