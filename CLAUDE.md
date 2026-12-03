@@ -107,14 +107,16 @@ Nothing is assigned to a specific member yet.
 
 ## Demo Plan
 
-The demo is on 14 December 2026. The presentation and demo are 5 minutes each, and the demo follows one rush-hour story. The demo console at `/demo` on every board shows each step below as one card, read-only, and with the `control` profile its buttons run the steps (#37).
+The demo is on 14 December 2026. The presentation and demo are 5 minutes each. The four distributed features are the course's, one per member, in this order in both: sharding, horizontal scaling, replication and fault tolerance. The AI agents are the application the cluster keeps running, shown live in every step, not a feature of their own. The talk runs from separate slides. The demo console at `/demo` on every board is a guided live demo: one step per item below, each saying what to click and what to watch for, with buttons from the `control` profile (#37, #85). Plan: https://claude.ai/artifact/Gvnv3VFoKW8tMQCzpCzZ8Z
 
-1. Cluster overview: `nodetool status` shows three healthy nodes, station updates stream in, the dispatch board ranks the stations at risk, and the agents post truck plans and contract-net awards beside it.
-2. Sharding: `nodetool getendpoints` shows which nodes hold a station-day, and that a different key maps to a different set of nodes.
-3. Quorum: the same query runs at `QUORUM`, with an explanation of why the read sees the latest write.
-4. Fault tolerance: stop one node, and the board keeps updating at `QUORUM`. Stop a second node and some `QUORUM` queries fail, so the board switches to `ONE` and marks its data as possibly stale, and the agents label their plans the same way. Stop a Ray worker during training, and the job still finishes. Kill an agent container, and its leases expire and another container claims its zones, so planning continues. Stop `local-llm`, and the anomaly agent falls back to rules.
-5. Recovery: restart the nodes, show them return to the cluster, and confirm the station updates written during the outage are present.
-6. Scaling: the homelab's Proxmox VM joins live as the fourth node, and `nodetool` follows its status and data streaming.
+1. Before the talk: node 3 (the Proxmox VM) is outside the ring with its agent stopped. Press Join as the talk starts, so its 2-minute join ends before the demo.
+2. The agents at work: the map with the stations at risk and the agents' truck moves, then the model's reasons and the trades between zones.
+3. Sharding: two station-days land on different sets of 3 nodes.
+4. Horizontal scaling: node 3 joined and every share fell. Press Leave, which streams its data back out in about 100 s, and the shares grow back.
+5. Replication: `QUORUM` reads succeed while node 3 leaves, with why a read sees the latest write.
+6. Fault tolerance: stop one node, and the board keeps updating at `QUORUM`. Stop a second node and some `QUORUM` queries fail, so the board switches to `ONE` and marks its data as possibly stale, and the agents label their plans the same way. Kill an agent container, and another claims its zones. Restart everything and confirm the station updates written during the outage are present.
+
+No node is stopped while another joins or leaves, since that can fail the streaming, and node control refuses it. Ray's worker kill during training is reported from `results/task-3/`, not shown live.
 
 ## Registration Sheet Entries
 

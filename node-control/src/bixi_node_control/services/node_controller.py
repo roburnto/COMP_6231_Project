@@ -6,10 +6,11 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from bixi_node_control.domain.action import KILL, LEAVE, START, STOP, Action
+from bixi_node_control.domain.action import JOIN, KILL, LEAVE, START, STOP, Action
 from bixi_node_control.domain.action_result import ActionResult
 from bixi_node_control.ports.audit_log import AuditLog
 from bixi_node_control.ports.container_engine import ContainerEngine
+from bixi_node_control.ports.ring_changes import RingChanges
 from bixi_node_control.ports.ring_view import RingView
 
 # QUORUM with replication factor 3 needs 2 replicas, so the ring guard keeps 2 nodes up.
@@ -32,7 +33,7 @@ def actions_for(node_number: str, allow_leave: bool = False) -> tuple[Action, ..
 
     Args:
         node_number: The node's number, as in its container names.
-        allow_leave: Whether the node may leave the ring, for the live scaling step.
+        allow_leave: Whether the node may join and leave the ring, for the live scaling step.
 
     Returns:
         The actions, in the order the console shows them.
@@ -40,14 +41,16 @@ def actions_for(node_number: str, allow_leave: bool = False) -> tuple[Action, ..
     cassandra = f"comp6231-bixi-cassandra-{node_number}"
     worker = f"comp6231-bixi-ray-worker-{node_number}"
     agent = f"comp6231-bixi-dispatch-agent-{node_number}"
-    leave = (
+    scaling = (
+        Action("node-join", "Join the cluster", cassandra, JOIN, companion=agent),
         Action(
             "node-leave",
-            "Leave the ring",
+            "Leave the cluster",
             cassandra,
             LEAVE,
             stops_cassandra=True,
             confirm=f"node-{node_number}",
+            companion=agent,
         ),
     )
     return (
@@ -59,7 +62,7 @@ def actions_for(node_number: str, allow_leave: bool = False) -> tuple[Action, ..
         Action("ray-worker-start", "Start Ray worker", worker, START),
         Action("pipeline-run", "Load trip data", PIPELINE, START, job=True),
         Action("training-run", "Train forecasts", TRAINING, START, job=True),
-    ) + (leave if allow_leave else ())
+    ) + (scaling if allow_leave else ())
 
 
 class NodeController:
@@ -78,6 +81,7 @@ class NodeController:
         audit: AuditLog,
         protected: bool,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        changes: RingChanges | None = None,
     ) -> None:
         """Initialize the controller.
 
@@ -90,6 +94,8 @@ class NodeController:
             protected: Whether this node runs the Ray head and seed, so its Cassandra and
                 worker are never stopped from the console.
             clock: Current UTC time.
+            changes: Finds a node joining or leaving, checked before Cassandra is stopped,
+                or None to skip the check.
         """
         self._node_id = node_id
         self._actions = {action.name: action for action in actions}
@@ -98,6 +104,7 @@ class NodeController:
         self._audit = audit
         self._protected = protected
         self._clock = clock
+        self._changes = changes
         self._lock = threading.Lock()
 
     def status(self) -> dict[str, Any]:
@@ -182,9 +189,20 @@ class NodeController:
         refusal = self._refusal(action, force)
         if refusal is not None:
             return ActionResult(at, self._node_id, action.name, False, refusal, force)
+        # Stopping a node while another streams can fail the join or leave, whatever the force.
+        # Checked only here, since nodetool takes seconds and status is polled often.
+        if (
+            action.stops_cassandra
+            and self._changes is not None
+            and self._changes.changing(action.container)
+        ):
+            message = "A node is joining or leaving the ring. Wait until it finishes"
+            return ActionResult(at, self._node_id, action.name, False, message, force)
         try:
             if action.operation == LEAVE:
                 return self._leave(action, at)
+            if action.operation == JOIN:
+                return self._join(action, at)
             if action.operation == STOP:
                 self._engine.stop(action.container, STOP_TIMEOUT_SECONDS)
             elif action.operation == KILL:
@@ -221,8 +239,53 @@ class NodeController:
             message = f"Decommissioned, but emptying its state failed ({code}): {output.strip()}"
             return ActionResult(at, self._node_id, action.name, False, message)
         self._engine.stop(action.container, STOP_TIMEOUT_SECONDS)
-        message = f"Decommissioned and stopped {action.container}. Start it to join afresh"
-        return ActionResult(at, self._node_id, action.name, True, message)
+        message = f"Decommissioned and stopped {action.container}"
+        message += self._follow(action.companion, running=False)
+        return ActionResult(at, self._node_id, action.name, True, message + ". Join to return")
+
+    def _join(self, action: Action, at: datetime) -> ActionResult:
+        """Start Cassandra, which bootstraps into the ring, then its companion.
+
+        Args:
+            action: The join action.
+            at: When the request arrived.
+
+        Returns:
+            What happened.
+        """
+        self._engine.start(action.container)
+        message = f"Started {action.container}"
+        message += self._follow(action.companion, running=True)
+        return ActionResult(
+            at, self._node_id, action.name, True, message + ". It joins in about 2 minutes"
+        )
+
+    def _follow(self, companion: str | None, running: bool) -> str:
+        """Start or stop a companion container, if it exists and isn't already so.
+
+        A failure here never fails the join or leave, which has already happened.
+
+        Args:
+            companion: The container, or None.
+            running: Whether it should end up running.
+
+        Returns:
+            Text to add to the action's message, empty if nothing was done.
+        """
+        if companion is None:
+            return ""
+        verb = "starting" if running else "stopping"
+        try:
+            state = self._engine.state(companion)
+            if not state.exists or state.running == running:
+                return ""
+            if running:
+                self._engine.start(companion)
+            else:
+                self._engine.stop(companion, STOP_TIMEOUT_SECONDS)
+        except (OSError, RuntimeError) as failure:
+            return f", but {verb} {companion} failed: {failure}"
+        return f" and {companion}"
 
     def _refusal(self, action: Action, force: bool) -> str | None:
         """Find the reason an action may not run now.
@@ -250,7 +313,7 @@ class NodeController:
             return f"{action.container} does not exist on this machine"
         if action.operation in (STOP, KILL) and not state.running:
             return f"{action.container} is not running"
-        if action.operation == START and state.running:
+        if action.operation in (START, JOIN) and state.running:
             return f"{action.container} is already running"
         if action.job:
             for other in (PIPELINE, TRAINING):
