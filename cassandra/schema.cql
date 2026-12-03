@@ -192,3 +192,30 @@ CREATE TABLE IF NOT EXISTS dispatch_tenders (
 
 -- Adds the award's reason and model to a table created before they existed.
 ALTER TABLE dispatch_tenders ADD IF NOT EXISTS (award_reason text, award_model text);
+
+-- Each agent's use of the model on one Montreal day, rewritten every few seconds, so any
+-- node's board can show calls per minute, tokens, latency, cost and how often the rules
+-- answered instead. Written at QUORUM, or at ONE when QUORUM fails, and consistency says
+-- which. A restarted agent continues its counters, and its daily cost cap, from its row.
+CREATE TABLE IF NOT EXISTS agent_ai_metrics (
+  day date,
+  agent text,
+  updated_at timestamp,
+  model text,
+  consistency text,
+  calls int,
+  failures int,
+  asks int,
+  fallbacks int,
+  prompt_tokens bigint,
+  completion_tokens bigint,
+  cost_usd double,
+  calls_last_minute int,
+  tokens_last_minute int,
+  p50_ms double,
+  p95_ms double,
+  breaker_open boolean,
+  calls_by_task map<text, int>,
+  fallback_reasons map<text, int>,
+  PRIMARY KEY ((day), agent)
+);

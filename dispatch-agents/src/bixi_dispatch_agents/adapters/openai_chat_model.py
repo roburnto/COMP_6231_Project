@@ -64,6 +64,9 @@ class OpenAiChatModel:
             "tools": list(tools),
             "temperature": 0,
         }
+        # OpenRouter reports what each request cost when asked, which the cost cap uses.
+        if "openrouter.ai" in self._url:
+            payload["usage"] = {"include": True}
         started = self._timer()
         body = self._request(payload)
         latency_ms = (self._timer() - started) * 1000
@@ -86,6 +89,7 @@ class OpenAiChatModel:
             prompt_tokens=int(usage.get("prompt_tokens") or 0),
             completion_tokens=int(usage.get("completion_tokens") or 0),
             latency_ms=latency_ms,
+            cost_usd=_cost(usage.get("cost")),
         )
 
     @staticmethod
@@ -158,3 +162,17 @@ def _as_json(arguments: Any) -> str:
         The arguments as a JSON string.
     """
     return arguments if isinstance(arguments, str) else json.dumps(arguments or {})
+
+
+def _cost(value: Any) -> float | None:
+    """Read the cost a provider reported, if it is a number.
+
+    Args:
+        value: The usage's cost field.
+
+    Returns:
+        The cost in US dollars, or None if it is missing or not a number.
+    """
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value)
