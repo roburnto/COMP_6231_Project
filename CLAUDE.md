@@ -230,6 +230,8 @@ On 2026-11-30 the aggregate tables were truncated and the full load was run on t
 - The pipeline matches stations against the newest recorded `station_information`. From late November, BIXI's feed lists only the stations kept for the winter, and a first attempt against it matched only 47% of endpoints. That report was deleted.
 - Load against a fixed copy of a full snapshot instead, here 2026-11-13, by pointing `GBFS_DATA_HOST_DIR` at a folder holding only that day's `station_information`.
 
+On 2026-12-03 Roberto chose to keep only the aggregates on the five-node tailnet ring. `station_trips_by_day` was truncated, which cut each node from about 460–600 MiB to about 90–120 MiB, so a node joining live streams about 110 MiB. Training, the base model, the agents and the sharding card read only the aggregates. The replay scorer needs the trip rows, so the committed 2026-11-30 replay report stays the reference until they are reloaded. `cluster/node.yml` now writes no trip rows unless `PIPELINE_TRIP_WRITE_YEARS=2026` is set.
+
 The run across real devices is still to do.
 
 ### Task 2: Live Pipeline and Quorum
