@@ -117,7 +117,15 @@
             <div class="bx-panel bx-live-sharebox" data-panel="shares">
               <div class="bx-subhead">Each node's share</div>
               <div id="sc-own" class="bx-live-shares" aria-label="Each node's share of the data"></div>
+              <div id="sc-state" class="bx-live-scstate fw-semibold" aria-live="polite"></div>
             </div>
+          </div>
+          <div class="bx-panel bx-live-levels" data-panel="levels">
+            <div class="bx-subhead">This board's reads by level, last minute</div>
+            <table class="table table-sm bx-levels mb-0">
+              <thead><tr><th>Level</th><th class="num">Succeeded</th><th class="num">Failed</th><th>Why they failed</th></tr></thead>
+              <tbody id="q-levels"></tbody>
+            </table>
           </div>
           <div class="bx-panel bx-live-zones" data-panel="zones">
             <div class="d-flex align-items-center gap-2 mb-2"><span class="bx-subhead m-0">Zones, by the agent holding them</span>
@@ -150,9 +158,8 @@
             spread all the way round. So the lines, not how close a diamond sits to a node, show where the copies are.</p>
         </div>
         <div class="bx-tray" data-tray="scale" hidden>
-          <div class="bx-do"><span>Click:</span> at the very start of the demo, Leave the cluster on the scaling node. It takes about 100 s, so go on to the agents and sharding.</div>
+          <div class="bx-do"><span>Click:</span> at the very start of the demo, Leave the cluster on the scaling node. It takes a minute or two, so go on to the agents and sharding while the line under the shares counts it.</div>
           <div class="bx-watch">Watch for: the node fading out of the ring and every other share growing.</div>
-          <div id="sc-state" class="fw-semibold mb-2"></div>
           <div class="bx-controls" id="ctl-scaling"></div>
         </div>
         <div class="bx-tray" data-tray="repl" hidden>
@@ -250,11 +257,13 @@
     });
     // Replica lines go under the nodes, and only while Sharding is the feature shown.
     const sharding = focus === "shard";
+    let replicaLines = false;
     [["A", state.shard[0], "var(--bx-a)"], ["B", state.shard[1], "var(--bx-b)"]].forEach(([key, result, stroke]) => {
       if (!sharding || !result || result.error) return;
       const a = tokenAngle(result.token);
       if (a === null) return;
       const x = cx + r * Math.cos(a), y = c + r * Math.sin(a);
+      replicaLines = true;
       for (const replica of result.replicas) {
         const p = place[replica];
         if (p) ring.append(svg("line", { x1: x, y1: y, x2: p[0], y2: p[1], stroke, "stroke-width": 2.5,
@@ -263,7 +272,8 @@
       ring.append(svg("rect", { x: x - 7, y: y - 7, width: 14, height: 14, rx: 2, fill: stroke,
         transform: `rotate(45 ${x} ${y})` }));
       const lx = cx + (r - 26) * Math.cos(a), ly = c + (r - 26) * Math.sin(a) + 4;
-      ring.append(svg("text", { x: lx, y: ly, "text-anchor": "middle", class: "key-label", fill: stroke }, key));
+      ring.append(svg("text", { x: lx, y: ly, "text-anchor": "middle", class: "key-label", fill: stroke,
+        stroke: "var(--tblr-bg-surface)", "stroke-width": 5, "paint-order": "stroke" }, key));
     });
     hosts.forEach(h => {
       const [x, y, a] = place[h.address];
@@ -288,9 +298,12 @@
     const centre = svg("text", { x: cx, y: c + 8, "text-anchor": "middle", class: "center-big" },
       hosts.length ? `${up}/${hosts.length}` : "–");
     if (downCount) centre.setAttribute("fill", downCount >= 2 ? "var(--bx-down)" : "var(--bx-warn)");
-    ring.append(centre);
-    ring.append(svg("text", { x: cx, y: c + 30, "text-anchor": "middle", class: "center-small" },
-      "nodes up, 3 replicas"));
+    // The replica lines cross the centre, so its count gives way to them while they show.
+    if (!replicaLines) {
+      ring.append(centre);
+      ring.append(svg("text", { x: cx, y: c + 30, "text-anchor": "middle", class: "center-small" },
+        "nodes up, 3 replicas"));
+    }
     title.textContent = `Cassandra ring: ${up} of ${hosts.length} nodes up`;
     fitRing(ring);
   }
@@ -338,6 +351,7 @@
       out.className = "bx-result";
       out.replaceChildren(...lines.map(line => el("div", line)));
     }
+    fitLevels();
   }
 
   async function lookup(event) {
@@ -373,6 +387,16 @@
     fail.className = "bx-figure" + (quorum.failures ? " text-down" : "");
     document.getElementById("q-window").textContent =
       `This board's own reads in the last ${view.window_seconds} s.`;
+    const levels = ["ONE", "QUORUM", "ALL"].filter(level => view.requests[level]);
+    document.getElementById("q-levels").replaceChildren(...levels.map(level => {
+      const r = view.requests[level];
+      const row = el("tr");
+      const why = Object.entries(r.errors || {}).map(([name, count]) => `${name} ${count}`).join(", ");
+      row.append(el("td", level, "fw-semibold"), el("td", String(r.successes), "num"),
+        el("td", String(r.failures), "num" + (r.failures ? " text-down" : "")), el("td", why || "–", "bx-label"));
+      return row;
+    }));
+    fitLevels();
   }
 
   function showFaults() {
@@ -443,15 +467,23 @@
   function scaleText(s) {
     const name = label(s.id);
     const time = s.seconds === null || s.seconds === undefined ? "" : ` ${s.seconds} s so far.`;
-    if (s.kind === "leaving") return `${name} is leaving the ring, streaming its data to the others.${time} About 100 s in all.`;
+    if (s.kind === "leaving") return `${name} is leaving the ring, streaming its data to the others.${time}`;
     if (s.kind === "joining") return `${name} is joining the ring, streaming its share.${time} It appears in the ring when streaming ends.`;
     if (s.kind === "in") return `${name} is in the ring.`;
     return `${name} is outside the ring, waiting to join.`;
   }
+  // One short line under the shares, so a join or leave stays in view on every feature.
+  function shortScaleText(s) {
+    const time = s.seconds === null || s.seconds === undefined ? "" : `, ${s.seconds} s so far`;
+    if (s.kind === "leaving") return `${label(s.id)} leaving${time}`;
+    if (s.kind === "joining") return `${label(s.id)} joining${time}`;
+    return `${label(s.id)} outside the ring`;
+  }
   function showScaleState() {
     const states = scalingStates();
     const box = document.getElementById("sc-state");
-    box.replaceChildren(...states.map(s => el("div", scaleText(s),
+    // Only a node outside the ring, joining or leaving is news: the ring already shows the rest.
+    box.replaceChildren(...states.filter(s => s.kind !== "in").map(s => el("div", shortScaleText(s),
       s.kind === "joining" || s.kind === "leaving" ? "text-warn" : "")));
     const agentIds = state.agents ? state.agents.agents.map(a => a.agent) : null;
     showStartChecks(states, agentIds);
@@ -1140,6 +1172,7 @@
     document.getElementById("live-claim").textContent = FEATURES[focus].claim;
     drawRing();
     showCaption();
+    fitLevels();
     resizeMap();
   }
   // One live line under the caption, about what the feature shown is doing right now.
@@ -1174,6 +1207,7 @@
     }
     out.textContent = text;
     out.className = "bx-live-status fw-semibold" + (warn ? " text-warn" : "");
+    fitLevels();
   }
   // Trades between zones and the model's anomaly verdicts, newest first, beside the moves.
   function feedItem(main, detail, holder) {
@@ -1359,7 +1393,17 @@
     if (!fit) return;
     const top = stage.getBoundingClientRect().top + window.scrollY;
     document.documentElement.style.setProperty("--bx-stage-top", `${Math.round(top)}px`);
+    fitLevels();
     resizeMap();
+  }
+  // The reads-by-level table is extra detail: on a screen too short for all of it, leave it out
+  // rather than cut it off.
+  function fitLevels() {
+    const stage = document.getElementById("s-live");
+    stage.classList.remove("bx-levels-off");
+    const panel = stage.querySelector(".bx-live-levels");
+    if (!document.documentElement.classList.contains("bx-fit") || !panel.offsetParent) return;
+    if (panel.scrollHeight > panel.clientHeight + 1) stage.classList.add("bx-levels-off");
   }
   function setView(deck) {
     document.body.classList.toggle("deck", deck);
@@ -1501,6 +1545,8 @@
   // The header and strip change height when they wrap or show a result, so the live screen refits.
   new ResizeObserver(fitStage).observe(document.getElementById("strip"));
   new ResizeObserver(fitStage).observe(document.getElementById("shell"));
+  // The stale banner shows above the stage when the board falls back to ONE.
+  new ResizeObserver(fitStage).observe(document.getElementById("banner"));
   window.addEventListener("resize", fitStage);
   document.getElementById("view-deck").addEventListener("click", () => setView(true));
   document.getElementById("view-grid").addEventListener("click", () => setView(false));

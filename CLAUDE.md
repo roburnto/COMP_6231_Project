@@ -92,7 +92,7 @@ How this project maps to the agentic emphasis:
 |Messaging|Contract net through `dispatch_tenders`: calls, bids and awards|
 |Coordination|Zone and suspect leases, and awards, as Paxos lightweight transactions|
 |Fault tolerance|Lease takeover after an agent dies, and the rules fallback when a model fails|
-|Scalability|Zones and suspects spread over every agent, and nodes join live|
+|Scalability|Zones and suspects spread over every agent, and nodes join and leave live|
 |Framework|Ray for distributed training. The agents use their own small framework on Cassandra, not one from the list|
 
 ## Distributed Features
@@ -108,7 +108,7 @@ Nothing is assigned to a specific member yet.
 
 ## Demo Plan
 
-The demo is on 14 December 2026. The presentation and demo are 5 minutes each. The four distributed features are the course's, one per member, in this order in both: sharding, horizontal scaling, replication and fault tolerance. The AI agents are the application the cluster keeps running, shown live in every step, not a feature of their own. The talk runs from separate slides. The demo console at `/demo` on every board is one live screen: the map, the ring, the counters and the zones stay in view, and five feature buttons (0 The agents, 1 Sharding, 2 Horizontal scaling, 3 Replication, 4 Fault tolerance) change the caption, the panels outlined and the buttons shown, with buttons from the `control` profile (#37, #85). So node 5's leave runs while the other features are shown, instead of waiting at its own step. Plan: https://claude.ai/artifact/PiayCJKKC8VWPPkfcsfg4w
+The demo is on 14 December 2026. The presentation and demo are 5 minutes each. The four distributed features are the course's, one per member, in this order in both: sharding, horizontal scaling, replication and fault tolerance. The AI agents are the application the cluster keeps running, shown live in every step, not a feature of their own. The talk runs from separate slides. The demo console at `/demo` on every board has five feature buttons (0 The agents, 1 Sharding, 2 Horizontal scaling, 3 Replication, 4 Fault tolerance). The agents button shows the map, the moves with their AI reasons and the zones. The four features share one live view with no map, where the ring, each node's share, the counters and the zones stay in view, with the reads by level when there is room, and the button changes the caption, the panels outlined and the buttons shown, with buttons from the `control` profile (#37, #85). So node 5's leave runs while the other features are shown, instead of waiting at its own step. Plan: https://claude.ai/artifact/PiayCJKKC8VWPPkfcsfg4w
 
 1. Before the talk: all five nodes are in the ring, node 5 (on the PC) included, so nothing joins during the talk (Roberto, 2026-12-03). Node 3 (the Proxmox VM) stays in the ring throughout.
 2. 0:00 to 0:15: press Leave the cluster on node 5, under 2 Horizontal scaling. It streams its data back out in about 100 s while the next steps run.
@@ -302,9 +302,9 @@ Status: built, and checked on the one-device cluster on 2026-11-13 with four wor
 Done when:
 
 - `nodetool status` shows three nodes `UN` across three devices, with Ray workers on the same VMs.
-- The fourth node's join is rehearsed and timed, with token ownership shown before and after.
-- There is a fallback for a join that outlasts the demo slot.
-- The capture command records the fault-tolerance run and the fourth node's join (Figures F2 and F3).
+- Node 5's leave is rehearsed and timed, with token ownership shown before and after.
+- There is a fallback for a leave that outlasts the demo slot.
+- The capture command records the fault-tolerance run and node 5's leave (Figures F2 and F3).
 
 Status: on 2026-11-27 the cluster was refactored so every node runs the same stack from `cluster/node.yml`, and it was checked on the one-device cluster.
 
@@ -341,7 +341,7 @@ Later on 2026-12-02 Roberto moved node 2 from the laptop to the PC, beside node 
 - Each node's single-use auth key goes in `cluster/tailscale-<n>.env`, or `.env` for a machine's only node, and is used only at the first join.
 - Node 4 on the laptop has not joined yet, and no data is loaded on the new ring.
 
-The run across devices and the fallback for a slow join are still to do.
+The run across devices and the fallback for a slow leave are still to do.
 
 ### Task 5: Dispatch Agents
 
@@ -464,7 +464,7 @@ A 4-page report fits about 4 figures and 3 tables. Each comes from files in `res
 |-|-|-|-|
 |F1 Architecture|None, a diagram|Drawn|Shared|
 |F2 Fault-tolerance timeline|Per-second `QUORUM` success and failure, read latency p50/p99 and the board's consistency level, with node stops and restarts marked|Request logs and capture markers|2, 3, 4|
-|F3 Scaling|Load time and speedup for 1, 2 and 4 workers. Token ownership and load per node before and after the fifth node, and its join and streaming time|`LoadReport`, `nodetool status` and `netstats`|1, 4|
+|F3 Scaling|Load time and speedup for 1, 2 and 4 workers. Token ownership and load per node before and after the fifth node, and its join or leave and streaming time|`LoadReport`, `nodetool status` and `netstats`|1, 4|
 |F4 Replayed rush hour|Empty and full station-minutes over time, for doing nothing, the rules baseline and agent plans|Replay scorer|5|
 |T1 Data|Files, sizes, rows, loaded, skipped and unmatched counts, match rate per year, GBFS hours and snapshots, on-disk size per node|`LoadReport`, `du`, `nodetool tablestats`|1|
 |T2 Consistency levels|Throughput and p50/p95/p99 latency at `ONE`, `QUORUM` and `ALL`, and replicas a `QUORUM` read contacts|Benchmark report, `proxyhistograms`, `TRACING ON`|2|
