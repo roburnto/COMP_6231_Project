@@ -5,6 +5,4 @@
 !dispatch-board/pyproject.toml
 !dispatch-board/src/**
 !dispatch-board/tests/**
-!dispatch-board/basemap/fetch.sh
-!dispatch-board/basemap/*.pmtiles
 **/__pycache__

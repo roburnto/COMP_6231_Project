@@ -392,13 +392,7 @@ Every board also serves a demo console at `/demo`, built as an interactive prese
 |Summary|The four features, and every button pressed|The console|
 |Before the demo|The trip data load's chunk progress|The `pipeline` entry in `node_registry`|
 
-The map page draws on a street map that the board serves itself, so it works with no internet at school. The map library, its fonts and its icons ship in the image. The street map is a cut of Protomaps' OpenStreetMap basemap, about the island at street level. Download it once on a machine with internet, before building the board image, and the build copies it in:
-
-```bash
-dispatch-board/basemap/fetch.sh
-```
-
-It writes `dispatch-board/basemap/montreal.pmtiles`, which git ignores. The board serves the map at `/basemap.pmtiles`, in the byte ranges the page asks for, from `BOARD_BASEMAP` (`/opt/basemap/montreal.pmtiles` in the image). An image built without the file shows the stations on a plain background and says so. Map data © OpenStreetMap contributors (ODbL), and the map shows that credit.
+The map page draws the stations and truck moves over [OpenFreeMap](https://openfreemap.org)'s hosted street map, dark or light to match the page, which needs no account or key, so the board needs internet for it. The map library ships in the image. If the street map can't be reached within a few seconds, the stations show on a plain background and the page says so. Map data © OpenStreetMap contributors (ODbL), and the map shows that credit.
 
 Nothing sensitive is shown on any page: no addresses, MagicDNS or tailnet names, URLs, ports, container names or file paths. Each node appears by a friendly name, `NODE_LABEL` from its env file (such as `Node 1 (PC)`), which its board announces as `label` in `node_registry`, or `Node <n>` without one. Messages from the cluster, such as errors and button results, have addresses and container names replaced by node names before they are shown.
 

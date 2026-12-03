@@ -9,8 +9,6 @@
 <link rel="stylesheet" href="/assets/map/maplibre-gl.css">
 <script src="/assets/app.js"></script>
 <script src="/assets/map/maplibre-gl.js"></script>
-<script src="/assets/map/pmtiles.js"></script>
-<script src="/assets/map/basemaps.js"></script>
 </head>
 <body>
 <header id="shell"></header>
@@ -885,66 +883,63 @@
     const s = mapStations && mapStations.stations.find(x => x.id === id);
     return s ? s.name : `station ${id}`;
   }
-  // The street map: MapLibre with the bundled Montréal basemap, served by this board, so it works
-  // with no internet. Without the basemap file the stations show on a plain background.
+  // The street map: MapLibre, bundled with the board, on OpenFreeMap's hosted street map, which
+  // needs no key. If the map can't be reached, the stations show on a plain background.
+  const STREET_MAP = "https://tiles.openfreemap.org/styles/";
+  const STREET_MAP_WAIT_MS = 8000;
   let mapView = null;
   let mapLoaded = false;
+  let mapSettled = false;
   function cssColour(value) {
     const name = /var\((--[\w-]+)\)/.exec(value);
     return name ? getComputedStyle(document.documentElement).getPropertyValue(name[1]).trim() : value;
   }
-  async function initMap() {
+  function plainMap() {
+    if (mapSettled || !mapView) return;
+    mapSettled = true;
+    document.getElementById("map-basemap").textContent = "The street map can't be reached, so only the stations show.";
+    mapView.setStyle({ version: 8, sources: {}, layers: [{ id: "background", type: "background",
+      paint: { "background-color": cssColour("var(--tblr-bg-surface-secondary)") } }] });
+  }
+  // The stations and truck moves, drawn over whichever map loaded.
+  function addOverlays() {
+    if (mapView.getSource("bx-stations")) return;
+    // An arrow head, drawn once and tinted per move.
+    const size = 32, canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    ctx.beginPath(); ctx.moveTo(size / 2, 2); ctx.lineTo(size - 4, size - 4); ctx.lineTo(size / 2, size - 10);
+    ctx.lineTo(4, size - 4); ctx.closePath(); ctx.fillStyle = "#fff"; ctx.fill();
+    if (!mapView.hasImage("bx-arrow")) mapView.addImage("bx-arrow", ctx.getImageData(0, 0, size, size), { sdf: true });
+    const empty = { type: "FeatureCollection", features: [] };
+    for (const id of ["bx-stations", "bx-moves", "bx-heads"]) mapView.addSource(id, { type: "geojson", data: empty });
+    mapView.addLayer({ id: "bx-calm", type: "circle", source: "bx-stations", filter: ["!", ["get", "risky"]],
+      paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 1.8, 15, 4],
+        "circle-color": cssColour("var(--tblr-secondary-color)"), "circle-opacity": 0.6 } });
+    mapView.addLayer({ id: "bx-moves", type: "line", source: "bx-moves",
+      layout: { "line-cap": "round" },
+      paint: { "line-color": ["get", "colour"], "line-width": ["get", "width"], "line-opacity": 0.9 } });
+    mapView.addLayer({ id: "bx-heads", type: "symbol", source: "bx-heads",
+      layout: { "icon-image": "bx-arrow", "icon-size": 0.8, "icon-rotate": ["get", "bearing"],
+        "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true },
+      paint: { "icon-color": ["get", "colour"] } });
+    mapView.addLayer({ id: "bx-risky", type: "circle", source: "bx-stations", filter: ["get", "risky"],
+      paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 5, 15, 9],
+        "circle-color": ["get", "colour"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 } });
+    mapLoaded = true;
+    drawMap();
+  }
+  function initMap() {
     if (mapView || typeof maplibregl === "undefined") return;
-    let basemap = false;
-    try {
-      const probe = await fetch("/basemap.pmtiles", { headers: { Range: "bytes=0-0" } });
-      basemap = probe.ok;
-    } catch (error) { /* Stations only. */ }
     const dark = document.documentElement.getAttribute("data-bs-theme") === "dark";
-    const flavor = dark ? "dark" : "light";
-    const root = location.origin;
-    const style = { version: 8, glyphs: `${root}/assets/map/glyphs/{fontstack}/{range}.pbf`,
-      sprite: `${root}/assets/map/sprites/${flavor}`, sources: {}, layers: [] };
-    if (basemap) {
-      const protocol = new pmtiles.Protocol();
-      maplibregl.addProtocol("pmtiles", protocol.tile);
-      style.sources.protomaps = { type: "vector", url: `pmtiles://${root}/basemap.pmtiles`,
-        attribution: "© OpenStreetMap contributors, Protomaps" };
-      style.layers = basemaps.layers("protomaps", basemaps.namedFlavor(flavor), { lang: "en" });
-    } else {
-      style.layers = [{ id: "background", type: "background",
-        paint: { "background-color": cssColour("var(--tblr-bg-surface-secondary)") } }];
-      document.getElementById("map-basemap").textContent = "The street map isn't installed on this board, so only the stations show.";
-    }
-    mapView = new maplibregl.Map({ container: "map", style, center: [-73.585, 45.515], zoom: 11.6,
-      attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false });
+    mapView = new maplibregl.Map({ container: "map", style: STREET_MAP + (dark ? "dark" : "positron"),
+      center: [-73.585, 45.515], zoom: 11.6, attributionControl: { compact: true },
+      dragRotate: false, pitchWithRotate: false });
     mapView.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
-    mapView.on("load", () => {
-      // An arrow head, drawn once and tinted per move.
-      const size = 32, canvas = document.createElement("canvas");
-      canvas.width = canvas.height = size;
-      const ctx = canvas.getContext("2d");
-      ctx.beginPath(); ctx.moveTo(size / 2, 2); ctx.lineTo(size - 4, size - 4); ctx.lineTo(size / 2, size - 10);
-      ctx.lineTo(4, size - 4); ctx.closePath(); ctx.fillStyle = "#fff"; ctx.fill();
-      mapView.addImage("bx-arrow", ctx.getImageData(0, 0, size, size), { sdf: true });
-      const empty = { type: "FeatureCollection", features: [] };
-      for (const id of ["bx-stations", "bx-moves", "bx-heads"]) mapView.addSource(id, { type: "geojson", data: empty });
-      mapView.addLayer({ id: "bx-calm", type: "circle", source: "bx-stations", filter: ["!", ["get", "risky"]],
-        paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 1.8, 15, 4],
-          "circle-color": cssColour("var(--tblr-secondary-color)"), "circle-opacity": 0.55 } });
-      mapView.addLayer({ id: "bx-moves", type: "line", source: "bx-moves",
-        layout: { "line-cap": "round" },
-        paint: { "line-color": ["get", "colour"], "line-width": ["get", "width"], "line-opacity": 0.9 } });
-      mapView.addLayer({ id: "bx-heads", type: "symbol", source: "bx-heads",
-        layout: { "icon-image": "bx-arrow", "icon-size": 0.8, "icon-rotate": ["get", "bearing"],
-          "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true },
-        paint: { "icon-color": ["get", "colour"] } });
-      mapView.addLayer({ id: "bx-risky", type: "circle", source: "bx-stations", filter: ["get", "risky"],
-        paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 5, 15, 9],
-          "circle-color": ["get", "colour"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 } });
-      mapLoaded = true;
-      drawMap();
-    });
+    mapView.on("style.load", () => { mapSettled = true; addOverlays(); });
+    // A street map that fails or never arrives, such as with no internet, falls back to a plain one.
+    mapView.on("error", () => { if (!mapLoaded) plainMap(); });
+    setTimeout(plainMap, STREET_MAP_WAIT_MS);
   }
   // Compass bearing from one point to another, for the arrow heads.
   function bearing(a, b) {
