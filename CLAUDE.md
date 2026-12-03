@@ -36,6 +36,7 @@ Stack: Apache Cassandra (replication factor 3) and Ray in Docker, with a local o
 ## Decisions and Constraints
 
 - Everything must be able to run across multiple devices. Paid services are allowed where they add value, and their keys live only in `.env`. The anomaly agent uses a local model, a hosted one through OpenRouter, or both, in the order `LLM_ORDER` sets, and always falls back to rules. Planning never depends on a model.
+- The model now also reviews the solver's truck plans and settles trades between zones, and the solver remains the base: its plan is always written first, trucks never wait on the model, and every model call goes through shared guardrails (timeout, schema check, token budget, cost caps, a breaker that falls back to the rules), with live AI metrics per agent in `agent_ai_metrics` (#68).
 - Flink and Couchbase were considered and rejected. MongoDB is not accepted by the course.
 - The AI part has two layers. The first is one shared gradient-boosted demand model, trained across all the workers with Ray and LightGBM on CPUs, with the data split between them. Station is a model input. The second is the dispatch agents in containers, which consume its forecasts and the live state to plan truck moves, trade moves between zones by contract net, and use a language model, local or hosted, to investigate anomalies (Task 5).
 - The cluster runs either on one device or across several devices. Application code only reads `CASSANDRA_CONTACT_POINTS`, `RAY_ADDRESS` and `TRIP_DATA_DIR`, so it never knows which one it is on. `cluster/node.yml` is the single definition of a node, and every node runs the same stack: there is no separate service host or model host.
@@ -431,6 +432,8 @@ On 2026-12-01 the anomaly work was sharded across agents, and OpenRouter became 
   - No station was investigated twice. The speedup comes from each agent's limit of 3 claims per cycle.
 - Killing an agent left two working claims with 55 s to run. The other agent decided both 70.5 s and 72.8 s after the kill, within the claim TTL plus one cycle.
 - The earlier test runs' rules-only anomalies (222 rows) and suspect leases were deleted.
+
+On 2026-12-03 a shared AI client was added for the agents (#68): one guarded hosted model (Gemini 3.5 Flash Lite by default) behind a per-call timeout, a per-minute token budget, daily cost caps per agent and for the cluster, and a breaker after repeated failures. It asks for answers checked against a JSON schema, or for one of a list of options, on worker threads after the solver's plan is written. Each agent writes its calls per minute, tokens, p50 and p95 latency, cost and fallback rate to `agent_ai_metrics`, and every board serves them at `/api/ai`. Checked only in unit tests, not on the cluster.
 
 The award reason written by the model and the precision check are still to do.
 

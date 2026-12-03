@@ -18,7 +18,8 @@ class ToolValidator:
     """Checks arguments against the subset of JSON Schema the tools use.
 
     That subset is an object with typed properties, which may be bounded or enumerated,
-    a list of required names, and no names beyond the properties.
+    a list of required names, and no names beyond the properties. A property may also be a
+    bounded array of such values, or a nested object following the same rules.
     """
 
     def __init__(self, definitions: Sequence[Mapping[str, Any]]) -> None:
@@ -56,29 +57,61 @@ class ToolValidator:
             arguments = {}
         if not isinstance(arguments, Mapping):
             raise ValueError("arguments must be an object")
-        properties = schema.get("properties", {})
-        missing = [name for name in schema.get("required", []) if name not in arguments]
-        if missing:
-            raise ValueError(f"missing required arguments: {', '.join(missing)}")
-        extra = [name for name in arguments if name not in properties]
-        if extra:
-            raise ValueError(f"unexpected arguments: {', '.join(extra)}")
-        for name, value in arguments.items():
-            self._check(name, value, properties[name])
+        self._check_object("arguments", arguments, schema)
         return dict(arguments)
 
-    @staticmethod
-    def _check(name: str, value: Any, rule: Mapping[str, Any]) -> None:
-        """Check one argument against its property schema.
+    @classmethod
+    def _check_object(cls, name: str, value: Mapping[str, Any], schema: Mapping[str, Any]) -> None:
+        """Check an object against its schema's properties and required names.
 
         Args:
-            name: Argument name.
+            name: Where the object sits, for the message.
+            value: The object.
+            schema: The object's schema.
+
+        Raises:
+            ValueError: If a name is missing or unexpected, or a value breaks its rule.
+        """
+        properties = schema.get("properties", {})
+        missing = [key for key in schema.get("required", []) if key not in value]
+        if missing:
+            prefix = "" if name == "arguments" else f"{name}: "
+            raise ValueError(f"{prefix}missing required arguments: {', '.join(missing)}")
+        extra = [key for key in value if key not in properties]
+        if extra:
+            prefix = "" if name == "arguments" else f"{name}: "
+            raise ValueError(f"{prefix}unexpected arguments: {', '.join(extra)}")
+        for key, item in value.items():
+            label = key if name == "arguments" else f"{name}.{key}"
+            cls._check(label, item, properties[key])
+
+    @classmethod
+    def _check(cls, name: str, value: Any, rule: Mapping[str, Any]) -> None:
+        """Check one value against its schema.
+
+        Args:
+            name: Argument name, with its path inside lists and objects.
             value: Argument value.
-            rule: The property's schema.
+            rule: The value's schema.
 
         Raises:
             ValueError: If the value breaks the rule.
         """
+        if rule["type"] == "array":
+            if not isinstance(value, list):
+                raise ValueError(f"{name} must be an array")
+            if "minItems" in rule and len(value) < rule["minItems"]:
+                raise ValueError(f"{name} must have at least {rule['minItems']} items")
+            if "maxItems" in rule and len(value) > rule["maxItems"]:
+                raise ValueError(f"{name} must have at most {rule['maxItems']} items")
+            for index, item in enumerate(value):
+                cls._check(f"{name}[{index}]", item, rule["items"])
+            return
+        if rule["type"] == "object":
+            if not isinstance(value, Mapping):
+                raise ValueError(f"{name} must be an object")
+            cls._check_object(name, value, rule)
+            return
         expected = _TYPES[rule["type"]]
         # bool is a subclass of int, so it must not pass as a number.
         if not isinstance(value, expected) or (
@@ -93,3 +126,5 @@ class ToolValidator:
             raise ValueError(f"{name} must be at most {rule['maximum']}")
         if "minLength" in rule and len(value) < rule["minLength"]:
             raise ValueError(f"{name} must not be empty")
+        if "maxLength" in rule and len(value) > rule["maxLength"]:
+            raise ValueError(f"{name} must be at most {rule['maxLength']} characters")

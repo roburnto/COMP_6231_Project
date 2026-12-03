@@ -1,0 +1,4 @@
+[console_scripts]
+bixi-compare-models = bixi_dispatch_agents.__main__:compare_models
+bixi-dispatch-agent = bixi_dispatch_agents.__main__:main
+bixi-replay-score = bixi_dispatch_agents.__main__:replay_score

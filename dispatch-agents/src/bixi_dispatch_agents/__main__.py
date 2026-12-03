@@ -15,6 +15,7 @@ from bixi_common.adapters.logged_reader import LoggedReader
 from bixi_common.domain.role_settings import RoleSettings
 from bixi_common.services.role_runner import RoleRunner
 
+from bixi_dispatch_agents.adapters.cassandra_ai_metrics_store import CassandraAiMetricsStore
 from bixi_dispatch_agents.adapters.cassandra_anomaly_store import CassandraAnomalyStore
 from bixi_dispatch_agents.adapters.cassandra_plan_sink import CassandraPlanSink
 from bixi_dispatch_agents.adapters.cassandra_replay_source import CassandraReplaySource
@@ -33,12 +34,18 @@ from bixi_dispatch_agents.ports.chat_model import ChatModel
 from bixi_dispatch_agents.ports.dispatch_policy import DispatchPolicy
 from bixi_dispatch_agents.replay_settings import ReplaySettings
 from bixi_dispatch_agents.services.agent_policy import AgentPolicy
+from bixi_dispatch_agents.services.ai_budget import AiBudget
+from bixi_dispatch_agents.services.ai_metrics import AiMetrics
+from bixi_dispatch_agents.services.ai_metrics_publisher import AiMetricsPublisher
+from bixi_dispatch_agents.services.ai_queue import AiQueue
 from bixi_dispatch_agents.services.anomaly_agent import AnomalyAgent
 from bixi_dispatch_agents.services.anomaly_investigator import AnomalyInvestigator
 from bixi_dispatch_agents.services.contract_net import ContractNet
 from bixi_dispatch_agents.services.greedy_policy import GreedyPolicy
+from bixi_dispatch_agents.services.guarded_chat_model import GuardedChatModel
 from bixi_dispatch_agents.services.lease_manager import LeaseManager
 from bixi_dispatch_agents.services.model_announcer import ModelAnnouncer
+from bixi_dispatch_agents.services.model_asker import ModelAsker
 from bixi_dispatch_agents.services.model_comparison import ModelComparison
 from bixi_dispatch_agents.services.move_planner import MovePlanner
 from bixi_dispatch_agents.services.no_dispatch_policy import NoDispatchPolicy
@@ -53,20 +60,66 @@ logger = logging.getLogger(__name__)
 STOP_WAIT_SECONDS = 3
 
 
-def _client(offer: ModelOffer, settings: AgentSettings) -> ChatModel:
+def _client(
+    offer: ModelOffer, settings: AgentSettings, guard: GuardedChatModel | None = None
+) -> ChatModel:
     """Build the client for a model offer.
 
     Args:
         offer: The model and the API it is reached with.
         settings: The timeout, and the hosted key, which only the hosted offer uses.
+        guard: This agent's guarded hosted model, which a hosted offer goes through so its
+            calls count in the AI metrics and budget, or None.
 
     Returns:
         The client.
     """
     if offer.api == OPENAI_API:
         key = settings.hosted_llm_api_key if offer.kind == HOSTED else None
-        return OpenAiChatModel(offer.url, offer.model, key, settings.llm_timeout_seconds)
+        client = OpenAiChatModel(offer.url, offer.model, key, settings.llm_timeout_seconds)
+        if offer.kind == HOSTED and guard is not None:
+            return GuardedChatModel(
+                client,
+                guard.budget,
+                guard.metrics,
+                "anomaly",
+                offer.label,
+                settings.ai_price_in_per_m,
+                settings.ai_price_out_per_m,
+            )
+        return client
     return OllamaChatModel(offer.url, offer.model, settings.llm_timeout_seconds)
+
+
+def _guarded_model(
+    settings: AgentSettings, budget: AiBudget, metrics: AiMetrics
+) -> GuardedChatModel | None:
+    """Build this agent's hosted model behind the AI guardrails.
+
+    Args:
+        settings: The hosted model, its key, its timeout and its prices.
+        budget: This agent's limits.
+        metrics: This agent's counters.
+
+    Returns:
+        The guarded model, with the short per-call timeout for reviews and trades, or None
+        if no key is set.
+    """
+    offer = _hosted_offer(settings)
+    if offer is None:
+        return None
+    client = OpenAiChatModel(
+        offer.url, offer.model, settings.hosted_llm_api_key, settings.ai_timeout_seconds
+    )
+    return GuardedChatModel(
+        client,
+        budget,
+        metrics,
+        "ask",
+        offer.label,
+        settings.ai_price_in_per_m,
+        settings.ai_price_out_per_m,
+    )
 
 
 def _hosted_offer(settings: AgentSettings) -> ModelOffer | None:
@@ -76,9 +129,9 @@ def _hosted_offer(settings: AgentSettings) -> ModelOffer | None:
         settings: The hosted model's URL and name.
 
     Returns:
-        The offer, or None if no hosted model is set.
+        The offer, or None if no hosted model or no key is set.
     """
-    if settings.hosted_llm_model is None:
+    if settings.hosted_llm_model is None or settings.hosted_llm_api_key is None:
         return None
     host = urlparse(settings.hosted_llm_url).hostname or settings.hosted_llm_url
     return ModelOffer(HOSTED, host, OPENAI_API, settings.hosted_llm_url, settings.hosted_llm_model)
@@ -109,6 +162,31 @@ def main() -> None:
         settings.max_move_m,
     )
     report = AgentRunReport(settings.agent_id, settings.deployment, datetime.now(UTC))
+    stop = threading.Event()
+    # The shared AI client: guardrails, metrics and a queue that keeps the model off the
+    # planning path. The solver's plan is always written first, and reviews and trades run
+    # as queued jobs through asker, falling back to the rules when it returns None.
+    hosted = _hosted_offer(settings)
+    metrics = AiMetrics(settings.agent_id, None if hosted is None else hosted.label)
+    budget = AiBudget(
+        settings.ai_tokens_per_minute,
+        settings.ai_cost_cap_usd,
+        settings.ai_cluster_cost_cap_usd,
+        settings.ai_failures_to_trip,
+        settings.ai_cooldown_seconds,
+    )
+    guard = _guarded_model(settings, budget, metrics)
+    asker = ModelAsker(guard, metrics)
+    ai_queue = AiQueue(metrics, settings.ai_workers, settings.ai_queue_size)
+    ai_queue.start(stop)
+    AiMetricsPublisher(
+        settings.agent_id,
+        CassandraAiMetricsStore(session, reader),
+        metrics,
+        budget,
+        settings.ai_metrics_seconds,
+    ).start(stop)
+    logger.info("AI reviews and trades use %s", asker.label or "the rules only (no key set)")
     contract_net = ContractNet(
         CassandraTenderStore(session, reader, settings.tender_ttl_seconds),
         report,
@@ -130,7 +208,6 @@ def main() -> None:
         settings.cycle_seconds,
         settings.forecast_hour,
     )
-    stop = threading.Event()
     roles = RoleSettings.from_env(os.environ)
     registry = CassandraNodeRegistry(session, reader)
     node_id = roles.node_id or settings.agent_id
@@ -157,13 +234,13 @@ def main() -> None:
             settings.anomaly_candidates,
         ),
         AnomalyInvestigator(settings.llm_max_steps),
-        lambda offer: _client(offer, settings),
+        lambda offer: _client(offer, settings, guard),
         report,
         anomaly_active,
         node_id,
         settings.anomaly_cycle_seconds,
         settings.forecast_hour,
-        hosted=_hosted_offer(settings),
+        hosted=hosted,
         order=settings.llm_order,
         claims=SuspectClaims(lease_store, settings.agent_id, settings.anomaly_claim_ttl_seconds),
         claims_per_cycle=settings.anomaly_max_suspects,

@@ -38,3 +38,49 @@ def test_rejects_invalid_calls_with_a_message(call: ToolCall, message: str) -> N
     """Each kind of bad call gives an error the model can read."""
     with pytest.raises(ValueError, match=message):
         VALIDATOR.parse(call)
+
+
+def test_checks_arrays_and_nested_objects() -> None:
+    """Lists are bounded and each item is checked, with its path in the message."""
+    validator = ToolValidator(
+        [
+            {
+                "type": "function",
+                "function": {
+                    "name": "answer",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "drop": {
+                                "type": "array",
+                                "maxItems": 2,
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "move": {"type": "integer", "minimum": 0},
+                                        "why": {"type": "string", "maxLength": 10},
+                                    },
+                                    "required": ["move"],
+                                },
+                            }
+                        },
+                        "required": ["drop"],
+                    },
+                },
+            }
+        ]
+    )
+
+    ok = validator.parse(ToolCall("answer", {"drop": [{"move": 1, "why": "far"}]}))
+
+    assert ok == {"drop": [{"move": 1, "why": "far"}]}
+    for arguments, message in [
+        ({"drop": "all"}, "drop must be an array"),
+        ({"drop": [{"move": 1}] * 3}, "at most 2 items"),
+        ({"drop": [{"move": -1}]}, r"drop\[0\]\.move must be at least 0"),
+        ({"drop": [{"why": "x"}]}, r"drop\[0\]: missing required arguments: move"),
+        ({"drop": [{"move": 1, "why": "much too long"}]}, "at most 10 characters"),
+        ({"drop": [3]}, r"drop\[0\] must be an object"),
+    ]:
+        with pytest.raises(ValueError, match=message):
+            validator.parse(ToolCall("answer", arguments))

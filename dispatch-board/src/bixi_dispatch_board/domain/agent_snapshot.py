@@ -23,6 +23,8 @@ class AgentSnapshot:
         plans: The latest plan of each held zone, with its moves.
         anomalies: Today's newest anomaly verdicts, with the model that decided, or None if
             they could not be read.
+        ai: Each agent's model use today and the totals, from agent_ai_metrics, or None if
+            they could not be read.
         error: Why the latest refresh could not read fresh rows, if it could not.
         tenders_error: Why the trades are missing while the rest was read, if they are.
     """
@@ -37,6 +39,7 @@ class AgentSnapshot:
     tenders: Sequence[Mapping[str, Any]]
     plans: Sequence[Mapping[str, Any]]
     anomalies: Sequence[Mapping[str, Any]] | None = None
+    ai: Mapping[str, Any] | None = None
     error: str | None = None
     tenders_error: str | None = None
 
@@ -70,4 +73,19 @@ class AgentSnapshot:
             "tenders_error": self.tenders_error,
             "plans": list(self.plans),
             "anomalies": None if self.anomalies is None else list(self.anomalies),
+            "ai": None if self.ai is None else dict(self.ai),
+        }
+
+    def ai_dict(self) -> dict[str, Any]:
+        """Give only the AI metrics, with the refresh's time and level.
+
+        Returns:
+            The metrics, under "ai", beside the snapshot's time, level and stale marker.
+        """
+        return {
+            "generated_at": self.generated_at.isoformat(),
+            "consistency": self.consistency,
+            "stale": self.stale,
+            "error": self.error,
+            "ai": None if self.ai is None else dict(self.ai),
         }

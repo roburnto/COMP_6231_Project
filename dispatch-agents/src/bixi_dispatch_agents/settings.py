@@ -12,6 +12,8 @@ from bixi_common.env_values import contact_points, deployment, positive_int, utc
 from bixi_dispatch_agents.domain.model_offer import HOSTED, KINDS, LOCAL
 
 DEFAULT_HOSTED_URL = "https://openrouter.ai/api/v1"
+# Chosen by the model comparison in results/task-5/model-compare-20261201T141503Z.json.
+DEFAULT_HOSTED_MODEL = "google/gemini-3.5-flash-lite"
 # The hosted model is tried first, so a node with a key uses it even if a local model runs.
 DEFAULT_ORDER = (HOSTED, LOCAL)
 
@@ -52,11 +54,23 @@ class AgentSettings:
         llm_timeout_seconds: Longest wait for one model reply.
         llm_max_steps: Most model requests per suspect.
         hosted_llm_url: Base URL of an OpenAI-compatible API, such as OpenRouter.
-        hosted_llm_model: Name of the hosted model, or None to use no hosted model.
+        hosted_llm_model: Name of the hosted model. It is used only when a key is set.
         hosted_llm_api_key: Key for the hosted API, kept out of the settings' text form.
         llm_order: Kinds of model to try, in order, from "local" and "hosted".
         compare_models: Hosted models the comparison command runs side by side.
         compare_suspects: Most suspects each model is asked about in a comparison.
+        ai_timeout_seconds: Longest wait for one reply to a plan review or trade question.
+        ai_tokens_per_minute: Most tokens this agent may use in any 60 seconds.
+        ai_cost_cap_usd: Most this agent may spend on the model per Montreal day.
+        ai_cluster_cost_cap_usd: Most every agent together may spend per Montreal day.
+        ai_failures_to_trip: Model failures in a row after which the rules decide alone.
+        ai_cooldown_seconds: How long the rules decide alone before the model is tried again.
+        ai_price_in_per_m: US dollars per million prompt tokens, used only when the provider
+            reports no cost.
+        ai_price_out_per_m: US dollars per million completion tokens, likewise.
+        ai_workers: Model jobs run at once, off the planning path.
+        ai_queue_size: Model jobs waiting at most, beyond which new ones are dropped.
+        ai_metrics_seconds: Time between writes of this agent's AI metrics.
     """
 
     agent_id: str
@@ -86,13 +100,24 @@ class AgentSettings:
     llm_timeout_seconds: int
     llm_max_steps: int
     hosted_llm_url: str = DEFAULT_HOSTED_URL
-    hosted_llm_model: str | None = None
+    hosted_llm_model: str | None = DEFAULT_HOSTED_MODEL
     hosted_llm_api_key: str | None = field(default=None, repr=False)
     llm_order: tuple[str, ...] = DEFAULT_ORDER
     anomaly_candidates: int = 30
     anomaly_claim_ttl_seconds: int = 600
     compare_models: tuple[str, ...] = ()
     compare_suspects: int = 10
+    ai_timeout_seconds: int = 15
+    ai_tokens_per_minute: int = 60000
+    ai_cost_cap_usd: float = 1.0
+    ai_cluster_cost_cap_usd: float = 3.0
+    ai_failures_to_trip: int = 3
+    ai_cooldown_seconds: int = 120
+    ai_price_in_per_m: float = 0.10
+    ai_price_out_per_m: float = 0.40
+    ai_workers: int = 2
+    ai_queue_size: int = 32
+    ai_metrics_seconds: int = 10
 
     @property
     def cassandra(self) -> CassandraConfig:
@@ -172,7 +197,7 @@ class AgentSettings:
             llm_timeout_seconds=positive_int(env, "LLM_TIMEOUT_SECONDS", 120),
             llm_max_steps=positive_int(env, "LLM_MAX_STEPS", 6),
             hosted_llm_url=env.get("HOSTED_LLM_URL") or DEFAULT_HOSTED_URL,
-            hosted_llm_model=env.get("HOSTED_LLM_MODEL") or None,
+            hosted_llm_model=env.get("HOSTED_LLM_MODEL") or DEFAULT_HOSTED_MODEL,
             hosted_llm_api_key=env.get("HOSTED_LLM_API_KEY") or None,
             llm_order=order,
             anomaly_candidates=positive_int(env, "ANOMALY_CANDIDATES", 30),
@@ -181,4 +206,39 @@ class AgentSettings:
                 m.strip() for m in env.get("HOSTED_LLM_COMPARE_MODELS", "").split(",") if m.strip()
             ),
             compare_suspects=positive_int(env, "COMPARE_SUSPECTS", 10),
+            ai_timeout_seconds=positive_int(env, "AI_TIMEOUT_SECONDS", 15),
+            ai_tokens_per_minute=positive_int(env, "AI_TOKENS_PER_MINUTE", 60000),
+            ai_cost_cap_usd=_positive_float(env, "AI_COST_CAP_USD", 1.0),
+            ai_cluster_cost_cap_usd=_positive_float(env, "AI_CLUSTER_COST_CAP_USD", 3.0),
+            ai_failures_to_trip=positive_int(env, "AI_FAILURES_TO_TRIP", 3),
+            ai_cooldown_seconds=positive_int(env, "AI_COOLDOWN_SECONDS", 120),
+            ai_price_in_per_m=_positive_float(env, "AI_PRICE_IN_PER_M", 0.10),
+            ai_price_out_per_m=_positive_float(env, "AI_PRICE_OUT_PER_M", 0.40),
+            ai_workers=positive_int(env, "AI_WORKERS", 2),
+            ai_queue_size=positive_int(env, "AI_QUEUE_SIZE", 32),
+            ai_metrics_seconds=positive_int(env, "AI_METRICS_SECONDS", 10),
         )
+
+
+def _positive_float(env: Mapping[str, str], name: str, default: float) -> float:
+    """Read a positive number from the environment.
+
+    Args:
+        env: Environment variables to read from.
+        name: Name of the variable.
+        default: Value to use when the variable is not set.
+
+    Returns:
+        The parsed value.
+
+    Raises:
+        ValueError: If the value is not a positive number.
+    """
+    raw = env.get(name) or str(default)
+    try:
+        value = float(raw)
+    except ValueError as error:
+        raise ValueError(f"{name} must be a number, got {raw!r}") from error
+    if not value > 0:
+        raise ValueError(f"{name} must be positive, got {value}")
+    return value
