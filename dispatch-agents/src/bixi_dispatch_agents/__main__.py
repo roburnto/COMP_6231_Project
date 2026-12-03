@@ -5,6 +5,7 @@ import logging
 import os
 import signal
 import threading
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlparse
@@ -642,6 +643,8 @@ def _replay_window(
     results = []
     for policy in policies:
         result = simulator.run(replay, policy)
+        if isinstance(policy, AgentPolicy):
+            result = replace(result, stale_trades=policy.stale_trades)
         logger.info(
             "%s: %d empty and %d full station-minutes, %d failed trips, %d bikes moved",
             result.policy,

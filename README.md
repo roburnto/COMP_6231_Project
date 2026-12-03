@@ -637,6 +637,7 @@ Every policy gets the same trucks:
 
 - Each zone has a fixed number of trucks.
 - A move needs a free truck from the zone of the station the bikes leave, and takes the nearest one.
+- A policy's moves take trucks in the order it lists them, and a move with no free truck left is dropped (`dropped_moves`). In the replay, the agents list moves awarded by contract net before each zone's own moves, so an award gets a truck ahead of the winner's own moves. This order is the replay's own modelling choice: the live agents store awards beside each zone's full plan and do not order them. An award whose call station is no longer short once its zone's own moves are planned is skipped as stale (`stale_trades`). In `agents-reviewed`, shortages come from the solver before the model's review, so an award can be skipped as stale for a station whose own move the model dropped. Each report counts the awarded moves that landed (`traded_moves`) and those dropped (`dropped_trades`).
 - The truck first drives empty from where it last unloaded to the move's origin (not before its first move).
 - It loads after half the handling time, taking only the bikes the origin still has, so those bikes leave the origin then.
 - It drives the distance at truck speed and unloads after the other half of the handling time, leaving only what the destination's free docks take.

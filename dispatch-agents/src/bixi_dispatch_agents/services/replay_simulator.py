@@ -84,7 +84,7 @@ class ReplaySimulator:
         empty_series: list[int] = []
         full_series: list[int] = []
         failed_rentals = failed_returns = moves = bikes_moved = dropped = returned = stranded = 0
-        cancelled = redirected = lost = 0
+        cancelled = redirected = lost = traded = dropped_trades = 0
         # Trips whose rental failed, so their return never happens.
         no_bike: set[str] = set()
         nearest: dict[str, list[str]] = {}
@@ -108,6 +108,8 @@ class ReplaySimulator:
                 if not flight.returning and delivered > 0:
                     moves += 1
                     bikes_moved += delivered
+                    # Only contract-net awards carry a move ID in a replay.
+                    traded += flight.move.move_id is not None
                 if flight.returning or leftover == 0:
                     busy.discard((flight.zone, flight.truck))
                     trucks[flight.zone][flight.truck] = flight.move.to_station_id
@@ -123,6 +125,7 @@ class ReplaySimulator:
                     zone = self._zone_of.get(move.from_station_id)
                     if zone is None or move.to_station_id not in counts or free[zone] <= 0:
                         dropped += 1
+                        dropped_trades += move.move_id is not None
                         continue
                     free[zone] -= 1
                     truck, drive = self._nearest_truck(
@@ -189,6 +192,8 @@ class ReplaySimulator:
             cancelled_returns=cancelled,
             redirected_returns=redirected,
             lost_returns=lost,
+            traded_moves=traded,
+            dropped_trades=dropped_trades,
         )
 
     @staticmethod
