@@ -43,6 +43,8 @@ class ReplaySettings:
             winner as another policy. It asks the hosted model, so it costs tokens.
         days: Montreal days to replay, each over the same local hours as start_at and
             end_at, or empty for the one window from start_at to end_at.
+        allow_average_forecasts: Whether to score a day where some station-hours fall back to
+            the weekday-and-hour averages. Off by default, so every day uses the model.
         metro_gtfs: GTFS zip of the metro, for the BIXI-style priority baseline, or None to
             run it without its metro part.
     """
@@ -69,6 +71,18 @@ class ReplaySettings:
     trade_advice: bool = False
     days: tuple[date, ...] = ()
     metro_gtfs: Path | None = None
+    allow_average_forecasts: bool = False
+
+    def accepts(self, forecast_sources: Mapping[str, int]) -> bool:
+        """Whether a day's forecasts are fit to score.
+
+        Args:
+            forecast_sources: The day's station-hours by forecast source.
+
+        Returns:
+            Whether every station-hour came from the model, or averages are allowed.
+        """
+        return self.allow_average_forecasts or not forecast_sources.get("average", 0)
 
     def windows(self) -> list[tuple[datetime, datetime]]:
         """The windows to replay, each as UTC start and end.
@@ -146,6 +160,8 @@ class ReplaySettings:
             trade_advice=env.get("REPLAY_TRADE_ADVICE", "").strip().lower() in TRUE_VALUES,
             days=_days(env),
             metro_gtfs=Path(env["REPLAY_METRO_GTFS"]) if env.get("REPLAY_METRO_GTFS") else None,
+            allow_average_forecasts=env.get("REPLAY_ALLOW_AVERAGE_FORECASTS", "").strip().lower()
+            in TRUE_VALUES,
         )
 
 

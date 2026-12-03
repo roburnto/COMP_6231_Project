@@ -43,6 +43,7 @@ class ReplaySummary:
         reports_written: File name of each day's report, in the same order.
         ai: What the model calls cost and how often the rules answered instead, or None when
             no policy used a model.
+        excluded_days: Days read but not scored, each with its forecast sources and why.
     """
 
     deployment: str
@@ -50,6 +51,7 @@ class ReplaySummary:
     reports: Sequence[ReplayReport]
     reports_written: Sequence[str]
     ai: Mapping[str, Any] | None = None
+    excluded_days: Sequence[Mapping[str, Any]] = ()
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the summary to JSON-compatible values.
@@ -70,6 +72,7 @@ class ReplaySummary:
                     "window_start": report.window_start.isoformat(),
                     "window_end": report.window_end.isoformat(),
                     "events": report.events,
+                    "forecast_sources": dict(report.forecast_sources),
                     "report": name,
                     "policies": {
                         result.policy: {metric: _value(result, metric) for metric in METRICS}
@@ -78,6 +81,7 @@ class ReplaySummary:
                 }
                 for report, name in zip(self.reports, self.reports_written, strict=True)
             ],
+            "excluded_days": [dict(day) for day in self.excluded_days],
             "state_at": first.state_at.isoformat(),
             "settings": dict(first.settings),
             "policies": {

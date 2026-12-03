@@ -19,7 +19,9 @@ CONSISTENCY = "ONE"
 class CassandraOutcomeSource:
     """Implements OutcomeSource with station_status_history and system_alerts.
 
-    It only reads, at ONE, since a late or missing row changes one station's outcome and the
+    The system_alerts table holds only the newest snapshot, so an alert that started and ended
+    before the judge runs is missed, but each alert it holds is placed by its own start and end
+    times. It only reads, at ONE, since a late or missing row changes one station's outcome and the
     judge is run long after the window, when every replica has the rows.
     """
 
@@ -37,7 +39,9 @@ class CassandraOutcomeSource:
             "FROM station_status_history "
             "WHERE station_id = ? AND day = ? AND reported_at >= ? AND reported_at <= ?"
         )
-        self._alerts = session.prepare("SELECT station_ids FROM system_alerts WHERE feed = ?")
+        self._alerts = session.prepare(
+            "SELECT station_ids, starts_at, ends_at FROM system_alerts WHERE feed = ?"
+        )
 
     def station_ids(self) -> list[str]:
         """List every station in the stations table.
@@ -81,21 +85,39 @@ class CassandraOutcomeSource:
         alerts = self._reader.run(self._alerts, (ALERTS_FEED,), "judge_alerts", CONSISTENCY)
         if alerts is None:
             raise RuntimeError("Could not read the system alerts")
-        alerted = {s for row in alerts for s in (row.station_ids or ())}
+        before: set[str] = set()
+        after: set[str] = set()
+        for row in alerts:
+            started = None if row.starts_at is None else _utc(row.starts_at)
+            ended = None if row.ends_at is None else _utc(row.ends_at)
+            if ended is not None and ended <= at:
+                continue
+            # An alert with no start time may have been there all along, so it counts as before.
+            if started is None or started <= at:
+                before.update(row.station_ids or ())
+            elif started <= until:
+                after.update(row.station_ids or ())
         return {
-            station_id: _outcome(station_id, rows, at, station_id in alerted)
+            station_id: _outcome(station_id, rows, at, station_id in before, station_id in after)
             for station_id, rows in reports.items()
         }
 
 
-def _outcome(station_id: str, rows: Sequence[Any], at: datetime, alerted: bool) -> StationOutcome:
-    """Turn one station's reports into its outcome.
+def _outcome(
+    station_id: str,
+    rows: Sequence[Any],
+    at: datetime,
+    alert_before: bool = False,
+    alert_after: bool = False,
+) -> StationOutcome:
+    """Turn one station's reports and alerts into its outcome.
 
     Args:
         station_id: The station.
         rows: Its reports from the look-back to the end of the window.
         at: UTC time of the verdict.
-        alerted: Whether a current system alert names it.
+        alert_before: Whether an alert naming it was active at the verdict.
+        alert_after: Whether an alert naming it started within the window.
 
     Returns:
         The outcome.
@@ -104,11 +126,11 @@ def _outcome(station_id: str, rows: Sequence[Any], at: datetime, alerted: bool) 
     before = [row for time, row in dated if time <= at]
     after = [row for time, row in dated if time > at]
     flags = sorted(
-        {flag for row in after for flag in _flags(row)} | ({"alert"} if alerted else set())
+        {flag for row in after for flag in _flags(row)} | ({"alert"} if alert_after else set())
     )
     return StationOutcome(
         station_id=station_id,
-        flagged_before=bool(before) and bool(_flags(before[-1])),
+        flagged_before=alert_before or (bool(before) and bool(_flags(before[-1]))),
         flagged_after=bool(flags),
         reported_after=bool(after),
         flags=tuple(flags),

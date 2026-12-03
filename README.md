@@ -653,7 +653,7 @@ NODE_NUMBER=1 $NODE --profile tools run --rm -e REPLAY_START=2026-11-11T11:00:00
 NODE_NUMBER=1 $NODE --profile tools run --rm -e REPLAY_START=2026-08-27T06:00 -e REPLAY_END=2026-08-27T10:00 -e REPLAY_STATE_AT=2026-11-11T06:15 dispatch-replay-scorer
 ```
 
-To replay several mornings, set `REPLAY_DAYS` to a comma-separated list of dates. Each day is replayed over the same local hours as `REPLAY_START` to `REPLAY_END`, from the same start state, and needs its trips and, ideally, its forecast hours. For the BIXI-style baseline's metro part, put the STM's GTFS zip in `data/raw/gtfs/` and set `REPLAY_METRO_GTFS=/data/raw/gtfs/<file>.zip`:
+To replay several mornings, set `REPLAY_DAYS` to a comma-separated list of dates. Each day is replayed over the same local hours as `REPLAY_START` to `REPLAY_END`, from the same start state, and needs its trips and the model's forecasts for its hours, so run forecasting with a window covering every day first, for example `-e FORECAST_WINDOW_START=2026-08-17T00:00 -e FORECAST_WINDOW_HOURS=288`. A day where any station-hour would fall back to the weekday-and-hour averages is skipped and listed under `excluded_days` in the summary, unless `REPLAY_ALLOW_AVERAGE_FORECASTS=true`. For the BIXI-style baseline's metro part, put the STM's GTFS zip in `data/raw/gtfs/` and set `REPLAY_METRO_GTFS=/data/raw/gtfs/<file>.zip`:
 
 ```bash
 NODE_NUMBER=1 $NODE --profile tools run --rm -e REPLAY_START=2026-08-18T06:00 -e REPLAY_END=2026-08-18T10:00 -e REPLAY_STATE_AT=2026-11-11T06:15 -e REPLAY_DAYS=2026-08-18,2026-08-19,2026-08-20,2026-08-25,2026-08-27 -e REPLAY_METRO_GTFS=/data/raw/gtfs/gtfs_stm.zip dispatch-replay-scorer
@@ -671,18 +671,19 @@ The report is written to `results/task-5/replay-score-<UTC time>.json`, one per 
 |`REPLAY_PLAN_REVIEW`|`false`|Adds `agents-reviewed`, where the hosted model reviews each zone's moves. Needs `HOSTED_LLM_MODEL` and `HOSTED_LLM_API_KEY`, and costs tokens|
 |`REPLAY_TRADE_ADVICE`|`false`|Adds `agents-ai-trades`, where the hosted model picks each contract-net winner. Needs the same keys, and costs tokens|
 |`REPLAY_DAYS`|Empty|Dates to replay, each over the local hours of `REPLAY_START` to `REPLAY_END`|
+|`REPLAY_ALLOW_AVERAGE_FORECASTS`|`false`|Scores days whose forecasts partly fall back to the weekday-and-hour averages|
 |`REPLAY_METRO_GTFS`|Empty|A GTFS zip with the metro, inside `data/raw/gtfs/` (or `GTFS_DATA_HOST_DIR`), for `bixi-priority`|
 |`AGENT_TRUCK_CAPACITY`, `AGENT_TRUCKS_PER_ZONE`, `AGENT_RISK_THRESHOLD`, `AGENT_MAX_MOVE_M`, `AGENT_CALLS_PER_ZONE`|As for the agents|The same dispatch settings as the live agents|
 
 ### Judging anomaly verdicts
 
-The models were compared only by agreeing with each other. The anomaly judge uses BIXI's own later signals as an answer key instead: after a `bixi-compare-models` run, it reads `station_status_history` for every station from a day before the verdicts to `JUDGE_WINDOW_HOURS` after, and counts a suspect as a real problem when BIXI reported it not installed, not renting or not returning after the verdict, or a current system alert names it, and its last report before carried no such flag. It scores the rules alone (every suspect is an anomaly) and each model, with precision and recall, beside the share of other stations BIXI flagged in the same window. It only reads, at `ONE`, and refuses to run before the window has ended:
+The models were compared only by agreeing with each other. The anomaly judge uses BIXI's own later signals as an answer key instead: after a `bixi-compare-models` run, it reads `station_status_history` for every station from a day before the verdicts to `JUDGE_WINDOW_HOURS` after, and counts a suspect as a real problem when BIXI reported it not installed, not renting or not returning after the verdict, or an alert naming it started in the window, and it carried no such flag at the verdict. A suspect that reported again with no new flag is no problem, and one that sent nothing more and got no flag is unknown and left out of the scores, since a station that stopped reporting cannot show a flag. The window starts when the compare run sensed its suspects (`started_at` in its report). It scores the rules alone (every suspect is an anomaly) and each model, with precision and recall, beside the share of other stations, among those whose answer is known, that BIXI flagged in the same window. It only reads, at `ONE`, and refuses to run before the window has ended:
 
 ```bash
 NODE_NUMBER=1 $NODE --profile tools run --rm -e JUDGE_REPORT=model-compare-<UTC time>.json dispatch-anomaly-judge
 ```
 
-The report is written to `results/task-5/anomaly-judge-<UTC time>.json`. A station that stops reporting sends no later flag, and in winter BIXI removes stations for the season, so compare precision with the base rate, as the report states.
+The report is written to `results/task-5/anomaly-judge-<UTC time>.json`. In winter BIXI removes stations for the season, and `system_alerts` holds only the newest snapshot, so compare precision with the base rate, as the report states.
 
 ## Development
 

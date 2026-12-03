@@ -12,11 +12,12 @@ from bixi_dispatch_agents.domain.verdict_score import VerdictScore
 
 LIMITATIONS = (
     "BIXI's flags are an answer key for stations it takes out of service, not for every "
-    "problem: a station that stops reporting sends no later flag, and in winter BIXI removes "
-    "stations for the season, which looks the same as a fault. The system_alerts table keeps "
-    "only the newest snapshot, so an alert counts if it is current when the judge runs, even "
-    "if it began before the verdict. Compare precision with the base rate of flags among "
-    "stations that were not suspects. With few suspects the counts are small."
+    "problem: a station that stops reporting sends no later flag, so such suspects are counted "
+    "as unknown and left out of precision and recall. In winter BIXI removes stations for the "
+    "season, which looks the same as a fault. The system_alerts table keeps only the newest "
+    "snapshot, so an alert that started and ended before the judge ran is missed. Compare "
+    "precision with the base rate of flags among stations that were not suspects. With few "
+    "suspects the counts are small."
 )
 
 
@@ -69,6 +70,7 @@ class AnomalyJudgeReport:
                     "rule": suspect.get("rule"),
                     "flagged_before": self.outcomes[suspect["station_id"]].flagged_before,
                     "newly_flagged": self.outcomes[suspect["station_id"]].newly_flagged,
+                    "answer": self.outcomes[suspect["station_id"]].known,
                     "reported_after": self.outcomes[suspect["station_id"]].reported_after,
                     "flags": list(self.outcomes[suspect["station_id"]].flags),
                     "verdicts": {

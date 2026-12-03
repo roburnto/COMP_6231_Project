@@ -120,3 +120,13 @@ def test_days_replay_the_same_local_hours_on_each_day() -> None:
     ]
     with pytest.raises(ValueError):
         ReplaySettings.from_env(ENV | {"REPLAY_DAYS": "August 18"})
+
+
+def test_days_with_average_forecasts_are_refused_unless_allowed() -> None:
+    """A day where any station-hour fell back to the averages is not scored by default."""
+    strict = ReplaySettings.from_env(ENV)
+    lenient = ReplaySettings.from_env(ENV | {"REPLAY_ALLOW_AVERAGE_FORECASTS": "true"})
+
+    assert strict.accepts({"model": 4324})
+    assert not strict.accepts({"model": 4000, "average": 324})
+    assert lenient.accepts({"model": 4000, "average": 324})

@@ -365,6 +365,8 @@ def compare_models() -> None:
     if not settings.compare_models or settings.hosted_llm_api_key is None:
         raise SystemExit("Set HOSTED_LLM_COMPARE_MODELS and HOSTED_LLM_API_KEY in .env")
     request_log = JsonlRequestLog(settings.results_dir / "model-compare.jsonl")
+    # The judge counts BIXI's flags from this time, before any model was asked.
+    started_at = datetime.now(UTC)
     connection = CassandraConnection(settings.cassandra)
     session = connection.open()
     try:
@@ -418,6 +420,7 @@ def compare_models() -> None:
     report = ModelComparisonReport(
         deployment=settings.deployment,
         generated_at=datetime.now(UTC),
+        started_at=started_at,
         level=sensed.level,
         suspects=sensed.suspects[: settings.compare_suspects],
         results=results,
@@ -471,11 +474,28 @@ def replay_score() -> None:
     session = connection.open()
     reports: list[ReplayReport] = []
     written: list[str] = []
+    excluded: list[dict[str, Any]] = []
     try:
         reader = LoggedReader(session, request_log, settings.read_concurrency)
         source = CassandraReplaySource(session, reader)
         for start_at, end_at in settings.windows():
             replay = source.read(start_at, end_at, settings.state_at)
+            # Every day must use the model's forecasts, so days compare like for like.
+            if not settings.accepts(replay.forecast_sources):
+                logger.warning(
+                    "Skipping %s: %d station-hours have no model forecast, so run forecasting "
+                    "for this day or set REPLAY_ALLOW_AVERAGE_FORECASTS",
+                    start_at.isoformat(),
+                    replay.forecast_sources.get("average", 0),
+                )
+                excluded.append(
+                    {
+                        "window_start": start_at.isoformat(),
+                        "forecast_sources": dict(replay.forecast_sources),
+                        "reason": "station-hours without a model forecast",
+                    }
+                )
+                continue
             report = _replay_window(settings, replay, start_at, end_at, metro, ai)
             path = report.write(settings.results_dir)
             logger.info("Wrote %s", path)
@@ -485,13 +505,16 @@ def replay_score() -> None:
         connection.close()
         request_log.close()
     # A summary also records what the model calls cost, so a run with a model always gets one.
-    if len(reports) > 1 or ai is not None:
+    if not reports:
+        raise SystemExit("No day had model forecasts for every station-hour, so none was scored")
+    if len(reports) > 1 or ai is not None or excluded:
         summary = ReplaySummary(
             deployment=settings.deployment,
             generated_at=datetime.now(UTC),
             reports=reports,
             reports_written=written,
             ai=None if ai is None else _ai_usage(ai[1], ai[2]),
+            excluded_days=excluded,
         )
         logger.info("Wrote %s", summary.write(settings.results_dir))
 
@@ -670,7 +693,9 @@ def judge_anomalies() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     settings = JudgeSettings.from_env(os.environ)
     compared = json.loads((settings.results_dir / settings.report).read_text(encoding="utf-8"))
-    verdicts_at = datetime.fromisoformat(compared["generated_at"])
+    # Reports from before started_at existed only have the time they were written, which is
+    # after the verdicts, so a flag raised during that run counts as before them.
+    verdicts_at = datetime.fromisoformat(compared.get("started_at") or compared["generated_at"])
     until = verdicts_at + timedelta(hours=settings.window_hours)
     if until > datetime.now(UTC):
         raise SystemExit(f"The window ends at {until.isoformat()}, so judge after that")

@@ -87,6 +87,8 @@ def test_summary_gives_spread_over_days_and_paired_differences(tmp_path: Path) -
     assert (failed["better_days"], failed["same_days"], failed["worse_days"]) == (2, 0, 1)
     assert comparison["empty_minutes"]["mean_fewer"] == -10.0
     assert content["ai"] is None
+    assert content["days"][0]["forecast_sources"] == {"model": 8}
+    assert content["excluded_days"] == []
 
 
 def test_one_day_has_no_spread() -> None:
@@ -97,8 +99,10 @@ def test_one_day_has_no_spread() -> None:
         reports=[_report(0, 40, 44)],
         reports_written=["a.json"],
         ai={"cost_usd": 0.01},
+        excluded_days=[{"window_start": "2026-08-19T10:00:00+00:00", "reason": "averages"}],
     ).to_dict()
 
     assert content["policies"]["agents"]["failed_trips"]["sd"] is None
     assert content["comparisons"][0]["failed_trips"]["ci95"] is None
     assert content["ai"] == {"cost_usd": 0.01}
+    assert content["excluded_days"][0]["reason"] == "averages"

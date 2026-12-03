@@ -11,6 +11,9 @@ class VerdictScore:
     Attributes:
         source: The model, or "rules" for flagging every suspect.
         decided: Suspects it gave a verdict on.
+        unknown_called: Called an anomaly, but the station sent nothing more and got no flag,
+            so the answer key cannot tell.
+        unknown_cleared: Called normal, with no answer for the same reason.
         true_positives: Called an anomaly, and BIXI flagged the station later.
         false_positives: Called an anomaly, and BIXI did not.
         false_negatives: Called normal, and BIXI flagged the station later.
@@ -19,6 +22,8 @@ class VerdictScore:
 
     source: str
     decided: int
+    unknown_called: int
+    unknown_cleared: int
     true_positives: int
     false_positives: int
     false_negatives: int
@@ -35,6 +40,8 @@ class VerdictScore:
         return {
             "source": self.source,
             "decided": self.decided,
+            "unknown_called": self.unknown_called,
+            "unknown_cleared": self.unknown_cleared,
             "true_positives": self.true_positives,
             "false_positives": self.false_positives,
             "false_negatives": self.false_negatives,
