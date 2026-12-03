@@ -29,6 +29,8 @@ class PolicyResult:
         traded_moves: Moves awarded by contract net that landed, counted in moves too.
         dropped_trades: Moves awarded by contract net with no free truck in the origin's
             zone, counted in dropped_moves too.
+        stale_trades: Awarded moves the policy skipped because their call station was no
+            longer short when the award came.
     """
 
     policy: str
@@ -49,6 +51,7 @@ class PolicyResult:
     lost_returns: int = 0
     traded_moves: int = 0
     dropped_trades: int = 0
+    stale_trades: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the result to JSON-compatible values.
@@ -73,6 +76,7 @@ class PolicyResult:
             "lost_returns": self.lost_returns,
             "traded_moves": self.traded_moves,
             "dropped_trades": self.dropped_trades,
+            "stale_trades": self.stale_trades,
             "empty_series": list(self.empty_series),
             "full_series": list(self.full_series),
         }

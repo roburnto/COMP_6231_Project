@@ -10,6 +10,7 @@ from bixi_common.domain.station_status import StationStatus
 from bixi_dispatch_agents.domain.plan_result import PlanResult
 from bixi_dispatch_agents.domain.planned_move import PlannedMove
 from bixi_dispatch_agents.domain.replay_clock import ReplayClock
+from bixi_dispatch_agents.domain.station_balance import BIKES, DOCKS
 from bixi_dispatch_agents.services.contract_net import ContractNet
 from bixi_dispatch_agents.services.move_planner import MovePlanner
 from bixi_dispatch_agents.services.plan_reviewer import PlanReviewer
@@ -25,10 +26,14 @@ class AgentPolicy:
 
     Awarded moves come first, so the zones' trucks run them before their own moves. A zone
     plans its own moves for every free truck, and an award arrives cycles after its bid, so
-    listed last an award would almost never find a free truck.
+    listed last an award would rarely find a free truck. This order is the replay's own
+    modelling choice: the live agents store awards beside each zone's full plan, unordered.
+    An award whose call station is no longer short after its zone's own moves this cycle is
+    stale and skipped, and counted in stale_trades.
 
     Attributes:
         name: "agents", "agents-reviewed" with a reviewer, or the name given.
+        stale_trades: Awarded moves skipped because their call station was no longer short.
     """
 
     name = "agents"
@@ -72,6 +77,7 @@ class AgentPolicy:
             self.name = "agents-reviewed"
         if name is not None:
             self.name = name
+        self.stale_trades = 0
 
     def plan(
         self,
@@ -104,6 +110,7 @@ class AgentPolicy:
                 review = self._reviewer.review(zone, own, self._stations, statuses, forecasts)
                 own = tuple(PlanReviewer.apply(own, review))
             own_moves.extend(own)
+        short = {(s.kind, s.station_id) for r in results.values() for s in r.shortages}
         traded: list[PlannedMove] = []
         seen: set[tuple[str, str]] = set()
         for plan in self._net.cycle(results, self._stations, now):
@@ -111,7 +118,12 @@ class AgentPolicy:
             # The poster and the winner each get the awarded move, so it is kept once.
             for move in plan.moves:
                 key = (move.from_station_id, move.to_station_id)
-                if key not in seen:
-                    seen.add(key)
+                if key in seen:
+                    continue
+                seen.add(key)
+                # A bikes call names the destination, and a docks call the origin.
+                if (BIKES, move.to_station_id) in short or (DOCKS, move.from_station_id) in short:
                     traded.append(move)
+                else:
+                    self.stale_trades += 1
         return traded + own_moves

@@ -151,3 +151,26 @@ def test_awarded_moves_come_before_the_zones_own_moves() -> None:
         ("full", "low"),
     ]
     assert plans[2][0].move_id is not None
+
+
+def test_an_award_for_a_station_no_longer_short_is_skipped_as_stale() -> None:
+    """A call whose station recovered before the award is counted, not run."""
+    zones = {
+        "downtown": (Station("empty", "Empty", "Ville-Marie", 45.500, -73.57),),
+        "plateau": (
+            Station("rich", "Rich", "Le Plateau-Mont-Royal", 45.505, -73.57),
+            Station("half", "Half", "Le Plateau-Mont-Royal", 45.510, -73.57),
+        ),
+    }
+    statuses = {"empty": status(0, 20), "rich": status(15, 5), "half": status(10, 10)}
+    policy = make_policy(zones, {})
+    free = {"downtown": 2, "plateau": 2}
+
+    for cycle in range(2):
+        policy.plan(START + cycle * CYCLE, statuses, free)
+    recovered = {**statuses, "empty": status(10, 10)}
+
+    assert policy.plan(START + 2 * CYCLE, recovered, free) == []
+    assert policy.stale_trades == 1
+    assert policy.plan(START + 3 * CYCLE, recovered, free) == []
+    assert policy.stale_trades == 1
