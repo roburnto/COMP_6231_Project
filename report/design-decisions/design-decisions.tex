@@ -308,7 +308,14 @@ The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simul
 ``Doing nothing'' is the same replay with no moves, so it shows what the trips alone do to the stations.
 
 \begin{description}[leftmargin=0pt, labelsep=0.5em, font=\normalfont\bfseries]
-  \item[Limits.] Riders who find a station empty or full are counted once and do not try a nearby station. The starting counts come from a snapshot recorded on 11 November, while the trips are from August, because trips do not record how many bikes a station held. Trucks drive straight lines at a fixed speed. It is a simulation of one morning, so it compares policies under the same conditions, and it is not proof of what would happen on the street.
+  \item[Limits.] Riders who find a station empty or full are counted once and do not try a nearby station. The starting counts come from a snapshot recorded on 11 November, while the trips are from August, because trips do not record how many bikes a station held. The trucks are simplified the same way for every policy, and the speed and handling time are settings:
+    \begin{itemize}[itemsep=0.1em]
+      \item Distance is a straight line, not a road route, at a fixed 20\,km/h (\code{REPLAY\_TRUCK\_SPEED\_KMH}).
+      \item Handling takes a fixed 10 minutes, whatever the number of bikes (\code{REPLAY\_HANDLING\_MINUTES}).
+      \item Bikes leave the origin when the truck arrives at the destination, not when it loads.
+      \item A truck is free again as soon as it unloads, with no time to drive to its next pickup.
+    \end{itemize}
+    It is a simulation of one morning, so it compares policies under the same conditions, and it is not proof of what would happen on the street.
 \end{description}
 
 \begin{decision}{A min-cost flow solver plans the moves}
