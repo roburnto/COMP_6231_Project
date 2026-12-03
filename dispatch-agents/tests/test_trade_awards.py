@@ -16,6 +16,7 @@ from bixi_dispatch_agents.domain.tender import Tender
 from bixi_dispatch_agents.domain.tender_bid import TenderBid
 from bixi_dispatch_agents.services.asker_trade_advisor import AskerTradeAdvisor
 from bixi_dispatch_agents.services.contract_net import ContractNet
+from bixi_dispatch_agents.services.inline_queue import InlineQueue
 from bixi_dispatch_agents.services.trade_awards import TradeAwards
 
 NOW = datetime(2026, 11, 13, 20, 41, 0, tzinfo=UTC)
@@ -84,6 +85,19 @@ def test_the_model_pick_wins_on_the_next_cycle() -> None:
 
     assert choice == AwardChoice(FAR, "Covers all 10 bikes.", "hosted:or")
     assert len(advisor.asked) == 1
+
+
+def test_a_queue_that_runs_at_once_gives_the_pick_in_the_same_cycle() -> None:
+    """In a replay the model answers before the cycle ends, so the call does not wait."""
+    advisor = FixedAdvisor(AwardChoice(FAR, "Covers all 10 bikes.", "hosted:or"))
+    declined = TradeAwards(FixedAdvisor(None), InlineQueue(), WAIT)
+
+    choice = TradeAwards(advisor, InlineQueue(), WAIT).decide(TENDER, {}, NOW)
+    fallback = declined.decide(TENDER, {}, NOW)
+
+    assert choice == AwardChoice(FAR, "Covers all 10 bikes.", "hosted:or")
+    assert fallback is not None
+    assert (fallback.bid, fallback.model) == (NEAR, None)
 
 
 def test_the_rule_decides_when_the_model_declines_is_late_or_the_queue_is_full() -> None:

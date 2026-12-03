@@ -8,7 +8,7 @@ from bixi_common.domain.station import Station
 from bixi_common.domain.station_status import StationStatus
 
 from bixi_dispatch_agents.domain.planned_move import PlannedMove
-from bixi_dispatch_agents.services.move_planner import MovePlanner
+from bixi_dispatch_agents.services.nearest_helper import NearestHelper
 
 
 class GreedyPolicy:
@@ -45,9 +45,8 @@ class GreedyPolicy:
             zone: tuple(s for s in stations if s.latitude is not None)
             for zone, stations in zones.items()
         }
-        self._capacity = truck_capacity
         self._threshold = risk_threshold
-        self._max_move_m = max_move_m
+        self._helper = NearestHelper(truck_capacity, risk_threshold, max_move_m)
 
     def plan(
         self,
@@ -78,7 +77,9 @@ class GreedyPolicy:
             for station in at_risk:
                 if trucks <= 0:
                     break
-                move = self._serve(station, known, statuses, given)
+                move = self._helper.serve(
+                    station, known, statuses, given, f"Greedy: {station.name} is at risk now"
+                )
                 if move is not None:
                     moves.append(move)
                     trucks -= 1
@@ -108,66 +109,3 @@ class GreedyPolicy:
             The smaller of its bikes and docks.
         """
         return min(status.bikes_available, status.docks_available)
-
-    def _serve(
-        self,
-        station: Station,
-        known: Sequence[Station],
-        statuses: Mapping[str, StationStatus],
-        given: Counter[str],
-    ) -> PlannedMove | None:
-        """Plan one move for a station at risk, from or to its nearest helper.
-
-        Args:
-            station: The station at risk.
-            known: The zone's stations with counts.
-            statuses: Each station's counts.
-            given: Bikes already given (positive) or taken (negative) this cycle, changed in
-                place when a move is planned.
-
-        Returns:
-            The move, or None if no station within reach can help.
-        """
-        status = statuses[station.station_id]
-        target = (status.bikes_available + status.docks_available) // 2
-        needs_bikes = status.bikes_available < self._threshold
-        need = (
-            (target - status.bikes_available) if needs_bikes else (status.bikes_available - target)
-        )
-        need -= abs(given[station.station_id])
-        if need <= 0:
-            return None
-        best: tuple[int, Station, int] | None = None
-        for other in known:
-            if other.station_id == station.station_id:
-                continue
-            other_status = statuses[other.station_id]
-            other_target = (other_status.bikes_available + other_status.docks_available) // 2
-            if needs_bikes:
-                spare = other_status.bikes_available - other_target - given[other.station_id]
-            else:
-                spare = other_target - other_status.bikes_available + given[other.station_id]
-            if spare <= 0:
-                continue
-            distance = MovePlanner.distance_m(station, other)
-            if distance <= self._max_move_m and (best is None or distance < best[0]):
-                best = (distance, other, spare)
-        if best is None:
-            return None
-        distance, helper, spare = best
-        bikes = min(need, spare, self._capacity)
-        if needs_bikes:
-            origin, destination = helper, station
-            given[helper.station_id] += bikes
-            given[station.station_id] -= bikes
-        else:
-            origin, destination = station, helper
-            given[station.station_id] += bikes
-            given[helper.station_id] -= bikes
-        return PlannedMove(
-            from_station_id=origin.station_id,
-            to_station_id=destination.station_id,
-            bikes=bikes,
-            distance_m=distance,
-            reason=f"Greedy: {station.name} is at risk now",
-        )

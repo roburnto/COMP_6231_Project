@@ -460,7 +460,8 @@ services:
       - ../results/task-5:/results/task-5
     <<: *hardened
 
-  # Replays a window of real trips under doing nothing, the greedy rules and the agents.
+  # Replays windows of real trips under doing nothing, the rule baselines, a central planner
+  # and the agents, with or without the model.
   dispatch-replay-scorer:
     image: comp6231-bixi/dispatch-agent:0.1
     build:
@@ -470,7 +471,8 @@ services:
     profiles:
       - tools
     command: ["bixi-replay-score"]
-    # The hosted model for REPLAY_PLAN_REVIEW is read from .env, as for the agents.
+    # The hosted model for REPLAY_PLAN_REVIEW and REPLAY_TRADE_ADVICE is read from .env, as for
+    # the agents.
     env_file:
       - path: ../.env
         required: false
@@ -487,11 +489,39 @@ services:
       REPLAY_HANDLING_MINUTES: ${REPLAY_HANDLING_MINUTES:-10}
       REPLAY_TRUCK_SPEED_KMH: ${REPLAY_TRUCK_SPEED_KMH:-20}
       REPLAY_PLAN_REVIEW: ${REPLAY_PLAN_REVIEW:-false}
+      REPLAY_TRADE_ADVICE: ${REPLAY_TRADE_ADVICE:-false}
+      REPLAY_DAYS: ${REPLAY_DAYS:-}
+      REPLAY_METRO_GTFS: ${REPLAY_METRO_GTFS:-}
+      REPLAY_ALLOW_AVERAGE_FORECASTS: ${REPLAY_ALLOW_AVERAGE_FORECASTS:-false}
+      REPLAY_POLICIES: ${REPLAY_POLICIES:-}
+      AI_COST_CAP_USD: ${AI_COST_CAP_USD:-1}
       AGENT_TRUCK_CAPACITY: ${AGENT_TRUCK_CAPACITY:-20}
       AGENT_TRUCKS_PER_ZONE: ${AGENT_TRUCKS_PER_ZONE:-2}
       AGENT_RISK_THRESHOLD: ${AGENT_RISK_THRESHOLD:-3}
       AGENT_MAX_MOVE_M: ${AGENT_MAX_MOVE_M:-5000}
       AGENT_CALLS_PER_ZONE: ${AGENT_CALLS_PER_ZONE:-3}
+      CASSANDRA_REQUEST_TIMEOUT_SECONDS: ${CASSANDRA_REQUEST_TIMEOUT_SECONDS:-10}
+    volumes:
+      - ../results/task-5:/results/task-5
+      # The metro's GTFS zip for the BIXI-style priority baseline, such as the STM's.
+      - ${GTFS_DATA_HOST_DIR:-../data/raw/gtfs}:/data/raw/gtfs:ro
+    <<: *hardened
+
+  # Scores a model-compare report's verdicts against BIXI's own later station flags.
+  dispatch-anomaly-judge:
+    image: comp6231-bixi/dispatch-agent:0.1
+    build:
+      context: ..
+      dockerfile: dispatch-agents/Dockerfile
+    container_name: comp6231-bixi-dispatch-anomaly-judge
+    profiles:
+      - tools
+    command: ["bixi-judge-anomalies"]
+    environment:
+      <<: *cluster-client
+      RESULTS_DIR: /results/task-5
+      JUDGE_REPORT: ${JUDGE_REPORT:-}
+      JUDGE_WINDOW_HOURS: ${JUDGE_WINDOW_HOURS:-24}
       CASSANDRA_REQUEST_TIMEOUT_SECONDS: ${CASSANDRA_REQUEST_TIMEOUT_SECONDS:-10}
     volumes:
       - ../results/task-5:/results/task-5
