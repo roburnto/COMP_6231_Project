@@ -29,3 +29,6 @@ __pycache__/
 
 # Per-request logs are large, while the JSON run reports stay tracked.
 results/**/*.jsonl
+
+# Python build leftovers
+*.egg-info/
