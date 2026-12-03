@@ -78,17 +78,18 @@
       <div class="card-body bx-slide-body wide">
         <div class="copy">
           <h2 class="bx-title" id="h-map">Where bikes will run out</h2>
-          <p class="bx-claim">Every station in service, from its live status and the next hour's forecast. The
-            stations most at risk are coloured, and the arrows are the truck moves the agents planned. Point at a
-            move or a coloured station to see what it is, and zoom in to see how many bikes each move carries.</p>
-          <ul class="bx-legend">
-            <li><span class="sw sw-bikes"></span>Running out of bikes</li>
-            <li><span class="sw sw-docks"></span>Running out of docks</li>
-            <li><span class="sw sw-calm"></span>Fine for the next hour</li>
-            <li><span class="sw sw-move"></span>Truck move, thicker for more bikes</li>
+          <p class="bx-claim">The stations most at risk in the next hour are coloured, and the arrows are the truck
+            moves the agents planned to fix them. Pick a move to follow it on the map. Zoom out to see how the
+            agents split the city into zones and trade moves between them.</p>
+          <ul class="bx-legend bx-legend-row">
+            <li><span class="sw sw-bikes"></span>Out of bikes soon</li>
+            <li><span class="sw sw-docks"></span>Out of docks soon</li>
+            <li><span class="sw sw-move"></span>Truck move</li>
           </ul>
-          <div class="bx-label" id="map-note"></div>
-          <div class="bx-label mt-2" id="map-basemap"></div>
+          <h3 class="bx-subhead mt-3">Planned moves, biggest first</h3>
+          <ol class="bx-moves" id="move-list" aria-label="Planned truck moves"></ol>
+          <div class="bx-label mt-2" id="map-note"></div>
+          <div class="bx-label mt-1" id="map-basemap"></div>
         </div>
         <div class="stage">
           <div id="map" class="bx-map" role="img" aria-label="Street map of Montréal with the stations at risk and planned truck moves"></div>
@@ -901,6 +902,16 @@
   const MAP_ALL_MOVES_ZOOM = 12.8;
   // Greater Montréal, so panning or zooming out stays where the street map and stations are.
   const MAP_BOUNDS = [[-74.25, 45.25], [-73.15, 45.85]];
+  // Below this zoom the moves fold into one bubble per zone, with the trades between zones.
+  const MAP_ZONE_ZOOM = 11.2;
+  const MOVES_LISTED = 40;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // The move picked in the list or on the map, its truck, and the zone bubbles.
+  let selectedMove = null;
+  let truckMarker = null;
+  let truckFrame = 0;
+  let zoneMarkers = [];
+  let mapMoveList = [];
   let mapView = null;
   let mapLoaded = false;
   let mapSettled = false;
@@ -935,8 +946,11 @@
     // Each move is a still, gently curved line from the station with spare bikes to the one
     // short of them, as thick as the bikes it carries, with one small arrow head near its end.
     // The biggest moves stand out, and the rest stay faint until you zoom in.
-    const faint = ["interpolate", ["linear"], ["zoom"], MAP_ALL_MOVES_ZOOM - 1, 0.3, MAP_ALL_MOVES_ZOOM, 0.9];
-    for (const [suffix, filter, opacity] of [["", ["get", "major"], 0.9], ["-minor", ["!", ["get", "major"]], faint]]) {
+    const faint = ["interpolate", ["linear"], ["zoom"], MAP_ZONE_ZOOM, 0.15, MAP_ALL_MOVES_ZOOM - 1, 0.3,
+      MAP_ALL_MOVES_ZOOM, 0.9];
+    const strong = ["interpolate", ["linear"], ["zoom"], MAP_ZONE_ZOOM - 0.2, 0.25, MAP_ZONE_ZOOM + 0.2, 0.9];
+    mapView.bxOpacity = { "": strong, "-minor": faint };
+    for (const [suffix, filter, opacity] of [["", ["get", "major"], strong], ["-minor", ["!", ["get", "major"]], faint]]) {
       const minzoom = 0;
       mapView.addLayer({ id: "bx-moves-casing" + suffix, type: "line", source: "bx-moves", filter, minzoom,
         layout: { "line-cap": "round", "line-join": "round" },
@@ -950,6 +964,21 @@
           "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true },
         paint: { "icon-color": ["get", "colour"], "icon-opacity": opacity } });
     }
+    // The picked move, drawn again on top with a soft glow.
+    mapView.addLayer({ id: "bx-moves-picked-glow", type: "line", source: "bx-moves", filter: ["==", ["get", "key"], ""],
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": ["get", "colour"], "line-width": ["+", ["get", "width"], 10], "line-opacity": 0.25,
+        "line-blur": 4 } });
+    mapView.addLayer({ id: "bx-moves-picked", type: "line", source: "bx-moves", filter: ["==", ["get", "key"], ""],
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": ["get", "colour"], "line-width": ["+", ["get", "width"], 1.5] } });
+    // Trades between zones, from the zone that gave the move to the zone that asked for it,
+    // shown only with the zone bubbles.
+    mapView.addSource("bx-trades", { type: "geojson", data: empty });
+    mapView.addLayer({ id: "bx-trades", type: "line", source: "bx-trades", maxzoom: MAP_ZONE_ZOOM,
+      layout: { "line-cap": "round" },
+      paint: { "line-color": cssColour("var(--tblr-body-color)"), "line-width": ["get", "width"],
+        "line-opacity": 0.55, "line-dasharray": [2, 1.5] } });
     // Wide, invisible copies of the moves and the stations at risk, so the pointer or a finger
     // doesn't have to land exactly on a thin line to show what it is.
     mapView.addLayer({ id: "bx-moves-hit", type: "line", source: "bx-moves",
@@ -970,17 +999,26 @@
       mapView.bxHover = true;
       const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10, maxWidth: "22rem" });
       // A station takes priority over a move under the pointer, since it is the smaller target.
-      const explain = event => {
-        const [hit] = mapView.queryRenderedFeatures(event.point, { layers: ["bx-risky-hit", "bx-moves-hit"] });
+      const under = event => mapView.queryRenderedFeatures(event.point, { layers: ["bx-risky-hit", "bx-moves-hit"] })[0];
+      mapView.on("mousemove", event => {
+        const hit = under(event);
         mapView.getCanvas().style.cursor = hit ? "pointer" : "";
         if (!hit) { popup.remove(); return; }
         popup.setLngLat(event.lngLat).setDOMContent(hit.layer.id === "bx-risky-hit"
           ? stationNote(hit.properties) : moveNote(hit.properties)).addTo(mapView);
-      };
-      mapView.on("mousemove", explain);
-      // A tap on a touch screen, or a click, shows the same note.
-      mapView.on("click", explain);
+      });
+      // A click or a tap picks a move, explains a station, or clears the pick on empty map.
+      mapView.on("click", event => {
+        const hit = under(event);
+        if (hit && hit.layer.id === "bx-risky-hit") {
+          popup.setLngLat(event.lngLat).setDOMContent(stationNote(hit.properties)).addTo(mapView);
+        } else {
+          popup.remove();
+          pickMove(hit ? hit.properties.key : null, { fly: false });
+        }
+      });
       mapView.getCanvas().addEventListener("mouseleave", () => popup.remove());
+      mapView.on("zoom", showZones);
     }
     mapDrawn = "";
     mapLoaded = true;
@@ -1058,9 +1096,10 @@
       properties: { risky: s.rank <= top, colour: s.kind === "empty" ? bikes : docks, name: s.name, kind: s.kind,
         bikes: s.bikes, docks: s.docks, bikes_1h: s.bikes_1h, docks_1h: s.docks_1h } }));
     const moves = [], heads = [], labels = [];
+    mapMoveList = [];
     const colour = cssColour("var(--bx-warn)");
     const planned = ((state.agents && state.agents.plans) || [])
-      .flatMap(plan => plan.moves.map(move => ({ ...move, agent: holders[plan.zone] })))
+      .flatMap(plan => plan.moves.map(move => ({ ...move, zone: plan.zone, agent: holders[plan.zone] })))
       .filter(move => byId[move.from] && byId[move.to])
       .sort((x, y) => y.bikes - x.bikes);
     {
@@ -1069,23 +1108,24 @@
         const major = rank < MAP_MAJOR_MOVES;
         const agent = move.agent ? App.label(move.agent) : "a node";
         const path = arc(a, b);
+        const key = `${move.zone}|${move.from}|${move.to}`;
+        mapMoveList.push({ key, zone: move.zone, bikes: move.bikes, from: a, to: b, agent: move.agent, path,
+          reason: move.reason || "" });
         const width = 1.5 + Math.min(4.5, move.bikes / 4);
         const at = Math.round(path.length * 0.78);
         moves.push({ type: "Feature", geometry: { type: "LineString", coordinates: path },
-          properties: { colour, width, major, agent, bikes: move.bikes, from: a.name, to: b.name,
+          properties: { key, colour, width, major, agent, bikes: move.bikes, from: a.name, to: b.name,
             reason: move.reason || "" } });
         heads.push({ type: "Feature", geometry: { type: "Point", coordinates: path[at] },
-          properties: { colour, major, size: 0.45 + width / 14,
+          properties: { key, colour, major, size: 0.45 + width / 14,
             bearing: bearing(point(path[at - 1]), point(path[at + 1])) } });
         labels.push({ type: "Feature", geometry: { type: "Point", coordinates: path[Math.round(path.length / 2)] },
           properties: { colour, bikes: move.bikes } });
       }
     }
     const risky = all.filter(s => s.rank <= top).length;
-    const shown = Math.min(moves.length, MAP_MAJOR_MOVES);
     document.getElementById("map-note").textContent =
-      `${all.length} stations in service. The ${risky} most at risk are coloured. ${moves.length} truck moves are planned`
-      + (moves.length > shown ? `, and the ${shown} biggest stand out.` : ".");
+      `${all.length} stations in service, ${risky} at risk, and ${moves.length} truck moves planned.`;
     if (!mapLoaded) return;
     // A new snapshot with the same stations at risk and the same moves leaves the map still.
     const drawn = JSON.stringify([stations.map(f => f.properties), moves.map(f => [f.geometry.coordinates[0], f.properties])]);
@@ -1096,6 +1136,144 @@
     mapView.getSource("bx-moves").setData(collection(moves));
     mapView.getSource("bx-heads").setData(collection(heads));
     mapView.getSource("bx-labels").setData(collection(labels));
+    if (selectedMove && !mapMoveList.some(m => m.key === selectedMove)) selectedMove = null;
+    listMoves();
+    drawZones(planned, byId);
+    applyPick();
+  }
+  // The list beside the map: each move, biggest first, which picks it on the map when pressed.
+  function listMoves() {
+    const list = document.getElementById("move-list");
+    if (!mapMoveList.length) {
+      list.replaceChildren(el("li", "No truck moves planned right now.", "bx-label"));
+      return;
+    }
+    list.replaceChildren(...mapMoveList.slice(0, MOVES_LISTED).map(move => {
+      const item = el("li");
+      const button = el("button", null, "bx-move");
+      button.type = "button";
+      button.dataset.key = move.key;
+      button.setAttribute("aria-pressed", String(move.key === selectedMove));
+      const bikes = el("span", String(move.bikes), "bx-move-bikes");
+      bikes.title = `${move.bikes} bikes`;
+      const route = el("span", null, "bx-move-route");
+      route.append(el("span", move.from.name, "bx-move-from"), el("span", move.to.name, "bx-move-to"));
+      const by = el("span", null, "bx-move-by");
+      if (move.agent) by.append(nodeMark(move.agent));
+      by.append(el("span", move.zone, "bx-label"));
+      button.append(bikes, route, by);
+      if (move.reason) button.append(el("span", App.scrub(move.reason), "bx-move-why"));
+      button.addEventListener("click", () => pickMove(move.key, { fly: true, toggle: true }));
+      item.append(button);
+      return item;
+    }));
+  }
+  // Picks a move: the others dim, the map flies to it, and one truck drives it once.
+  function pickMove(key, options = {}) {
+    selectedMove = options.toggle && key === selectedMove ? null : key;
+    applyPick();
+    const move = mapMoveList.find(m => m.key === selectedMove);
+    const row = selectedMove && document.querySelector(`.bx-move[data-key="${CSS.escape(selectedMove)}"]`);
+    if (row && !options.fly) row.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "auto" : "smooth" });
+    if (!move || !mapView) return;
+    if (options.fly) {
+      const lons = move.path.map(p => p[0]), lats = move.path.map(p => p[1]);
+      mapView.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
+        { padding: 90, maxZoom: 15, duration: reducedMotion ? 0 : 900 });
+      mapView.once("moveend", () => driveTruck(move));
+    } else {
+      driveTruck(move);
+    }
+  }
+  function applyPick() {
+    for (const button of document.querySelectorAll(".bx-move")) {
+      button.setAttribute("aria-pressed", String(button.dataset.key === selectedMove));
+    }
+    if (!mapLoaded) return;
+    const pick = ["==", ["get", "key"], selectedMove || ""];
+    mapView.setFilter("bx-moves-picked", pick);
+    mapView.setFilter("bx-moves-picked-glow", pick);
+    for (const suffix of ["", "-minor"]) {
+      const base = mapView.bxOpacity[suffix];
+      const opacity = selectedMove ? ["case", pick, 1, 0.12] : base;
+      mapView.setPaintProperty("bx-moves" + suffix, "line-opacity", opacity);
+      mapView.setPaintProperty("bx-heads" + suffix, "icon-opacity", opacity);
+    }
+    if (!selectedMove) clearTruck();
+  }
+  function clearTruck() {
+    cancelAnimationFrame(truckFrame);
+    if (truckMarker) truckMarker.remove();
+    truckMarker = null;
+  }
+  // One truck along the picked move, once, ending at the station that needs the bikes.
+  function driveTruck(move) {
+    clearTruck();
+    const truck = el("div", null, "bx-truck");
+    truck.innerHTML = '<svg viewBox="0 0 24 16" aria-hidden="true"><path d="M1 2h13v9H1zM14 5h5l4 4v2h-9z"/>'
+      + '<circle cx="5" cy="13" r="2"/><circle cx="18" cy="13" r="2"/></svg>';
+    truck.append(el("span", `${move.bikes} bikes`));
+    truckMarker = new maplibregl.Marker({ element: truck }).setLngLat(move.path[0]).addTo(mapView);
+    const last = move.path.length - 1;
+    if (reducedMotion) { truckMarker.setLngLat(move.path[last]); return; }
+    const start = performance.now(), duration = 2600;
+    const step = now => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      const at = eased * last, i = Math.min(last - 1, Math.floor(at)), f = at - i;
+      const [x1, y1] = move.path[i], [x2, y2] = move.path[i + 1];
+      truckMarker.setLngLat([x1 + (x2 - x1) * f, y1 + (y2 - y1) * f]);
+      if (t < 1) truckFrame = requestAnimationFrame(step);
+    };
+    truckFrame = requestAnimationFrame(step);
+  }
+  // One bubble per zone at the city view: its moves, bikes and the agent holding it, and
+  // dashed lines for the trades between zones.
+  function drawZones(planned, byId) {
+    for (const marker of zoneMarkers) marker.remove();
+    zoneMarkers = [];
+    const zones = {};
+    for (const move of planned) {
+      const zone = zones[move.zone] || (zones[move.zone] = { moves: 0, bikes: 0, agent: move.agent, points: [] });
+      zone.moves += 1;
+      zone.bikes += move.bikes;
+      zone.points.push(byId[move.from], byId[move.to]);
+    }
+    const centre = {};
+    for (const [name, zone] of Object.entries(zones)) {
+      const lon = zone.points.reduce((sum, p) => sum + p.lon, 0) / zone.points.length;
+      const lat = zone.points.reduce((sum, p) => sum + p.lat, 0) / zone.points.length;
+      centre[name] = [lon, lat];
+      const bubble = el("button", null, "bx-zone");
+      bubble.type = "button";
+      const title = el("span", null, "bx-zone-name");
+      const dot = el("span", null, "bx-dot");
+      dot.style.background = zone.agent ? colour(zone.agent) : "var(--tblr-secondary-color)";
+      title.append(dot, name);
+      bubble.append(title, el("span", `${zone.moves} ${zone.moves === 1 ? "move" : "moves"}, ${zone.bikes} bikes`));
+      bubble.title = `${name}: held by the agent on ${zone.agent ? App.label(zone.agent) : "no node"}. Press to zoom in.`;
+      bubble.setAttribute("aria-label", bubble.title);
+      bubble.addEventListener("click", event => {
+        event.stopPropagation();
+        const lons = zone.points.map(p => p.lon), lats = zone.points.map(p => p.lat);
+        mapView.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
+          { padding: 80, maxZoom: 14, duration: reducedMotion ? 0 : 800 });
+      });
+      zoneMarkers.push(new maplibregl.Marker({ element: bubble }).setLngLat([lon, lat]).addTo(mapView));
+    }
+    const trades = [];
+    for (const tender of (state.agents && state.agents.tenders) || []) {
+      const from = centre[tender.awarded_to], to = centre[tender.posted_by];
+      if (!from || !to || tender.awarded_to === tender.posted_by) continue;
+      trades.push({ type: "Feature", geometry: { type: "LineString", coordinates: [from, to] },
+        properties: { width: 1.5 + Math.min(3, tender.bikes / 6) } });
+    }
+    mapView.getSource("bx-trades").setData({ type: "FeatureCollection", features: trades });
+    showZones();
+  }
+  function showZones() {
+    const on = mapView.getZoom() < MAP_ZONE_ZOOM;
+    document.getElementById("map").classList.toggle("bx-zones-on", on);
   }
   function resizeMap() {
     if (mapView) requestAnimationFrame(() => mapView.resize());
@@ -1200,6 +1378,7 @@
     return Number.isInteger(n) && n >= 1 ? n - 1 : 0;
   }
   document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && selectedMove) { pickMove(null); return; }
     if (!document.body.classList.contains("deck") || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.target.closest("input, select, textarea")) return;
     const keys = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 };
