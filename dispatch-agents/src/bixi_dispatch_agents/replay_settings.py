@@ -61,6 +61,8 @@ class ReplaySettings:
         surge_stations: Stations that must be that far off for a demand surge.
         surge_minutes: Minutes over which bikes are compared with the forecast, whatever the
             cycle.
+        loan_min_gap: Fewest more stations left short a borrower must have than a lender that
+            has some of its own left short, as for the live agents.
         groups: Named groups of days, each over its own local hours, such as mornings and
             fireworks nights, or empty to use days with start_at and end_at.
         read_concurrency: Reads allowed in flight.
@@ -125,6 +127,7 @@ class ReplaySettings:
     surge_bikes: int = 5
     surge_stations: int = 3
     surge_minutes: int = 10
+    loan_min_gap: int = 3
     groups: tuple[tuple[str, tuple[date, ...], time, time], ...] = ()
 
     def accepts(self, forecast_sources: Mapping[str, int]) -> bool:
@@ -239,6 +242,7 @@ class ReplaySettings:
             surge_bikes=positive_int(env, "AGENT_SURGE_BIKES", 5),
             surge_stations=positive_int(env, "AGENT_SURGE_STATIONS", 3),
             surge_minutes=positive_int(env, "AGENT_SURGE_MINUTES", 10),
+            loan_min_gap=positive_int(env, "AGENT_LOAN_MIN_GAP", 3),
             groups=_groups(env),
         )
 

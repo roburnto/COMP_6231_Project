@@ -92,6 +92,8 @@ class AgentSettings:
             another zone for the hour: "model" (the default) to let the model choose, with the
             rules as its fallback and alone when no model is set, "rules" to choose the lender
             by rule, or "off".
+        loan_min_gap: Fewest more stations left short a borrower must have than a lender that
+            has some of its own left short.
         bid_advice: Who sets how much of each spare station a zone offers other zones:
             "model" (the default) to let the model decide, with the hold-back rule as its
             fallback and alone when no model is set, "rules" for the hold-back rule, or "off"
@@ -155,6 +157,7 @@ class AgentSettings:
     surge_stations: int = 3
     surge_minutes: int = 10
     truck_loans: str = "model"
+    loan_min_gap: int = 3
     bid_advice: str = "model"
     bid_hold_back_percent: int = 50
     bid_advice_minutes: int = 10
@@ -268,6 +271,7 @@ class AgentSettings:
             surge_stations=positive_int(env, "AGENT_SURGE_STATIONS", 3),
             surge_minutes=positive_int(env, "AGENT_SURGE_MINUTES", 10),
             truck_loans=_truck_loans(env),
+            loan_min_gap=positive_int(env, "AGENT_LOAN_MIN_GAP", 3),
             bid_advice=_bid_advice(env),
             bid_hold_back_percent=percent(env, "AGENT_BID_HOLD_BACK_PERCENT", 50),
             bid_advice_minutes=positive_int(env, "AGENT_BID_ADVICE_MINUTES", 10),

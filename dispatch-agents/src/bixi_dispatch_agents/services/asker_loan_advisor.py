@@ -14,8 +14,9 @@ INSTRUCTIONS = (
     "You decide whether one dispatch zone of BIXI, the Montreal bike-share, lends one of its "
     "trucks to another zone for the rest of this hour. The borrowing zone has stations about "
     "to run out of bikes or docks that its own trucks cannot reach this cycle. Each option is "
-    "a zone that can spare a truck: it says how many trucks that zone has, how many of its "
-    "stations are at risk, and how far its centre is from the borrower's. A lent truck leaves "
+    "a zone less short than the borrower: it says how many trucks that zone has, how many of "
+    "its stations are at risk, how many of those its own trucks leave short, and how far its "
+    "centre is from the borrower's. A lent truck leaves "
     "its own zone with one truck fewer until the hour ends, and a far lender loses time "
     "driving over. Choose the lender whose truck helps riders most overall, or answer none if "
     "no loan is worth it. Write the reason for a dispatcher, in plain words, naming the zones."
@@ -75,11 +76,17 @@ class AskerLoanAdvisor:
             borrower: The zone that would borrow, for the distance.
 
         Returns:
-            The zone, its trucks, its stations at risk and the distance between centres.
+            The zone, its trucks, its stations at risk and how many its trucks leave short, and
+            the distance between centres.
         """
+        served = (
+            "all served by its own trucks"
+            if lender.unserved <= 0
+            else f"{lender.unserved} left short by its own trucks"
+        )
         line = (
             f"Zone {lender.zone} has {lender.trucks} trucks and {lender.at_risk} stations at "
-            f"risk, all served by its own trucks"
+            f"risk, {served}"
         )
         distance = lender.distance_km(borrower)
         if distance is not None:

@@ -293,7 +293,13 @@ def _truck_loans(
     if settings.truck_loans == "off":
         return None
     advisor = AskerLoanAdvisor(asker) if settings.truck_loans == "model" and asker.enabled else None
-    return TruckLoans(CassandraLoanStore(session, reader), settings.trucks_per_zone, queue, advisor)
+    return TruckLoans(
+        CassandraLoanStore(session, reader),
+        settings.trucks_per_zone,
+        queue,
+        advisor,
+        min_gap=settings.loan_min_gap,
+    )
 
 
 def main() -> None:
@@ -793,6 +799,7 @@ def _replay_window(
             centres,
             # A loan must be usable for at least one planning cycle.
             min_left=timedelta(minutes=settings.cycle_minutes),
+            min_gap=settings.loan_min_gap,
         )
 
     def bid_limits(advisor: AskerBidAdvisor | None = None) -> BidLimits:
