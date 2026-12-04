@@ -1,0 +1,14 @@
+{
+  "experiment": "replay",
+  "started_at": "2026-12-04T01:02:36.641543+00:00",
+  "deployment": "one-device",
+  "speed": 0.0,
+  "first_fetched_at": "2026-11-11T11:00:00.280504+00:00",
+  "last_fetched_at": "2026-11-11T11:14:51.438462+00:00",
+  "snapshots": 81,
+  "failed_snapshots": 0,
+  "requests": 91736,
+  "failed_requests": 0,
+  "elapsed_seconds": 58.9,
+  "writes_per_second": 1557.3
+}

@@ -1,0 +1,400 @@
+{
+  "deployment": "one-device",
+  "generated_at": "2026-12-04T06:08:37.673576+00:00",
+  "group": "mornings",
+  "days": [
+    {
+      "window_start": "2026-08-20T10:00:00+00:00",
+      "window_end": "2026-08-20T14:00:00+00:00",
+      "events": 24277,
+      "forecast_sources": {
+        "model": 4324
+      },
+      "report": "replay-score-20261204T043604Z.json",
+      "policies": {
+        "agents": {
+          "empty_minutes": 31632,
+          "full_minutes": 3555,
+          "failed_trips": 2585,
+          "bikes_moved": 620
+        },
+        "agents-reviewed": {
+          "empty_minutes": 31064,
+          "full_minutes": 3646,
+          "failed_trips": 2604,
+          "bikes_moved": 571
+        },
+        "agents-ai-trades": {
+          "empty_minutes": 31479,
+          "full_minutes": 3415,
+          "failed_trips": 2575,
+          "bikes_moved": 642
+        },
+        "agents-ai-orchestrated": {
+          "empty_minutes": 31632,
+          "full_minutes": 3555,
+          "failed_trips": 2585,
+          "bikes_moved": 617
+        }
+      }
+    },
+    {
+      "window_start": "2026-08-26T10:00:00+00:00",
+      "window_end": "2026-08-26T14:00:00+00:00",
+      "events": 26421,
+      "forecast_sources": {
+        "model": 4324
+      },
+      "report": "replay-score-20261204T044336Z.json",
+      "policies": {
+        "agents": {
+          "empty_minutes": 34576,
+          "full_minutes": 3972,
+          "failed_trips": 3022,
+          "bikes_moved": 636
+        },
+        "agents-reviewed": {
+          "empty_minutes": 34580,
+          "full_minutes": 4070,
+          "failed_trips": 3031,
+          "bikes_moved": 560
+        },
+        "agents-ai-trades": {
+          "empty_minutes": 34550,
+          "full_minutes": 3969,
+          "failed_trips": 3001,
+          "bikes_moved": 662
+        },
+        "agents-ai-orchestrated": {
+          "empty_minutes": 34596,
+          "full_minutes": 3978,
+          "failed_trips": 3029,
+          "bikes_moved": 610
+        }
+      }
+    },
+    {
+      "window_start": "2026-08-27T10:00:00+00:00",
+      "window_end": "2026-08-27T14:00:00+00:00",
+      "events": 27265,
+      "forecast_sources": {
+        "model": 4324
+      },
+      "report": "replay-score-20261204T045114Z.json",
+      "policies": {
+        "agents": {
+          "empty_minutes": 33565,
+          "full_minutes": 3829,
+          "failed_trips": 3000,
+          "bikes_moved": 674
+        },
+        "agents-reviewed": {
+          "empty_minutes": 33122,
+          "full_minutes": 4132,
+          "failed_trips": 3000,
+          "bikes_moved": 603
+        },
+        "agents-ai-trades": {
+          "empty_minutes": 33305,
+          "full_minutes": 3676,
+          "failed_trips": 2959,
+          "bikes_moved": 682
+        },
+        "agents-ai-orchestrated": {
+          "empty_minutes": 33575,
+          "full_minutes": 3870,
+          "failed_trips": 3006,
+          "bikes_moved": 634
+        }
+      }
+    }
+  ],
+  "excluded_days": [],
+  "state_at": "2026-11-11T11:15:00+00:00",
+  "settings": {
+    "cycle_minutes": 10,
+    "handling_minutes": 10,
+    "truck_speed_kmh": 20,
+    "truck_capacity": 20,
+    "trucks_per_zone": 2,
+    "zones": 9,
+    "risk_threshold": 3,
+    "max_move_m": 5000,
+    "calls_per_zone": 3,
+    "moves_per_truck": 3,
+    "route_max_minutes": 60,
+    "metro_stations": 68,
+    "model": "google/gemini-3.5-flash-lite via openrouter.ai"
+  },
+  "policies": {
+    "agents": {
+      "empty_minutes": {
+        "days": 3,
+        "mean": 33257.7,
+        "sd": 1495.9,
+        "min": 31632,
+        "max": 34576
+      },
+      "full_minutes": {
+        "days": 3,
+        "mean": 3785.3,
+        "sd": 211.9,
+        "min": 3555,
+        "max": 3972
+      },
+      "failed_trips": {
+        "days": 3,
+        "mean": 2869.0,
+        "sd": 246.2,
+        "min": 2585,
+        "max": 3022
+      },
+      "bikes_moved": {
+        "days": 3,
+        "mean": 643.3,
+        "sd": 27.7,
+        "min": 620,
+        "max": 674
+      }
+    },
+    "agents-reviewed": {
+      "empty_minutes": {
+        "days": 3,
+        "mean": 32922.0,
+        "sd": 1766.5,
+        "min": 31064,
+        "max": 34580
+      },
+      "full_minutes": {
+        "days": 3,
+        "mean": 3949.3,
+        "sd": 264.5,
+        "min": 3646,
+        "max": 4132
+      },
+      "failed_trips": {
+        "days": 3,
+        "mean": 2878.3,
+        "sd": 238.1,
+        "min": 2604,
+        "max": 3031
+      },
+      "bikes_moved": {
+        "days": 3,
+        "mean": 578.0,
+        "sd": 22.3,
+        "min": 560,
+        "max": 603
+      }
+    },
+    "agents-ai-trades": {
+      "empty_minutes": {
+        "days": 3,
+        "mean": 33111.3,
+        "sd": 1544.6,
+        "min": 31479,
+        "max": 34550
+      },
+      "full_minutes": {
+        "days": 3,
+        "mean": 3686.7,
+        "sd": 277.2,
+        "min": 3415,
+        "max": 3969
+      },
+      "failed_trips": {
+        "days": 3,
+        "mean": 2845.0,
+        "sd": 234.8,
+        "min": 2575,
+        "max": 3001
+      },
+      "bikes_moved": {
+        "days": 3,
+        "mean": 662.0,
+        "sd": 20.0,
+        "min": 642,
+        "max": 682
+      }
+    },
+    "agents-ai-orchestrated": {
+      "empty_minutes": {
+        "days": 3,
+        "mean": 33267.7,
+        "sd": 1505.7,
+        "min": 31632,
+        "max": 34596
+      },
+      "full_minutes": {
+        "days": 3,
+        "mean": 3801.0,
+        "sd": 219.8,
+        "min": 3555,
+        "max": 3978
+      },
+      "failed_trips": {
+        "days": 3,
+        "mean": 2873.3,
+        "sd": 250.0,
+        "min": 2585,
+        "max": 3029
+      },
+      "bikes_moved": {
+        "days": 3,
+        "mean": 620.3,
+        "sd": 12.3,
+        "min": 610,
+        "max": 634
+      }
+    }
+  },
+  "comparisons": [
+    {
+      "policy": "agents-reviewed",
+      "reference": "agents",
+      "empty_minutes": {
+        "days": 3,
+        "mean_fewer": 335.7,
+        "ci95": [
+          -411.4,
+          1082.8
+        ],
+        "mean_share_fewer": 0.0103,
+        "better_days": 2,
+        "same_days": 0,
+        "worse_days": 1
+      },
+      "full_minutes": {
+        "days": 3,
+        "mean_fewer": -164.0,
+        "ci95": [
+          -463.2,
+          135.2
+        ],
+        "mean_share_fewer": -0.0431,
+        "better_days": 0,
+        "same_days": 0,
+        "worse_days": 3
+      },
+      "failed_trips": {
+        "days": 3,
+        "mean_fewer": -9.3,
+        "ci95": [
+          -32.9,
+          14.3
+        ],
+        "mean_share_fewer": -0.0034,
+        "better_days": 0,
+        "same_days": 1,
+        "worse_days": 2
+      }
+    },
+    {
+      "policy": "agents-ai-trades",
+      "reference": "agents",
+      "empty_minutes": {
+        "days": 3,
+        "mean_fewer": 146.3,
+        "ci95": [
+          -144.7,
+          437.4
+        ],
+        "mean_share_fewer": 0.0044,
+        "better_days": 3,
+        "same_days": 0,
+        "worse_days": 0
+      },
+      "full_minutes": {
+        "days": 3,
+        "mean_fewer": 98.7,
+        "ci95": [
+          -107.8,
+          305.1
+        ],
+        "mean_share_fewer": 0.0267,
+        "better_days": 3,
+        "same_days": 0,
+        "worse_days": 0
+      },
+      "failed_trips": {
+        "days": 3,
+        "mean_fewer": 24.0,
+        "ci95": [
+          -15.0,
+          63.0
+        ],
+        "mean_share_fewer": 0.0082,
+        "better_days": 3,
+        "same_days": 0,
+        "worse_days": 0
+      }
+    },
+    {
+      "policy": "agents-ai-orchestrated",
+      "reference": "agents",
+      "empty_minutes": {
+        "days": 3,
+        "mean_fewer": -10.0,
+        "ci95": [
+          -34.8,
+          14.8
+        ],
+        "mean_share_fewer": -0.0003,
+        "better_days": 0,
+        "same_days": 1,
+        "worse_days": 2
+      },
+      "full_minutes": {
+        "days": 3,
+        "mean_fewer": -15.7,
+        "ci95": [
+          -70.7,
+          39.3
+        ],
+        "mean_share_fewer": -0.0041,
+        "better_days": 0,
+        "same_days": 1,
+        "worse_days": 2
+      },
+      "failed_trips": {
+        "days": 3,
+        "mean_fewer": -4.3,
+        "ci95": [
+          -13.7,
+          5.1
+        ],
+        "mean_share_fewer": -0.0014,
+        "better_days": 0,
+        "same_days": 1,
+        "worse_days": 2
+      }
+    }
+  ],
+  "ai": {
+    "agent": "replay",
+    "day": "2026-12-04",
+    "updated_at": "2026-12-04T06:08:37.677153+00:00",
+    "model": "google/gemini-3.5-flash-lite via openrouter.ai",
+    "calls": 4335,
+    "failures": 0,
+    "asks": 4331,
+    "fallbacks": 0,
+    "fallback_rate": 0.0,
+    "prompt_tokens": 1784015,
+    "completion_tokens": 269987,
+    "cost_usd": 1.210172,
+    "calls_last_minute": 60,
+    "tokens_last_minute": 25266,
+    "p50_ms": 869.4,
+    "p95_ms": 1104.3,
+    "breaker_open": false,
+    "calls_by_task": {
+      "trade": 3666,
+      "zone_alert": 152,
+      "plan_review": 517
+    },
+    "fallback_reasons": {}
+  },
+  "method": "Every policy replays the same days from the same start state. Means and standard deviations are over days. A comparison gives the reference's count minus the policy's on each day, so a positive mean means the policy had fewer, with a 95% t interval over days and the days it did better and worse. With few days the interval is wide, and the days are not independent samples of every possible day of their kind. The model's cost covers the whole run, every group included.",
+  "limitations": "Trips do not record starting counts or truck moves, so every station starts from a snapshot recorded on another day, or at half capacity where the snapshot has none, and the replayed counts drift from what riders saw. Trucks drive straight lines at a fixed speed and spend a fixed handling time per move. A rider who finds a station empty is counted once and does not try another station, and a rider who finds one full docks at the nearest free dock."
+}
