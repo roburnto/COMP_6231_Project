@@ -42,7 +42,7 @@ The core of the project is a distributed data system built on four features: sha
 \label{sec:shows}
 
 \begin{description}[leftmargin=1.5em, font=\normalfont\bfseries]
-  \item[A distributed system that stays up.] Data is sharded by station and day over a Cassandra ring with three copies, read and written at \code{QUORUM}. Nodes join and leave live. With one node down, the board and agents keep working at \code{QUORUM}. With two down, they fall back to \code{ONE} and mark their data as possibly stale. Sections~\ref{sec:sharding} to~\ref{sec:fault} give the decisions and measurements.
+  \item[A distributed system that stays up.] Data is sharded by station and day over a Cassandra ring with three copies, read and written at \code{QUORUM}. Nodes join and leave live. With one node down, the board keeps working at \code{QUORUM}, as measured. The agents read and claim the same way, so by design they should too, since 2 of 3 replicas remain, but that has been measured only with two nodes down. With two down, they fall back to \code{ONE} and mark their data as possibly stale. Sections~\ref{sec:sharding} to~\ref{sec:fault} give the decisions and measurements.
   \item[AI agents running at scale on it.] Each of the 9 zones and each anomaly suspect is held by one agent through its own Paxos lease. When an agent was killed, its zones moved to another agent within the 30\,s lease. Moves between zones are traded by contract net, with no coordinator. In the final evaluation, the model reviewed 819 zone plans with none failed or invalid, and, in the policy where it picks trades, decided all 5,368 awards, with none left to the rules. The client's metrics, which cover only the calls after midnight Montreal time, 6 of the 10 model windows and part of a seventh (24 May, which ran across midnight), count 4,335 calls with 0 failures and 0 fallbacks, a p50 latency of 869\,ms, a p95 of 1,104\,ms and \$1.21 spent. The agents also act on events and demand surges as zone anomalies, and route trucks over several stops (Section~\ref{sec:flexibility}).
   \item[Decision quality, as a finding.] Over 20 replayed windows of real trips, the agents cut failed trips by 4.1\% on mornings, 13.3\% on event afternoons and 11.3\% on fireworks nights, compared with doing nothing. On failed trips, the paired 95\% interval of their difference from a greedy rule includes zero in every group. They beat an emulation of BIXI's own priority rule on mornings and nights. The greedy rule leaves fewer empty-station minutes in every group. The model's three extra roles show no measurable gain yet (Section~\ref{sec:eval}).
 \end{description}
@@ -250,10 +250,10 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
 \end{decision}
 
 \begin{decision}{A model failure never stops planning}
-  \item[Chosen.] The solver's plan is stored before any model is asked. Every model call goes through a timeout, a schema check, a token budget, daily cost caps (by default \$1 per agent and \$3 per cluster, \sref{dispatch-agents/src/bixi_dispatch_agents/settings.py:233}; the final evaluation set its cap to \$3 with \code{--cost-cap 3}, passed as \code{AI\_COST\_CAP\_USD}) and a breaker. On any failure the rules decide (Figure~\ref{fig:cycle}).
+  \item[Chosen.] The solver's plan is stored before any model is asked. Every model call goes through a timeout, a schema check, a token budget, daily cost caps (by default \$1 per agent and \$3 per cluster, \sref{dispatch-agents/src/bixi_dispatch_agents/settings.py:233-234}; the final evaluation set its cap to \$3 with \code{--cost-cap 3}, passed as \code{AI\_COST\_CAP\_USD}) and a breaker. On any failure the rules decide (Figure~\ref{fig:cycle}).
   \item[Alternative.] Plan with the model, or wait for its answer.
   \item[Why not the alternative.] A hosted model is a remote dependency that can be slow, down, wrong or expensive. If planning waited on it, a model outage would become a dispatch outage.
-  \item[Evidence.] Measured: stopping the local model dropped it from the registry within about 10\,s, and the next cycle used the rules. In the final evaluation, every model call went through these guardrails. Over all 10 model windows, the per-window score files record 819 plan reviews with none failed or invalid, and, in the policy where the model picks trades, 5,368 awards all decided by the model, none by the rules. The client's own metrics reset at midnight Montreal time, so they cover only the calls after it: 6 of the 10 model windows and part of a seventh (24 May, which ran across midnight). They count 4,335 calls, 3,666 to pick trades, 517 to review plans and 152 about zone anomalies, with none failed, none fallen back, and \$1.21 spent (\sref{results/task-5/replay-summary-fireworks-nights-20261204T060837Z.json}, its \code{ai} field). The cost of the whole run is therefore higher than that.
+  \item[Evidence.] Measured: stopping the local model dropped it from the registry within about 10\,s, and the next cycle used the rules. In the final evaluation, every model call went through these guardrails. Over all 10 model windows, the per-window score files record 819 plan reviews with none failed or invalid, and, in the policy where the model picks trades, 5,368 awards all decided by the model, none by the rules. The client's own metrics reset at midnight Montreal time, so they cover only the calls after it: 6 of the 10 model windows and part of a seventh (24 May, which ran across midnight). They count 4,335 calls, 3,666 to pick trades, 517 to review plans and 152 about zone anomalies, with none failed, none fallen back, and \$1.21 spent (\sref{results/task-5/replay-summary-fireworks-nights-20261204T060837Z.json}, its \code{ai} field; that summary's \code{method} text, which says the cost covers the whole run, predates this finding). The cost of the whole run is therefore higher than that.
   \item[Not proven yet.] A fallback under real failures at that scale. No call failed, so the breaker and the fallback were not exercised in that run. The live five-node ring has not saved its own call metrics yet.
 \end{decision}
 
@@ -299,7 +299,7 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
   \caption{The final evaluation without the model: totals over each group's windows, one run each, on a four-node evaluation cluster on one PC. In brackets is the reduction compared with doing nothing.}
   \label{tab:replay}
   \small
-  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.6cm}rrrr}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{2.6cm}rrrr}
     \toprule
     Policy & Empty station-min & Full station-min & Failed trips & Bikes moved \\
     \midrule
@@ -321,7 +321,7 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
     BIXI priority & 308,972 (18.7\%) & 72,157 (15.2\%) & 30,145 (9.2\%) & 6,308 \\
     Agents & 329,645 (13.3\%) & 67,014 (21.2\%) & 29,466 (11.3\%) & 8,409 \\
     \bottomrule
-  \end{tabularx}
+  \end{tabular}
 \end{table}
 
 \subsection{What the final evaluation shows}
@@ -455,7 +455,7 @@ The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simul
     \end{itemize}
     It also investigates stations that look broken. Every call has a timeout and a cost cap, and falls back to the rules if it fails.
   \item[Alternatives.] Rules alone, such as the greedy rule, or the solver alone.
-  \item[Why not rules or the solver alone.] A rule or a solver sees only what it is given: bike counts, dock counts and an hourly demand forecast. A model can read context a formula ignores, such as a fireworks night, a holiday or a festival, and turn it into which zones act early while the solver still does the routing. Every choice it makes also comes with a reason a dispatcher can read and check.
+  \item[Why add the model.] A rule or a solver sees only what it is given: bike counts, dock counts and an hourly demand forecast. A model is intended to read context a formula ignores, such as a fireworks night, a holiday or a festival, and to turn it into which zones act early while the solver still does the routing. Every choice it makes also comes with a reason a dispatcher can read and check.
   \item[Evidence.] Measured, in Table~\ref{tab:model-roles}, on 10 of the 20 windows: 3 mornings, 3 afternoons and 4 nights. Against the agents alone, every model policy's interval on failed trips includes zero, in every group, and the mean changes are at most 42 failed trips per window, about 1.4\% of the agents' count. One interval excludes zero: on nights, the model picking trades left 279 more empty-station minutes per night. So the model's roles ran without a failure in this replay, but their effect on outcomes is not measurable yet.
 \end{decision}
 
@@ -484,7 +484,7 @@ The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simul
 \end{table}
 
 \begin{decision}{Events and surges are zone anomalies}
-  \item[Chosen.] A zone has an anomaly when a listed event is under way nearby, from an hour before it to an hour after, or when at least 3 of its stations are 5 or more bikes off the forecast over 10 minutes, a demand surge (\sref{dispatch-agents/src/bixi_dispatch_agents/services/zone_alerts.py}). Stations a truck touched in the last hour are left out, so the zone's own trucks never look like demand. The event list holds six 2026 events with place, radius, days and hours, each with its source (\sref{dispatch-agents/src/bixi_dispatch_agents/events/montreal-2026.json}). With no anomaly nothing is asked, so ordinary days run the solver alone. The model is asked at most once an hour per zone, off the planning loop, and until it answers the usual threshold stands.
+  \item[Chosen.] A zone has an anomaly when a listed event is under way nearby, from an hour before it to an hour after, or when at least 3 of its stations are 5 or more bikes off the forecast over 10 minutes, a demand surge (\sref{dispatch-agents/src/bixi_dispatch_agents/services/zone_alerts.py}). Stations a truck touched in the last 70 minutes (an hour plus one surge window) are left out, so the zone's own trucks never look like demand. The event list holds six 2026 events with place, radius, days and hours, each with its source (\sref{dispatch-agents/src/bixi_dispatch_agents/events/montreal-2026.json}). With no anomaly nothing is asked, so ordinary days run the solver alone. The model is asked at most once an hour per zone, off the planning loop, and until it answers the usual threshold stands.
   \item[Alternative.] Let the model look at every zone every cycle, or hard-code a rule for each event.
   \item[Why not the alternative.] Asking every cycle would cost tokens on ordinary days, when the solver already does well. A hard-coded rule per event cannot weigh how close an event is, or a surge with no event behind it.
   \item[Evidence.] Measured: the model was asked about 8 zone anomalies over 3 mornings, 78 over 3 afternoons and 74 over 4 nights. Event windows raised more than the ordinary Thursday in the same group: 18 and 48 on the event afternoons against 12 on 13 August, and 22 to 25 on the fireworks nights against 5 on 13 August. The client's metrics count 152 calls for this task, because they cover only the calls after midnight Montreal time, which leaves out the mornings' 8. Orchestrating zones did not change failed trips measurably (Table~\ref{tab:model-roles}).
@@ -502,14 +502,14 @@ The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simul
 \section{How AI was used to build this}
 
 \begin{decision}{AI coding tools inside a fixed process}
-  \item[Chosen.] Claude Code and Codex drafted most of the code, tests, docs and figures. On 3 December, 84 of the 117 commits on \code{main} carried a Claude co-author line.
+  \item[Chosen.] Claude Code and Codex drafted most of the code, tests, docs and figures. As of pull request 119 on 3 December, 84 of the 117 commits on \code{main} carried a Claude co-author line.
   \item[Alternatives.] Write everything by hand, or let the tools ship changes on their own.
   \item[Why not the alternatives.] Writing by hand costs time the team spent on design and testing instead. Letting the tools ship alone would leave no one accountable for what merges or runs. So the tools work inside the rules in \code{AGENTS.md}:
     \begin{itemize}[itemsep=0.1em]
       \item No commit or push unless asked, no secrets, and no workflow runs.
       \item A plan request gets a plan only. Nothing is built until a person says build.
       \item The session that builds a change never approves it. A separate Reviewer checks every claim against code or data and renders every figure.
-      \item Since late November, every change went issue, branch, pull request. Of 65 merged pull requests on 3 December, 64 were merged from Roberto's account and 1 from a teammate's. Agents are not allowed to merge.
+      \item Since late November, every change went issue, branch, pull request. Of the 65 pull requests merged in all as of pull request 119 on 3 December, 64 were merged from Roberto's account and 1 from a teammate's. Agents are not allowed to merge.
       \item Nothing changes on the real machines without a go-ahead Roberto types himself.
     \end{itemize}
   \item[People's decisions.] Recorded with name and date in \code{CLAUDE.md}: keeping only aggregates on the ring, starting with all five nodes and having node 5 leave live, and the device layout.
