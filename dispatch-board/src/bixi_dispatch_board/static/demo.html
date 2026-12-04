@@ -771,9 +771,10 @@
     mapView.bxOpacity = { "": strong, "-minor": faint };
     const kept = ["!", ["get", "dropped"]];
     // Each truck's route through its stops in order, as a thin dashed line in the colour of the
-    // agent planning it. The picked move's route stands out, with its stops ringed.
+    // agent planning it, faint with the zone bubbles like the moves. The picked move's route
+    // stands out, with its stops ringed.
     mapView.addLayer({ id: "bx-routes", type: "line", source: "bx-routes", layout: { "line-join": "round" },
-      paint: { "line-color": ["get", "colour"], "line-width": 2.5, "line-opacity": 0.8, "line-dasharray": [1.5, 1.5] } });
+      paint: { "line-color": ["get", "colour"], "line-width": 2.5, "line-opacity": strong, "line-dasharray": [1.5, 1.5] } });
     // Moves the AI review dropped stay as thin dashed lines, so the audience sees what it cut.
     mapView.addLayer({ id: "bx-moves-dropped", type: "line", source: "bx-moves", filter: ["get", "dropped"],
       paint: { "line-color": cssColour("var(--tblr-secondary-color)"), "line-width": 1.5, "line-opacity": 0.6,
@@ -1107,7 +1108,7 @@
     const route = picked && picked.route ? picked.route : "";
     mapView.setFilter("bx-stops", ["==", ["get", "route"], route]);
     mapView.setPaintProperty("bx-routes", "line-opacity", route ? ["case", ["==", ["get", "route"], route], 0.95, 0.12]
-      : selectedMove ? 0.12 : 0.8);
+      : selectedMove ? 0.12 : mapView.bxOpacity[""]);
     mapView.setPaintProperty("bx-routes", "line-width", route ? ["case", ["==", ["get", "route"], route], 3, 2.5] : 2.5);
     mapView.setFilter("bx-moves-picked-glow", pick);
     for (const suffix of ["", "-minor"]) {

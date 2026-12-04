@@ -263,10 +263,15 @@ def _prepare_plans(session: Any) -> tuple[Any, bool, bool]:
     for review, route in ((True, True), (True, False), (False, True)):
         columns = (REVIEW_COLUMNS if review else "") + (ROUTE_COLUMNS if route else "")
         try:
-            return session.prepare(PLAN_COLUMNS + columns + PLAN_FROM), review, route
+            statement = session.prepare(PLAN_COLUMNS + columns + PLAN_FROM)
         # The driver raises InvalidRequest for an undefined column.
         except Exception as error:
-            logger.warning("Reading plans without %s: %s", "routes" if route else "reviews", error)
+            logger.info("Plan columns not all present: %s", error)
+            continue
+        if not (review and route):
+            logger.warning("Reading plans with reviews %s and routes %s", review, route)
+        return statement, review, route
+    logger.warning("Reading plans without reviews or routes")
     return session.prepare(PLAN_COLUMNS + PLAN_FROM), False, False
 
 
