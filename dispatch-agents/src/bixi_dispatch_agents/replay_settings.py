@@ -51,8 +51,8 @@ class ReplaySettings:
         risk_threshold: Bikes or docks below which a station is at risk.
         max_move_m: Longest move allowed, in metres.
         calls_per_zone: Contract-net calls a zone may post each cycle.
-        moves_per_truck: Moves one truck may chain in a cycle, as for the live agents. 1 keeps
-            single trips.
+        moves_per_truck: Moves one truck may chain in a cycle, as for the live agents, 3 by
+            default. 1 keeps single trips.
         route_max_minutes: Longest a chained route may take.
         zone_alerts: Whether to add the agents with zone anomalies (known events and demand
             surges) and the model setting how early a zone acts, as the live agents do with
@@ -79,6 +79,9 @@ class ReplaySettings:
             agents-ai-trades, where only the winner is the model's, and agents-holdback with
             agents, where a fixed rule holds part of each spare back.
         bid_hold_back_percent: Share of each spare the hold-back rule keeps back.
+        live: Whether to add agents-live, the agents with every model role the live nodes run
+            by default (plan review, trade picks, zone anomalies, truck loans and bid offers)
+            together. It asks the hosted model, so it costs tokens.
         days: Montreal days to replay, each over the same local hours as start_at and
             end_at, or empty for the one window from start_at to end_at.
         allow_average_forecasts: Whether to score a day where some station-hours fall back to
@@ -111,6 +114,7 @@ class ReplaySettings:
     loan_advice: bool = False
     bid_advice: bool = False
     bid_hold_back_percent: int = 50
+    live: bool = False
     days: tuple[date, ...] = ()
     metro_gtfs: Path | None = None
     allow_average_forecasts: bool = False
@@ -223,12 +227,13 @@ class ReplaySettings:
             loan_advice=env.get("REPLAY_LOAN_ADVICE", "").strip().lower() in TRUE_VALUES,
             bid_advice=env.get("REPLAY_BID_ADVICE", "").strip().lower() in TRUE_VALUES,
             bid_hold_back_percent=percent(env, "AGENT_BID_HOLD_BACK_PERCENT", 50),
+            live=env.get("REPLAY_LIVE", "").strip().lower() in TRUE_VALUES,
             days=_days(env),
             metro_gtfs=Path(env["REPLAY_METRO_GTFS"]) if env.get("REPLAY_METRO_GTFS") else None,
             allow_average_forecasts=env.get("REPLAY_ALLOW_AVERAGE_FORECASTS", "").strip().lower()
             in TRUE_VALUES,
             policies=_policies(env),
-            moves_per_truck=positive_int(env, "AGENT_MOVES_PER_TRUCK", 1),
+            moves_per_truck=positive_int(env, "AGENT_MOVES_PER_TRUCK", 3),
             route_max_minutes=positive_int(env, "AGENT_ROUTE_MAX_MINUTES", 60),
             zone_alerts=env.get("REPLAY_ZONE_ALERTS", "").strip().lower() in TRUE_VALUES,
             surge_bikes=positive_int(env, "AGENT_SURGE_BIKES", 5),

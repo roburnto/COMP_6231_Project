@@ -37,6 +37,8 @@ COMPARISONS = (
     ("agents-ai-bids", "agents-ai-trades-holdback"),
     ("agents-ai-bids", "agents-ai-trades"),
     ("agents-ai-bids", "agents"),
+    # Every model role together, as the live nodes run them, against the agents alone.
+    ("agents-live", "agents"),
 )
 
 METRICS = ("empty_minutes", "full_minutes", "failed_trips", "bikes_moved")
