@@ -223,6 +223,7 @@ body.deck .bx-map { height: calc(100vh - 240px); }
 .bx-legend .sw-docks { background: var(--bx-a); }
 .bx-legend .sw-calm { background: var(--tblr-secondary-color); opacity: .5; width: 8px; height: 8px; margin: 0 11px 0 3px; vertical-align: 1px; }
 .bx-legend .sw-move { border-radius: 2px; height: 4px; width: 22px; background: var(--bx-warn); vertical-align: 3px; }
+.bx-legend .sw-route { border-radius: 0; height: 0; width: 22px; border-top: 2px dashed var(--tblr-secondary-color); vertical-align: 3px; }
 .bx-strip .bx-armbar { padding: 2px 8px; border-radius: 6px; }
 
 /* Screen sizes: phones, laptops, a 1080p projector and ultrawide monitors. */
@@ -408,6 +409,8 @@ html.bx-fit .bx-stage .bx-live-work { flex: 1 1 0; overflow-y: auto; scrollbar-w
 .bx-stage .bx-move-route > span { white-space: normal; overflow: visible; }
 .bx-stage .bx-move-from::before { content: none; }
 .bx-stage .bx-move-to::before { content: " → "; color: var(--tblr-secondary-color); }
+.bx-move-route > .bx-move-truck, .bx-stage .bx-move-route > .bx-move-truck { display: block; font-weight: 400; font-size: .8rem;
+  color: var(--tblr-secondary-color); }
 .bx-stage .bx-move-bikes { grid-row: span 2; }
 html.bx-fit .bx-stage .bx-moves, html.bx-fit body.deck .bx-stage .bx-moves { flex: 0 0 auto; max-height: none; overflow: visible; }
 

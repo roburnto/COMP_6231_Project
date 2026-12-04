@@ -25,7 +25,11 @@ PLAN_COLUMNS = (
 REVIEW_COLUMNS = (
     ", review_verdict, review_rank, review_reason, review_model, reviewed_at, review_consistency"
 )
+# Each move's truck and the positions of its pickup and drop in that truck's route.
+ROUTE_COLUMNS = ", truck, pickup_stop, drop_stop"
 PLAN_FROM = " FROM dispatch_plans WHERE zone = ? AND day = ? LIMIT 40"
+# Anomalies about a whole zone, such as an event or a surge, are stored under this prefix.
+ZONE_PREFIX = "zone:"
 # An agent whose AI metrics are older than this is shown as not reporting, and its per-minute
 # figures leave the totals.
 AI_FRESH_SECONDS = 60
@@ -50,7 +54,7 @@ class CassandraAgentSource:
             "bid_station_id, bid_bikes, bid_cost, awarded_to, awarded_at, award_reason, "
             "award_model FROM dispatch_tenders WHERE day = ? AND bucket = ?"
         )
-        self._plans, self._has_review = _prepare_plans(session)
+        self._plans, self._has_review, self._has_route = _prepare_plans(session)
         self._anomalies = session.prepare(
             "SELECT detected_at, station_id, kind, reason, llm, model FROM station_anomalies "
             "WHERE day = ? LIMIT 20"
@@ -133,6 +137,9 @@ class CassandraAgentSource:
                 {
                     "detected_at": _iso(row.detected_at),
                     "station_id": row.station_id,
+                    "zone": row.station_id[len(ZONE_PREFIX) :]
+                    if row.station_id.startswith(ZONE_PREFIX)
+                    else None,
                     "kind": row.kind,
                     "reason": row.reason,
                     "llm": bool(row.llm),
@@ -188,6 +195,9 @@ class CassandraAgentSource:
                             "bikes": m.bikes,
                             "reason": m.reason,
                             "review": review,
+                            "truck": m.truck if self._has_route else None,
+                            "pickup_stop": m.pickup_stop if self._has_route else None,
+                            "drop_stop": m.drop_stop if self._has_route else None,
                         }
                         for m, review in zip(moves, reviews, strict=True)
                     ],
@@ -237,24 +247,27 @@ class CassandraAgentSource:
         ]
 
 
-def _prepare_plans(session: Any) -> tuple[Any, bool]:
-    """Prepare the plan read, with the model's review columns when the table has them.
+def _prepare_plans(session: Any) -> tuple[Any, bool, bool]:
+    """Prepare the plan read, with the review and route columns the table has.
 
-    A keyspace created before plan reviews has no review columns until they are added, and
-    the page must keep showing plans meanwhile.
+    A keyspace created before plan reviews or truck routes has none of those columns until
+    they are added, and the page must keep showing plans meanwhile.
 
     Args:
         session: An open session.
 
     Returns:
-        The statement, and whether it reads the review columns.
+        The statement, whether it reads the review columns, and whether it reads the route
+        columns.
     """
-    try:
-        return session.prepare(PLAN_COLUMNS + REVIEW_COLUMNS + PLAN_FROM), True
-    # The driver raises InvalidRequest for an undefined column.
-    except Exception as error:
-        logger.warning("Reading plans without reviews: %s", error)
-        return session.prepare(PLAN_COLUMNS + PLAN_FROM), False
+    for review, route in ((True, True), (True, False), (False, True)):
+        columns = (REVIEW_COLUMNS if review else "") + (ROUTE_COLUMNS if route else "")
+        try:
+            return session.prepare(PLAN_COLUMNS + columns + PLAN_FROM), review, route
+        # The driver raises InvalidRequest for an undefined column.
+        except Exception as error:
+            logger.warning("Reading plans without %s: %s", "routes" if route else "reviews", error)
+    return session.prepare(PLAN_COLUMNS + PLAN_FROM), False, False
 
 
 def _review(row: Any) -> dict[str, Any] | None:

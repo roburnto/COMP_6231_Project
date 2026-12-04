@@ -131,7 +131,11 @@ class FakeReader:
                 SimpleNamespace(
                     detected_at=NOW, station_id="660", kind="stuck", reason="No change for 3 h",
                     llm=True, model="hosted:gemini",
-                )
+                ),
+                SimpleNamespace(
+                    detected_at=NOW, station_id="zone:plateau", kind="surge",
+                    reason="Six stations emptying far faster than forecast", llm=False, model=None,
+                ),
             ]  # fmt: skip
         return [
             tender("", posted_by="downtown", kind="bikes", station_id="s1", bikes=10,
@@ -177,6 +181,8 @@ class FakeReader:
                 review_model="gemini via openrouter.ai" if verdict else None,
                 reviewed_at=NOW.replace(tzinfo=None) if verdict else None,
                 review_consistency="QUORUM" if verdict else None,
+                truck=1 if verdict else None, pickup_stop=0 if verdict else None,
+                drop_stop=2 if verdict else None,
             )  # fmt: skip
 
         return [
@@ -218,8 +224,16 @@ def test_groups_leases_trades_and_latest_plans() -> None:
     }
     # The second move has no review yet, so the plan is not marked reviewed.
     assert plan["moves"][1]["review"] is None and not plan["reviewed"]
-    [anomaly] = view["anomalies"]
+    # The first move is routed: truck 1 picks up at its first stop and drops at its third.
+    assert [(m["truck"], m["pickup_stop"], m["drop_stop"]) for m in plan["moves"]] == [
+        (1, 0, 2),
+        (None, None, None),
+    ]
+    anomaly, zone_anomaly = view["anomalies"]
     assert anomaly["station_id"] == "660" and anomaly["llm"] and anomaly["model"] == "hosted:gemini"
+    assert anomaly["zone"] is None
+    # A zone's anomaly names the zone, not a station.
+    assert (zone_anomaly["zone"], zone_anomaly["kind"]) == ("plateau", "surge")
     assert view["consistency"] == "QUORUM" and not view["stale"]
 
 
@@ -238,17 +252,47 @@ class OldSchemaSession:
         Raises:
             ValueError: If the statement reads a review column.
         """
-        if "review_verdict" in cql:
-            raise ValueError("Undefined column name review_verdict")
+        if "review_verdict" in cql or "pickup_stop" in cql:
+            raise ValueError("Undefined column name")
+        return cql
+
+
+class NoRouteSession:
+    """Refuses statements that name the route columns, as a keyspace made before routes does."""
+
+    def prepare(self, cql: str) -> str:
+        """Return the CQL, or fail on a route column.
+
+        Args:
+            cql: The statement.
+
+        Returns:
+            The statement.
+
+        Raises:
+            ValueError: If the statement reads a route column.
+        """
+        if "pickup_stop" in cql:
+            raise ValueError("Undefined column name pickup_stop")
         return cql
 
 
 def test_plans_still_show_on_a_table_without_review_columns() -> None:
-    """Before the review columns are added, plans show with no review."""
+    """Before the review and route columns are added, plans show with neither."""
     view = CassandraAgentSource(OldSchemaSession(), FakeReader()).read("QUORUM", DAY, NOW).to_dict()
 
     [plan] = view["plans"]
     assert [m["review"] for m in plan["moves"]] == [None, None] and not plan["reviewed"]
+    assert [m["truck"] for m in plan["moves"]] == [None, None]
+
+
+def test_plans_keep_their_reviews_on_a_table_without_route_columns() -> None:
+    """Before the route columns are added, plans show their reviews and no trucks."""
+    view = CassandraAgentSource(NoRouteSession(), FakeReader()).read("QUORUM", DAY, NOW).to_dict()
+
+    [plan] = view["plans"]
+    assert plan["moves"][0]["review"]["verdict"] == "keep"
+    assert [m["truck"] for m in plan["moves"]] == [None, None]
 
 
 def test_falls_back_to_one_with_a_stale_marker_and_recovers() -> None:
