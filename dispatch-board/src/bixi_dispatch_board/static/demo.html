@@ -85,7 +85,8 @@
           <ul class="bx-legend bx-legend-row mt-2">
             <li><span class="sw sw-bikes"></span>Out of bikes soon</li>
             <li><span class="sw sw-docks"></span>Out of docks soon</li>
-            <li><span class="sw sw-move"></span>Truck move, in its agent's colour</li>
+            <li><span class="sw sw-move"></span>Truck move</li>
+            <li id="legend-route" hidden><span class="sw sw-route"></span>Route, agent's colour</li>
           </ul>
           <div class="bx-label" id="map-note"></div>
           <div class="bx-label" id="map-basemap"></div>
@@ -137,7 +138,7 @@
       <div class="bx-live-actions">
         <div class="bx-tray" data-tray="agents">
           <div class="bx-do"><span>Click:</span> nothing, or press a move to show it on the map. Read one move's AI reason aloud.</div>
-          <div class="bx-watch">Watch for: the truck moves on the map in each agent's colour, and each move's reason in the list.</div>
+          <div class="bx-watch">Watch for: the truck moves and dashed truck routes on the map, and each move's reason.</div>
         </div>
         <div class="bx-tray" data-tray="shard" hidden>
           <div class="bx-do"><span>Click:</span> Show where they're stored. Empty boxes use the suggested stations.</div>
@@ -755,7 +756,9 @@
     ctx.lineTo(4, size - 4); ctx.closePath(); ctx.fillStyle = "#fff"; ctx.fill();
     if (!mapView.hasImage("bx-arrow")) mapView.addImage("bx-arrow", ctx.getImageData(0, 0, size, size), { sdf: true });
     const empty = { type: "FeatureCollection", features: [] };
-    for (const id of ["bx-stations", "bx-moves", "bx-heads", "bx-labels"]) mapView.addSource(id, { type: "geojson", data: empty });
+    for (const id of ["bx-stations", "bx-moves", "bx-heads", "bx-labels", "bx-routes", "bx-stops"]) {
+      mapView.addSource(id, { type: "geojson", data: empty });
+    }
     mapView.addLayer({ id: "bx-calm", type: "circle", source: "bx-stations", filter: ["!", ["get", "risky"]],
       paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 1.8, 15, 4],
         "circle-color": cssColour("var(--tblr-secondary-color)"), "circle-opacity": 0.6 } });
@@ -767,6 +770,14 @@
     const strong = ["interpolate", ["linear"], ["zoom"], MAP_ZONE_ZOOM - 0.2, 0.25, MAP_ZONE_ZOOM + 0.2, 0.9];
     mapView.bxOpacity = { "": strong, "-minor": faint };
     const kept = ["!", ["get", "dropped"]];
+    // Each truck's route through its stops in order, as a thin dashed line in the colour of the
+    // agent planning it. It fades with its moves: a route with a major move as they do, and the
+    // rest as the minor moves. The picked move's route stands out, with its stops ringed.
+    for (const [suffix, filter, opacity] of [["", ["get", "major"], strong], ["-minor", ["!", ["get", "major"]], faint]]) {
+      mapView.addLayer({ id: "bx-routes" + suffix, type: "line", source: "bx-routes", filter,
+        layout: { "line-join": "round" },
+        paint: { "line-color": ["get", "colour"], "line-width": 2.5, "line-opacity": opacity, "line-dasharray": [1.5, 1.5] } });
+    }
     // Moves the AI review dropped stay as thin dashed lines, so the audience sees what it cut.
     mapView.addLayer({ id: "bx-moves-dropped", type: "line", source: "bx-moves", filter: ["get", "dropped"],
       paint: { "line-color": cssColour("var(--tblr-secondary-color)"), "line-width": 1.5, "line-opacity": 0.6,
@@ -819,6 +830,11 @@
         "circle-color": ["get", "colour"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 } });
     mapView.addLayer({ id: "bx-risky-hit", type: "circle", source: "bx-stations", filter: ["get", "risky"],
       paint: { "circle-radius": 14, "circle-color": "#000", "circle-opacity": 0.01 } });
+    // The picked route's stops ring their stations, so each station keeps its own colour. The
+    // moves list and the move's hover note give each move's stop numbers.
+    mapView.addLayer({ id: "bx-stops", type: "circle", source: "bx-stops", filter: ["==", ["get", "route"], ""],
+      paint: { "circle-radius": 12, "circle-opacity": 0, "circle-stroke-width": 3,
+        "circle-stroke-color": ["get", "colour"] } });
     if (!mapView.bxHover) {
       mapView.bxHover = true;
       const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10, maxWidth: "22rem" });
@@ -857,6 +873,9 @@
     const route = el("div", null, "bx-map-route");
     route.append(el("div", `From ${move.from}`), el("div", `To ${move.to}`));
     note.append(route, el("div", `Planned by the agent on ${move.agent}`, "bx-label small"));
+    if (move.truck !== null && move.truck !== undefined && move.pickup) {
+      note.append(el("div", `Truck ${move.truck + 1}: stop ${move.pickup} to stop ${move.drop} of its route`, "small"));
+    }
     if (move.dropped) note.append(el("div", `Dropped by ${reviewer(move)}`, "text-down fw-semibold small"));
     else if (move.rank) note.append(el("div", `Review: do this ${ordinal(move.rank)}`, "fw-semibold small"));
     if (move.reason) note.append(el("div", App.scrub(move.reason), "bx-label small mt-1"));
@@ -946,6 +965,52 @@
       .flatMap(plan => plan.moves.map(move => ({ ...move, zone: plan.zone, agent: holders[plan.zone] })))
       .filter(move => byId[move.from] && byId[move.to])
       .sort(byReview);
+    // Each truck's stops in route order: a move's pickup and drop say where it sits in them.
+    // Moves the AI review dropped are left out, so a route shows only the moves kept.
+    const routes = {};
+    for (const [rank, move] of planned.entries()) {
+      if ([move.truck, move.pickup_stop, move.drop_stop].some(v => v === null || v === undefined)) continue;
+      if (move.review && move.review.verdict === "drop") continue;
+      const key = `${move.zone}|${move.truck}`;
+      const route = routes[key] || (routes[key] = { key, truck: move.truck, agent: move.agent, stops: [], major: false });
+      route.major = route.major || rank < MAP_MAJOR_MOVES;
+      route.stops[move.pickup_stop] = byId[move.from];
+      route.stops[move.drop_stop] = byId[move.to];
+    }
+    const routeLines = [], stopPoints = [];
+    for (const route of Object.values(routes)) {
+      const colourOf = cssColour(App.colour(route.agent || route.key));
+      route.path = [];
+      // The path follows the stops in route order. Two stops at one station share one ring.
+      const ringed = {};
+      for (const stop of route.stops) {
+        if (!stop) continue;
+        ringed[stop.id] = stop;
+        const last = route.path[route.path.length - 1];
+        if (!last || last[0] !== stop.lon || last[1] !== stop.lat) route.path.push([stop.lon, stop.lat]);
+      }
+      for (const stop of Object.values(ringed)) {
+        stopPoints.push({ type: "Feature", geometry: { type: "Point", coordinates: [stop.lon, stop.lat] },
+          properties: { route: route.key, colour: colourOf } });
+      }
+      // Stops are numbered over the ones kept, and two in a row at one station are one visit, so
+      // they number as one stop, as the path draws them. A station visited again later gets a new
+      // number but keeps its one ring.
+      route.number = {};
+      let count = 0, previous = null;
+      route.stops.forEach((stop, at) => {
+        if (!stop) return;
+        if (stop !== previous) count += 1;
+        route.number[at] = count;
+        previous = stop;
+      });
+      // A route of one pickup and one drop is the move itself, so only longer routes are drawn.
+      route.long = route.stops.filter(Boolean).length > 2 && route.path.length > 1;
+      if (route.long) {
+        routeLines.push({ type: "Feature", geometry: { type: "LineString", coordinates: route.path },
+          properties: { route: route.key, colour: colourOf, major: route.major } });
+      }
+    }
     {
       for (const [rank, move] of planned.entries()) {
         const a = byId[move.from], b = byId[move.to];
@@ -954,11 +1019,17 @@
         const path = arc(a, b);
         const key = `${move.zone}|${move.from}|${move.to}`;
         const review = reviewOf(move);
-        mapMoveList.push({ key, zone: move.zone, bikes: move.bikes, from: a, to: b, agent: move.agent, path, ...review });
+        const route = routes[`${move.zone}|${move.truck}`];
+        const routed = route && route.long && !(move.review && move.review.verdict === "drop") ? {
+          route: route.key, truck: move.truck, routePath: route.path,
+          pickup: route.number[move.pickup_stop], drop: route.number[move.drop_stop],
+        } : {};
+        mapMoveList.push({ key, zone: move.zone, bikes: move.bikes, from: a, to: b, agent: move.agent, path, ...review, ...routed });
         const width = 1.5 + Math.min(4.5, move.bikes / 4);
         const at = Math.round(path.length * 0.78);
         moves.push({ type: "Feature", geometry: { type: "LineString", coordinates: path },
-          properties: { key, colour, width, major, agent, bikes: move.bikes, from: a.name, to: b.name, ...review } });
+          properties: { key, colour, width, major, agent, bikes: move.bikes, from: a.name, to: b.name, ...review,
+            truck: routed.route ? routed.truck : null, pickup: routed.pickup || null, drop: routed.drop || null } });
         heads.push({ type: "Feature", geometry: { type: "Point", coordinates: path[at] },
           properties: { key, colour, major, size: 0.45 + width / 14,
             bearing: bearing(point(path[at - 1]), point(path[at + 1])) } });
@@ -968,10 +1039,14 @@
     }
     const risky = all.filter(s => s.rank <= top).length;
     document.getElementById("map-note").textContent =
-      `${all.length} stations in service, ${risky} at risk, and ${moves.length} truck moves planned.`;
+      `${all.length} stations in service, ${risky} at risk, and ${moves.length} truck moves planned`
+      + (routeLines.length ? `, on ${routeLines.length} truck route${routeLines.length === 1 ? "" : "s"}.` : ".");
+    // The route key shows only while a route of more than two stops is drawn.
+    document.getElementById("legend-route").hidden = !routeLines.length;
     if (!mapLoaded) return;
     // A new snapshot with the same stations at risk and the same moves leaves the map still.
-    const drawn = JSON.stringify([stations.map(f => f.properties), moves.map(f => [f.geometry.coordinates[0], f.properties])]);
+    const drawn = JSON.stringify([stations.map(f => f.properties), moves.map(f => [f.geometry.coordinates[0], f.properties]),
+      routeLines.map(f => f.geometry.coordinates)]);
     if (drawn === mapDrawn) return;
     mapDrawn = drawn;
     const collection = features => ({ type: "FeatureCollection", features });
@@ -979,6 +1054,8 @@
     mapView.getSource("bx-moves").setData(collection(moves));
     mapView.getSource("bx-heads").setData(collection(heads));
     mapView.getSource("bx-labels").setData(collection(labels));
+    mapView.getSource("bx-routes").setData(collection(routeLines));
+    mapView.getSource("bx-stops").setData(collection(stopPoints));
     if (selectedMove && !mapMoveList.some(m => m.key === selectedMove)) selectedMove = null;
     listMoves();
     drawZones(planned, byId);
@@ -1007,6 +1084,7 @@
       const by = el("span", null, "bx-move-by");
       if (move.agent) by.append(nodeMark(move.agent));
       by.append(el("span", move.zone, "bx-label"));
+      if (move.route) by.append(el("span", `Truck ${move.truck + 1} · stops ${move.pickup}→${move.drop}`, "bx-label"));
       button.append(bikes, route, by);
       const who = move.ai ? "AI" : "Rule";
       if (move.dropped) { button.classList.add("dropped"); by.append(el("span", `Dropped by ${who}`, "bx-ai drop")); }
@@ -1027,10 +1105,22 @@
     if (row && !options.fly) row.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "auto" : "smooth" });
     if (!move || !mapView) return;
     if (options.fly) {
-      const lons = move.path.map(p => p[0]), lats = move.path.map(p => p[1]);
-      mapView.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
-        { padding: 90, maxZoom: 15, duration: reducedMotion ? 0 : 900 });
+      // Fits the move's whole route, with padding to suit the map's size. The zone bubbles stay
+      // hidden while a move is picked, so a long route can zoom out past them.
+      const bounds = area => {
+        const lons = area.map(p => p[0]), lats = area.map(p => p[1]);
+        return [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]];
+      };
+      // The zoom buttons sit in the top right, so those sides keep at least their size clear.
+      const side = Math.round(Math.min(90, mapView.getContainer().clientHeight / 6));
+      const buttons = mapView.getContainer().querySelector(".maplibregl-ctrl-top-right");
+      const clear = buttons ? buttons.getBoundingClientRect() : { width: 0, height: 0 };
+      const padding = { top: Math.max(side, Math.round(clear.height) + 12), right: Math.max(side, Math.round(clear.width) + 12),
+        bottom: side, left: side };
+      let camera = mapView.cameraForBounds(bounds(move.route ? move.routePath : move.path), { padding, maxZoom: 15 });
+      if (!camera) return driveTruck(move);
       mapView.once("moveend", () => driveTruck(move));
+      mapView.easeTo({ ...camera, duration: reducedMotion ? 0 : 900 });
     } else {
       driveTruck(move);
     }
@@ -1042,6 +1132,15 @@
     if (!mapLoaded) return;
     const pick = ["==", ["get", "key"], selectedMove || ""];
     mapView.setFilter("bx-moves-picked", pick);
+    const picked = mapMoveList.find(m => m.key === selectedMove);
+    const route = picked && picked.route ? picked.route : "";
+    mapView.setFilter("bx-stops", ["==", ["get", "route"], route]);
+    for (const suffix of ["", "-minor"]) {
+      mapView.setPaintProperty("bx-routes" + suffix, "line-opacity", route
+        ? ["case", ["==", ["get", "route"], route], 0.95, 0.12] : selectedMove ? 0.12 : mapView.bxOpacity[suffix]);
+      mapView.setPaintProperty("bx-routes" + suffix, "line-width",
+        route ? ["case", ["==", ["get", "route"], route], 3, 2.5] : 2.5);
+    }
     mapView.setFilter("bx-moves-picked-glow", pick);
     for (const suffix of ["", "-minor"]) {
       const base = mapView.bxOpacity[suffix];
@@ -1049,6 +1148,7 @@
       mapView.setPaintProperty("bx-moves" + suffix, "line-opacity", opacity);
       mapView.setPaintProperty("bx-heads" + suffix, "icon-opacity", opacity);
     }
+    showZones();
     if (!selectedMove) clearTruck();
   }
   function clearTruck() {
@@ -1062,20 +1162,31 @@
     const truck = el("div", null, "bx-truck");
     truck.innerHTML = '<svg viewBox="0 0 24 16" aria-hidden="true"><path d="M1 2h13v9H1zM14 5h5l4 4v2h-9z"/>'
       + '<circle cx="5" cy="13" r="2"/><circle cx="18" cy="13" r="2"/></svg>';
-    truck.append(el("span", `${move.bikes} bikes`));
-    truckMarker = new maplibregl.Marker({ element: truck }).setLngLat(move.path[0]).addTo(mapView);
-    const last = move.path.length - 1;
-    if (reducedMotion) { truckMarker.setLngLat(move.path[last]); return; }
-    const start = performance.now(), duration = 2600;
+    truck.append(el("span", move.route ? `Truck ${move.truck + 1}` : `${move.bikes} bikes`));
+    // A routed move's truck drives its whole route, stop by stop, and the others drive the move.
+    const path = move.route ? densify(move.routePath) : move.path;
+    truckMarker = new maplibregl.Marker({ element: truck }).setLngLat(path[0]).addTo(mapView);
+    const last = path.length - 1;
+    if (reducedMotion) { truckMarker.setLngLat(path[last]); return; }
+    const start = performance.now(), duration = move.route ? 1800 * (move.routePath.length - 1) : 2600;
     const step = now => {
       const t = Math.min(1, (now - start) / duration);
       const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
       const at = eased * last, i = Math.min(last - 1, Math.floor(at)), f = at - i;
-      const [x1, y1] = move.path[i], [x2, y2] = move.path[i + 1];
+      const [x1, y1] = path[i], [x2, y2] = path[i + 1];
       truckMarker.setLngLat([x1 + (x2 - x1) * f, y1 + (y2 - y1) * f]);
       if (t < 1) truckFrame = requestAnimationFrame(step);
     };
     truckFrame = requestAnimationFrame(step);
+  }
+  // Straight legs between a route's stops, in even steps, so the truck keeps one speed per leg.
+  function densify(stops, steps = 24) {
+    const out = [stops[0]];
+    for (let i = 1; i < stops.length; i++) {
+      const [x1, y1] = stops[i - 1], [x2, y2] = stops[i];
+      for (let k = 1; k <= steps; k++) out.push([x1 + (x2 - x1) * k / steps, y1 + (y2 - y1) * k / steps]);
+    }
+    return out;
   }
   // One bubble per zone at the city view: its moves, bikes and the agent holding it, and
   // dashed lines for the trades between zones.
@@ -1130,9 +1241,11 @@
     mapView.getSource("bx-trades").setData({ type: "FeatureCollection", features: trades });
     showZones();
   }
+  // The bubbles and trades give way while a move is picked, so a long route can show whole.
   function showZones() {
-    const on = mapView.getZoom() < MAP_ZONE_ZOOM;
+    const on = mapView.getZoom() < MAP_ZONE_ZOOM && !selectedMove;
     document.getElementById("map").classList.toggle("bx-zones-on", on);
+    for (const id of ["bx-trades", "bx-trades-hit"]) mapView.setLayoutProperty(id, "visibility", selectedMove ? "none" : "visible");
   }
   function resizeMap() {
     if (mapView) requestAnimationFrame(() => mapView.resize());
@@ -1234,9 +1347,11 @@
       : [el("div", "No trades in the last 20 minutes.", "bx-label")]));
     const anomalies = view.anomalies || [];
     document.getElementById("w-verdicts").replaceChildren(...(view.anomalies === null ? [el("div", "Can't be read right now.", "bx-label")]
-      : anomalies.length ? anomalies.slice(0, 1).map(a => feedItem(`${stationName(a.station_id)}: ${a.kind}`,
-        `${App.scrub(a.reason || "")} (${a.llm ? modelName(a.model) : "rules only"})`))
-      : [el("div", "No broken stations found today.", "bx-label")]));
+      : anomalies.length ? anomalies.slice(0, 1).map(a => feedItem(
+        a.zone ? `Zone ${a.zone}: ${a.kind === "surge" ? "demand surge" : a.kind === "event" ? "event nearby" : a.kind}`
+          : `${stationName(a.station_id)}: ${a.kind}`,
+        `${App.scrub(a.reason || "")} (${a.llm ? modelName(a.model) : "rules only"})`, a.zone ? holders[a.zone] : null))
+      : [el("div", "No anomalies found today.", "bx-label")]));
   }
   // "hosted:google/gemini-3.5-flash-lite" reads as "gemini-3.5-flash-lite".
   function modelName(model) {

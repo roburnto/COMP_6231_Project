@@ -456,6 +456,7 @@ On 2026-12-03 truck routes and zone anomalies were added, for the live agents an
 - One shared router gives a zone's moves to its trucks. `AGENT_MOVES_PER_TRUCK=1`, the default, keeps one pickup and one drop per trip. With more, a truck may chain stops, within its capacity and `AGENT_ROUTE_MAX_MINUTES`, only when that serves stations sooner. Stored moves gain `truck`, `pickup_stop` and `drop_stop` in `dispatch_plans`. Live, trucks are not tracked, so each cycle starts with every truck free, and moves left out are not stored.
 - Zone anomalies, off unless `AGENT_ZONE_ALERTS=true`: a known event from a built-in 2026 list, or a demand surge against a snapshot 10 minutes old, leaving out stations a truck move touched. The model then chooses how early the zone acts (risk threshold times 1, 2 or 3), and each answer goes to `station_anomalies` as `zone:<zone>`. In the replay this is the `agents-ai-orchestrated` policy.
 - The evaluation gained named groups of windows (`EVAL_WINDOWS`: mornings, event afternoons and fireworks nights), a forecast holdout (`EVAL_FORECAST_TEST_START`) and chaining for every policy (`EVAL_MOVES_PER_TRUCK`). No run has used them yet, and nothing is deployed to the nodes.
+- The demo console draws each truck route with more than two stops as a dashed line through them, lists such a move's truck and stops, and names a zone anomaly by its zone. Checked only in unit tests and with stub data in a browser.
 
 The precision check is still to do.
 
