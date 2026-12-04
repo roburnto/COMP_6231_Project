@@ -26,6 +26,9 @@ bixi-judge-anomalies = "bixi_dispatch_agents.__main__:judge_anomalies"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"bixi_dispatch_agents.events" = ["*.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 

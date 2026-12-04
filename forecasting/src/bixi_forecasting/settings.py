@@ -31,6 +31,34 @@ def _positive_int(env: Mapping[str, str], name: str, default: int) -> int:
     return value
 
 
+def _ranges(value: str) -> tuple[tuple[datetime, datetime], ...]:
+    """Read forecast ranges such as 2026-08-18T06:00/2026-08-18T10:00,2026-08-20T06:00/...
+
+    Args:
+        value: Comma-separated ranges, each a start and an end joined by "/".
+
+    Returns:
+        The ranges, empty when the value is blank.
+
+    Raises:
+        ValueError: If a range is malformed or ends at or before its start.
+    """
+    ranges = []
+    for part in filter(None, (piece.strip() for piece in value.split(","))):
+        start, separator, end = part.partition("/")
+        if not separator:
+            raise ValueError(f"FORECAST_RANGES needs start/end, got {part}")
+        first, last = datetime.fromisoformat(start), datetime.fromisoformat(end)
+        if first.tzinfo or last.tzinfo:
+            raise ValueError(
+                f"FORECAST_RANGES takes Montreal local times with no offset, got {part}"
+            )
+        if last <= first:
+            raise ValueError(f"FORECAST_RANGES has an empty range, {part}")
+        ranges.append((first, last))
+    return tuple(ranges)
+
+
 @dataclass(frozen=True)
 class ForecastSettings:
     """Configuration for one training and forecasting run.
@@ -53,6 +81,11 @@ class ForecastSettings:
         max_failures: Worker group failures tolerated before the run gives up.
         window_start: First forecast hour as Montreal local time, or None for now.
         window_hours: Hours to forecast for each station.
+        ranges: Montreal local start and end of each range to forecast instead of the
+            window, such as the replayed windows, or empty to use the window.
+        write_batch_rows: Forecast rows sent to Cassandra before waiting for them.
+        write_concurrency: Forecast writes in flight.
+        write_retries: Times a batch's failed forecast writes are sent again.
         deployment: "one-device" or "laptops", recorded in the report.
         results_dir: Folder for the JSON report.
     """
@@ -72,6 +105,10 @@ class ForecastSettings:
     max_failures: int
     window_start: datetime | None
     window_hours: int
+    ranges: tuple[tuple[datetime, datetime], ...]
+    write_batch_rows: int
+    write_concurrency: int
+    write_retries: int
     deployment: str
     results_dir: Path
 
@@ -95,6 +132,9 @@ class ForecastSettings:
         max_failures = int(env.get("FORECAST_MAX_FAILURES", "3"))
         if max_failures < 0:
             raise ValueError(f"FORECAST_MAX_FAILURES must not be negative, got {max_failures}")
+        write_retries = int(env.get("FORECAST_WRITE_RETRIES", "5"))
+        if write_retries < 0:
+            raise ValueError(f"FORECAST_WRITE_RETRIES must not be negative, got {write_retries}")
         window_start = env.get("FORECAST_WINDOW_START")
         return cls(
             cassandra=CassandraConfig(
@@ -122,6 +162,10 @@ class ForecastSettings:
             max_failures=max_failures,
             window_start=datetime.fromisoformat(window_start) if window_start else None,
             window_hours=_positive_int(env, "FORECAST_WINDOW_HOURS", 24),
+            ranges=_ranges(env.get("FORECAST_RANGES", "")),
+            write_batch_rows=_positive_int(env, "FORECAST_WRITE_BATCH_ROWS", 2_000),
+            write_concurrency=_positive_int(env, "FORECAST_WRITE_CONCURRENCY", 16),
+            write_retries=write_retries,
             deployment=deployment,
             results_dir=Path(env.get("RESULTS_DIR", "results/task-3")),
         )

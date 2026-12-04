@@ -136,3 +136,22 @@ def test_reports_what_the_zone_leaves_short_and_spare() -> None:
         ("far", "bikes", 6),
         ("rich", "bikes", 5),
     ]
+
+
+def test_a_higher_threshold_for_one_cycle_acts_on_more_stations() -> None:
+    """A threshold given to plan replaces the usual one for that cycle only."""
+    stations = (
+        Station("low", "Low", "Ville-Marie", 45.500, -73.57),
+        Station("rich", "Rich", "Ville-Marie", 45.501, -73.57),
+    )
+    statuses = {
+        "low": StationStatus(5, 15, True, True, True, None),
+        "rich": StationStatus(15, 5, True, True, True, None),
+    }
+    planner = MovePlanner(truck_capacity=20, trucks=2, risk_threshold=3, max_move_m=5000)
+
+    usual = planner.plan(stations, statuses, {})
+    early = planner.plan(stations, statuses, {}, 6)
+
+    assert usual.moves == ()
+    assert [(m.from_station_id, m.to_station_id) for m in early.moves] == [("rich", "low")]

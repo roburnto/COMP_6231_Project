@@ -129,12 +129,19 @@ CREATE TABLE IF NOT EXISTS dispatch_plans (
   review_model text,
   reviewed_at timestamp,
   review_consistency text,
+  truck int,
+  pickup_stop int,
+  drop_stop int,
   PRIMARY KEY ((zone, day), planned_at, move_id)
 ) WITH CLUSTERING ORDER BY (planned_at DESC, move_id ASC);
 
 -- Adds the review columns to a table created before they existed.
 ALTER TABLE dispatch_plans ADD IF NOT EXISTS (review_verdict text, review_rank int,
   review_reason text, review_model text, reviewed_at timestamp, review_consistency text);
+
+-- Adds each move's truck and the positions of its pickup and drop in that truck's route, from
+-- the router shared by the live agents and the replay. Empty for awarded contract-net moves.
+ALTER TABLE dispatch_plans ADD IF NOT EXISTS (truck int, pickup_stop int, drop_stop int);
 
 -- Stations the anomaly agent flags as broken rather than busy. llm is false when the rules
 -- alone reported it, and model names the model that decided and where it ran, local or hosted.

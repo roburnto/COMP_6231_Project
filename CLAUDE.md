@@ -452,6 +452,15 @@ On 2026-12-03 the replay scorer gained the evaluations the design review asked f
 
 On 2026-12-03 the replay's trucks became more realistic, checked only in unit tests: a move's bikes leave its origin when the truck loads them, after half the handling time, bikes that find no free dock go back, and each truck drives empty from its last drop to its next pickup. The replay then stopped failed trips from creating or losing bikes (#116): a failed rental drops that trip's return, and a failed return docks at the nearest free dock. Trips crossing the window's edges still add or remove bikes. The first evaluation run on the PC that day predates this, so its numbers are provisional until the replays are rerun.
 
+On 2026-12-03 truck routes and zone anomalies were added, for the live agents and the replay alike, checked only in unit tests:
+
+- One shared router gives a zone's moves to its trucks. `AGENT_MOVES_PER_TRUCK=1`, the default, keeps one pickup and one drop per trip. With more, a truck may chain stops, within its capacity and `AGENT_ROUTE_MAX_MINUTES`, only when that serves stations sooner. Stored moves gain `truck`, `pickup_stop` and `drop_stop` in `dispatch_plans`. Live, trucks are not tracked, so each cycle starts with every truck free, and moves left out are not stored.
+- Zone anomalies, off unless `AGENT_ZONE_ALERTS=true`: a known event from a built-in 2026 list, or a demand surge against a snapshot 10 minutes old, leaving out stations a truck move touched. The model then chooses how early the zone acts (risk threshold times 1, 2 or 3), and each answer goes to `station_anomalies` as `zone:<zone>`. In the replay this is the `agents-ai-orchestrated` policy.
+- The evaluation gained named groups of windows (`EVAL_WINDOWS`: mornings, event afternoons and fireworks nights), a forecast holdout (`EVAL_FORECAST_TEST_START`) and chaining for every policy (`EVAL_MOVES_PER_TRUCK`). No run has used them yet, and nothing is deployed to the nodes.
+- The demo console draws each truck route with more than two stops as a dashed line through them, lists such a move's truck and stops, and names a zone anomaly by its zone. Checked only in unit tests and with stub data in a browser.
+
+On 2026-12-04 the first final evaluation run on the PC failed while writing forecasts (#127). Training finished, but `run.sh` forecast every hour from the first replayed day to the last, 2,304 hours and about 2.5 million station-hours, and the write ran out of memory and timed out. Forecasting now takes `FORECAST_RANGES`, and `run.sh` passes only the replayed windows' hours, 100 hours and about 108,000 rows for the default groups (1,082 stations, as in `results/task-3/training-20261202T222735Z.json`), since the replay reads only the hours its window covers. Rows are written in batches of 2,000 with 16 in flight, and a batch's timed-out rows are retried up to 5 times with a doubling pause. `EVAL_FORECAST` (`--forecast`) trains and forecasts again while `--no-load` reuses the loaded trips and start state. Checked only in unit tests.
+
 The precision check is still to do.
 
 ### Shared by All Tasks

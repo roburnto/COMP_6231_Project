@@ -39,3 +39,15 @@ def test_calendar_slots_combine_weekday_and_hour() -> None:
     assert calendar.position(start + 3_600) == 1
     assert calendar.position(start + 2 * 3_600) is None
     assert calendar.position(start + 60) is None
+
+
+def test_calendar_of_chosen_hours_sorts_drops_repeats_and_finds_positions() -> None:
+    """Hours that are not consecutive keep their own fields and positions."""
+    start = int(datetime(2026, 8, 3, 21, tzinfo=UTC).timestamp())
+    later = start + 30 * 3_600
+    calendar = HourCalendar.of_hours([later, start, later])
+
+    assert calendar.hours.tolist() == [start, later]
+    assert calendar.slots.tolist() == [17, 24 + 23]
+    assert calendar.position(later) == 1
+    assert calendar.position(start + 3_600) is None

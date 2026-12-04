@@ -30,6 +30,10 @@ def test_defaults_train_to_july_2026_and_test_on_august() -> None:
     assert settings.cassandra.contact_points == ("cassandra-1", "cassandra-2")
     assert settings.window_start is None
     assert settings.window_hours == 24
+    assert settings.ranges == ()
+    assert settings.write_batch_rows == 2_000
+    assert settings.write_concurrency == 16
+    assert settings.write_retries == 5
     assert settings.deployment == "one-device"
 
 
@@ -86,3 +90,34 @@ def test_report_is_written_as_one_json_file(tmp_path: Path) -> None:
     assert written["forecast"]["rows_written"] == 48
     assert written["split"]["test_start"] == "2026-08-01T04:00:00+00:00"
     assert written["targets"]["departures"]["winner"] == "lightgbm"
+
+
+def test_forecast_ranges_are_read_as_local_starts_and_ends() -> None:
+    """Each comma-separated range is a start and an end joined by a slash."""
+    settings = ForecastSettings.from_env(
+        {
+            **ENV,
+            "FORECAST_RANGES": "2026-08-18T06:00/2026-08-18T10:00,"
+            " 2026-07-02T19:00/2026-07-02T23:59",
+        }
+    )
+
+    assert settings.ranges == (
+        (datetime(2026, 8, 18, 6), datetime(2026, 8, 18, 10)),
+        (datetime(2026, 7, 2, 19), datetime(2026, 7, 2, 23, 59)),
+    )
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "2026-08-18T06:00",
+        "2026-08-18T10:00/2026-08-18T06:00",
+        "x/y",
+        "2026-08-18T06:00/2026-08-18T10:00+00:00",
+    ],
+)
+def test_malformed_forecast_ranges_are_refused(value: str) -> None:
+    """A range without an end, ending before it starts, with an offset, or not a date stops."""
+    with pytest.raises(ValueError):
+        ForecastSettings.from_env({**ENV, "FORECAST_RANGES": value})
