@@ -23,8 +23,8 @@ INSTRUCTIONS = (
     "dispatcher, in plain words, naming the zones. Each bid says how many bikes or docks its "
     "station has now and how they will change this hour, and how many truck trips its zone "
     "has left this cycle: a bid from a zone with no trip left only moves when one frees up, "
-    "and a bid that takes bikes from a station about to empty trades one shortage for another."
-    + SCORING_GOALS
+    "and a bid that takes bikes from a station about to empty trades one shortage for another. "
+    "A bidding zone's own agent may say why it offers what it does; weigh that too." + SCORING_GOALS
 )
 
 
@@ -101,6 +101,8 @@ class AskerTradeAdvisor:
                 f"; that station has {bid.source_bikes} bikes and {bid.source_docks} free "
                 f"docks now, {net:+.1f} bikes expected this hour"
             )
+        if bid.reason and bid.offered_by not in (None, "rules"):
+            line += f"; zone {bid.bidder} says: {bid.reason}"
         if bid.spare_trips is not None:
             line += (
                 f"; zone {bid.bidder} has {bid.spare_trips} truck trips left this cycle"

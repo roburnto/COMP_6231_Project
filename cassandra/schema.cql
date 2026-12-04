@@ -182,7 +182,8 @@ CREATE TABLE IF NOT EXISTS node_registry (
 -- the zone short at station_id, kind is "bikes" or "docks", and awarded_to and awarded_at are
 -- set by a lightweight transaction, with award_reason saying why that bid won and award_model
 -- naming the model that chose it, or "rules" if the nearest-bid rule chose. Each other row is one zone's bid from bid_station_id, with
--- bid_cost in metres. Every row expires with the tender TTL.
+-- bid_cost in metres, and bid_reason and bid_model saying why it offers that much and who set
+-- it. Every row expires with the tender TTL.
 -- Partitions are a Montreal day and a 10-minute bucket of that day (0 to 143) from posted_at,
 -- and agents read only the buckets a live tender can be in. One partition per day collected
 -- more tombstones from expired rows than Cassandra lets one read scan (100,000), so every read
@@ -207,6 +208,8 @@ CREATE TABLE IF NOT EXISTS dispatch_tenders (
   bid_source_bikes int,
   bid_source_docks int,
   bid_source_net double,
+  bid_reason text,
+  bid_model text,
   awarded_to text,
   awarded_at timestamp,
   award_reason text,
@@ -223,6 +226,10 @@ ALTER TABLE dispatch_tenders ADD IF NOT EXISTS (award_reason text, award_model t
 -- bikes, free docks and forecast net change this hour, to a table created before them.
 ALTER TABLE dispatch_tenders ADD IF NOT EXISTS (bid_spare_trips int, bid_source_bikes int,
   bid_source_docks int, bid_source_net double);
+
+-- Adds why a bidder offered what it did, and the model that set its offer, or "rules" for the
+-- hold-back rule, to a table created before them.
+ALTER TABLE dispatch_tenders ADD IF NOT EXISTS (bid_reason text, bid_model text);
 
 -- Each agent's use of the model on one Montreal day, rewritten every few seconds, so any
 -- node's board can show calls per minute, tokens, latency, cost and how often the rules

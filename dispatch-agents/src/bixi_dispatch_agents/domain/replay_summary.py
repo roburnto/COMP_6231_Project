@@ -32,6 +32,11 @@ COMPARISONS = (
     # Against the rules' loans, so a gain shows the model chose better, not that it had more
     # trucks.
     ("agents-ai-loans", "agents-loans"),
+    ("agents-holdback", "agents"),
+    # Against the hold-back rule with the same model winner picks, so a gain shows judgment.
+    ("agents-ai-bids", "agents-ai-trades-holdback"),
+    ("agents-ai-bids", "agents-ai-trades"),
+    ("agents-ai-bids", "agents"),
     # Every model role together, as the live nodes run them, against the agents alone.
     ("agents-live", "agents"),
 )

@@ -100,6 +100,27 @@ def test_truck_loans_default_to_model_and_must_name_a_mode() -> None:
         AgentSettings.from_env(env | {"AGENT_TRUCK_LOANS": "yes"})
 
 
+def test_bid_advice_defaults_to_model_with_half_held_back_by_rule() -> None:
+    """AGENT_BID_ADVICE defaults to model, and the hold-back share is a percentage."""
+    env = {"CASSANDRA_CONTACT_POINTS": "a"}
+
+    plain = AgentSettings.from_env(env)
+    assert (plain.bid_advice, plain.bid_hold_back_percent, plain.bid_advice_minutes) == (
+        "model",
+        50,
+        10,
+    )
+    tuned = AgentSettings.from_env(
+        env | {"AGENT_BID_ADVICE": "Rules", "AGENT_BID_HOLD_BACK_PERCENT": "0"}
+    )
+    assert (tuned.bid_advice, tuned.bid_hold_back_percent) == ("rules", 0)
+    with pytest.raises(ValueError, match="AGENT_BID_ADVICE"):
+        AgentSettings.from_env(env | {"AGENT_BID_ADVICE": "yes"})
+    for bad in ("101", "-1", "half"):
+        with pytest.raises(ValueError, match="AGENT_BID_HOLD_BACK_PERCENT"):
+            AgentSettings.from_env(env | {"AGENT_BID_HOLD_BACK_PERCENT": bad})
+
+
 def test_zone_alerts_and_chained_routes_are_on_unless_turned_off() -> None:
     """What was evaluated runs live by default: zone anomalies on, three moves per truck."""
     env = {"CASSANDRA_CONTACT_POINTS": "a"}

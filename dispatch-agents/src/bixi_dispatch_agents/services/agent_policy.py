@@ -256,15 +256,17 @@ class AgentPolicy:
         return 0 if self._loans is None else self._loans.loaned
 
     def decisions(self) -> dict[str, list[dict[str, Any]]]:
-        """Decisions with their reasons: reviews and alerts by a model, every trade and loan.
+        """Decisions with reasons: reviews, alerts and offers by a model, every trade and loan.
 
         Returns:
-            Lists by kind (review, trade, alert, loan), each at most MAX_DECISIONS long, with
+            Lists by kind (review, trade, alert, loan, bid), each at most MAX_DECISIONS long, with
             empty kinds left out.
         """
         kept = {kind: list(items) for kind, items in self._decisions.items() if items}
         if self._loans is not None and self._loans.decisions:
             kept["loan"] = self._loans.decisions[:MAX_DECISIONS]
+        if self._net.bid_decisions:
+            kept["bid"] = self._net.bid_decisions[:MAX_DECISIONS]
         return kept
 
     @staticmethod
