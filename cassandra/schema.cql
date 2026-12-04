@@ -203,6 +203,10 @@ CREATE TABLE IF NOT EXISTS dispatch_tenders (
   bid_station_id text,
   bid_bikes int,
   bid_cost double,
+  bid_spare_trips int,
+  bid_source_bikes int,
+  bid_source_docks int,
+  bid_source_net double,
   awarded_to text,
   awarded_at timestamp,
   award_reason text,
@@ -214,6 +218,11 @@ CREATE TABLE IF NOT EXISTS dispatch_tenders (
 
 -- Adds the award's reason and model to a table created before they existed.
 ALTER TABLE dispatch_tenders ADD IF NOT EXISTS (award_reason text, award_model text);
+
+-- Adds what a bid tells the awarding agent: its zone's truck trips left, and its station's
+-- bikes, free docks and forecast net change this hour, to a table created before them.
+ALTER TABLE dispatch_tenders ADD IF NOT EXISTS (bid_spare_trips int, bid_source_bikes int,
+  bid_source_docks int, bid_source_net double);
 
 -- Each agent's use of the model on one Montreal day, rewritten every few seconds, so any
 -- node's board can show calls per minute, tokens, latency, cost and how often the rules
@@ -241,3 +250,37 @@ CREATE TABLE IF NOT EXISTS agent_ai_metrics (
   fallback_reasons map<text, int>,
   PRIMARY KEY ((day), agent)
 );
+
+-- Truck loans between zones, one row per truck lent for one UTC hour. A loan is claimed with a
+-- lightweight transaction (INSERT ... IF NOT EXISTS) on (hour, lender, slot), so the same
+-- truck is never lent twice. A lender with N trucks lends at most slots 0 to N - 2, so it
+-- always keeps one. borrower is the zone that uses the truck until the hour ends, reason says
+-- why, and model names the model that chose the lender, or "rules". Every row expires with the
+-- hour, so the partition is read only while the hour lasts and is then dropped whole.
+CREATE TABLE IF NOT EXISTS truck_loans (
+  hour timestamp,
+  lender text,
+  slot int,
+  borrower text,
+  reason text,
+  model text,
+  loaned_at timestamp,
+  PRIMARY KEY ((hour), lender, slot)
+) WITH gc_grace_seconds = 3600
+  AND compaction = {'class': 'TimeWindowCompactionStrategy',
+    'compaction_window_unit': 'HOURS', 'compaction_window_size': 1};
+
+-- What each zone's holder last saw of its zone in one UTC hour, rewritten every cycle, so the
+-- holder of another zone short of trucks can pick a lender: the zone's trucks this hour, its
+-- stations at risk, and the stations its own moves left short (unserved). Expires with the hour.
+CREATE TABLE IF NOT EXISTS zone_needs (
+  hour timestamp,
+  zone text,
+  trucks int,
+  at_risk int,
+  unserved int,
+  reported_at timestamp,
+  PRIMARY KEY ((hour), zone)
+) WITH gc_grace_seconds = 3600
+  AND compaction = {'class': 'TimeWindowCompactionStrategy',
+    'compaction_window_unit': 'HOURS', 'compaction_window_size': 1};

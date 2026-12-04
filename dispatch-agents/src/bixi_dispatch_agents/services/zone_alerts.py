@@ -14,11 +14,13 @@ from bixi_dispatch_agents.domain.city_event import CityEvent
 from bixi_dispatch_agents.domain.model_choice import ModelChoice
 from bixi_dispatch_agents.domain.model_option import ModelOption
 from bixi_dispatch_agents.domain.planned_move import PlannedMove
+from bixi_dispatch_agents.domain.station_balance import BIKES, DOCKS
 from bixi_dispatch_agents.domain.zone_advice import ZoneAdvice
 from bixi_dispatch_agents.domain.zone_anomaly import EVENT, SURGE, ZoneAnomaly
 from bixi_dispatch_agents.domain.zone_snapshot import ZoneSnapshot
 from bixi_dispatch_agents.ports.option_asker import OptionAsker
 from bixi_dispatch_agents.ports.work_queue import WorkQueue
+from bixi_dispatch_agents.services.model_asker import SCORING_GOALS
 from bixi_dispatch_agents.services.move_planner import MovePlanner
 
 logger = logging.getLogger(__name__)
@@ -35,7 +37,11 @@ INSTRUCTIONS = (
     "is happening in this zone: a known event nearby, or stations emptying or filling much "
     "faster than the forecast. Choose how early the planner should act. Acting earlier "
     "protects stations near crowds, but spends trucks on stations that may not need them. "
-    "Write the reason for a dispatcher, in plain words."
+    "Write the reason for a dispatcher, in plain words. The facts give the zone's trucks and "
+    "the truck trips it can still make this cycle, and how many stations are at risk of "
+    "emptying and of filling at each level. Acting earlier only helps if a truck is free to "
+    "act on it, so with no trip to spare an earlier level mostly reorders the same work."
+    + SCORING_GOALS
 )
 
 
@@ -176,6 +182,9 @@ class ZoneAlerts:
         statuses: Mapping[str, StationStatus],
         forecasts: Mapping[str, DemandForecast],
         now: datetime,
+        trucks: int | None = None,
+        trips: int | None = None,
+        busy: int | None = None,
     ) -> tuple[int, ModelChoice | None]:
         """The risk threshold the zone plans with this cycle.
 
@@ -184,6 +193,9 @@ class ZoneAlerts:
             statuses: Its stations' state.
             forecasts: Its stations' forecasts for the hour.
             now: UTC time of the cycle.
+            trucks: Trucks the zone has this cycle, or None if unknown.
+            trips: Truck trips it can still start this cycle, or None if unknown.
+            busy: Its trucks still on a route, or None if not tracked, as live.
 
         Returns:
             The threshold, and the model's choice behind it, or None for the usual one.
@@ -199,7 +211,7 @@ class ZoneAlerts:
                 self.raised.append(anomaly)
         assert advice is not None
         if not fresh:
-            self._submit(anomaly, advice, statuses, forecasts)
+            self._submit(anomaly, advice, statuses, forecasts, trucks, trips, busy)
         with self._lock:
             choice = advice.choice
         if choice is None:
@@ -266,6 +278,9 @@ class ZoneAlerts:
         advice: ZoneAdvice,
         statuses: Mapping[str, StationStatus],
         forecasts: Mapping[str, DemandForecast],
+        trucks: int | None = None,
+        trips: int | None = None,
+        busy: int | None = None,
     ) -> None:
         """Ask the model for the zone's level on the queue.
 
@@ -274,6 +289,9 @@ class ZoneAlerts:
             advice: Where the answer goes.
             statuses: The zone's stations' state.
             forecasts: Their forecasts for the hour.
+            trucks: Trucks the zone has this cycle, or None if unknown.
+            trips: Truck trips it can still start this cycle, or None if unknown.
+            busy: Its trucks still on a route, or None if not tracked.
         """
         asker = self._asker
         assert asker is not None and self._queue is not None
@@ -292,6 +310,16 @@ class ZoneAlerts:
             )
             for factor in LEVELS.values()
         }
+        emptying = {
+            factor: sum(
+                1
+                for station_id, status in statuses.items()
+                if _projected_low(
+                    status, forecasts.get(station_id), self._threshold * factor, BIKES
+                )
+            )
+            for factor in LEVELS.values()
+        }
         facts = {
             "zone": anomaly.zone,
             "kind": anomaly.kind,
@@ -300,7 +328,19 @@ class ZoneAlerts:
             "stations_at_risk_by_level": {
                 level: at_risk[factor] for level, factor in LEVELS.items()
             },
+            "stations_emptying_by_level": {
+                level: emptying[factor] for level, factor in LEVELS.items()
+            },
+            "stations_filling_by_level": {
+                level: at_risk[factor] - emptying[factor] for level, factor in LEVELS.items()
+            },
         }
+        if trucks is not None:
+            facts["trucks"] = trucks
+        if trips is not None:
+            facts["truck_trips_this_cycle"] = trips
+        if busy is not None:
+            facts["trucks_busy"] = busy
 
         def ask() -> None:
             """Ask the model and keep its answer for this and later cycles."""
@@ -329,13 +369,19 @@ class ZoneAlerts:
                 advice.done = True
 
 
-def _projected_low(status: StationStatus, forecast: DemandForecast | None, threshold: int) -> bool:
+def _projected_low(
+    status: StationStatus,
+    forecast: DemandForecast | None,
+    threshold: int,
+    kind: str | None = None,
+) -> bool:
     """Whether a station is projected below a threshold of bikes or docks within the hour.
 
     Args:
         status: Its state.
         forecast: Its forecast for the hour, or None.
         threshold: The threshold.
+        kind: "bikes" to look only at emptying, "docks" only at filling, or None for both.
 
     Returns:
         True if it would count as at risk at that threshold.
@@ -343,4 +389,10 @@ def _projected_low(status: StationStatus, forecast: DemandForecast | None, thres
     if not status.in_service:
         return False
     net = 0.0 if forecast is None else forecast.arrivals - forecast.departures
-    return status.bikes_available + net < threshold or status.docks_available - net < threshold
+    empty = status.bikes_available + net < threshold
+    full = status.docks_available - net < threshold
+    if kind == BIKES:
+        return empty
+    if kind == DOCKS:
+        return full
+    return empty or full

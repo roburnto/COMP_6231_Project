@@ -2,7 +2,7 @@
 
 from collections import Counter, defaultdict
 from collections.abc import Mapping
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from bixi_common.domain.station import Station
 from bixi_common.domain.station_status import StationStatus
@@ -41,6 +41,9 @@ class ReplaySimulator:
     find no dock there either stay on the truck and are counted as stranded, so no bike is
     lost. Stranded bikes are never unloaded later, and the truck takes its next route as if it
     were empty. Distances are straight lines.
+
+    A policy that lends trucks between zones (one with loans_now) moves each lent truck from
+    its zone to the borrower's for as long as the loan holds, so the total fleet never grows.
     """
 
     def __init__(
@@ -109,9 +112,13 @@ class ReplaySimulator:
             self._load(counts, runs, minute, by_id)
             if minute % self._cycle == 0:
                 now = replay.start_at + timedelta(minutes=minute)
+                owned = self._owned(policy, now, trucks)
+                # Each zone's free trucks, by home zone and index, with where each last stopped.
                 free = {
                     zone: [
-                        (i, trucks[zone][i]) for i in range(self._trucks) if (zone, i) not in busy
+                        (home, i, trucks[home][i])
+                        for home, i in owned[zone]
+                        if (home, i) not in busy
                     ]
                     for zone in trucks
                 }
@@ -127,17 +134,22 @@ class ReplaySimulator:
                     else:
                         by_zone[zone].append(move)
                 for zone, moves in by_zone.items():
-                    routes, left = self._router.route(moves, free.get(zone, []), by_id)
+                    # The router numbers the zone's free trucks, borrowed ones included, from 0.
+                    local = free.get(zone, [])
+                    routes, left = self._router.route(
+                        moves, [(k, pos) for k, (_, _, pos) in enumerate(local)], by_id
+                    )
                     for move in left:
                         self._drop(move, tally)
                     for route in routes:
-                        busy.add((zone, route.truck))
+                        home, index, _ = local[route.truck]
+                        busy.add((home, index))
                         tally["empty_drive"] += route.drive_minutes
                         tally["chained"] += len(route.stops) > 2
                         first = route.stops[0]
                         run = TruckRun(
-                            zone=zone,
-                            truck=route.truck,
+                            zone=home,
+                            truck=index,
                             stops=route.stops,
                             next_stop=0,
                             next_at=minute + route.drive_minutes + self._router.before(first),
@@ -196,6 +208,34 @@ class ReplaySimulator:
             dropped_trades=tally["dropped_trades"],
             chained_routes=tally["chained"],
         )
+
+    def _owned(
+        self, policy: DispatchPolicy, now: datetime, trucks: Mapping[str, list[str | None]]
+    ) -> dict[str, list[tuple[str, int]]]:
+        """Which trucks each zone uses this cycle, after the policy's loans.
+
+        A loan of slot s takes the lender's truck counted from its last, so a lender keeps its
+        first trucks. A lent truck still on its own zone's route joins the borrower once free.
+
+        Args:
+            policy: The policy, which may lend trucks between zones.
+            now: UTC time of the cycle.
+            trucks: Each zone's trucks, by home zone.
+
+        Returns:
+            Each zone's trucks, as home zone and index.
+        """
+        owned = {zone: [(zone, i) for i in range(self._trucks)] for zone in trucks}
+        loans_now = getattr(policy, "loans_now", None)
+        if loans_now is None:
+            return owned
+        for loan in sorted(loans_now(now), key=lambda loan: (loan.lender, loan.slot)):
+            truck = (loan.lender, self._trucks - 1 - loan.slot)
+            if loan.borrower not in owned or truck not in owned.get(loan.lender, []):
+                continue
+            owned[loan.lender].remove(truck)
+            owned[loan.borrower].append(truck)
+        return owned
 
     @staticmethod
     def _due(run: TruckRun, minute: int, pickup: bool) -> bool:

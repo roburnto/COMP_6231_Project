@@ -1,6 +1,7 @@
 """How one dispatch policy did over a replayed window."""
 
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from typing import Any
 
 
@@ -33,6 +34,9 @@ class PolicyResult:
             longer short when the award came.
         chained_routes: Routes with more than one move, so more than two stops.
         zone_alerts: Zone anomalies, known events or demand surges, the model was asked about.
+        truck_loans: Trucks lent between zones for an hour.
+        decisions: Decisions with their reasons, by kind (review, trade, alert, loan), so
+            a model's reasons can be quoted.
     """
 
     policy: str
@@ -56,6 +60,8 @@ class PolicyResult:
     stale_trades: int = 0
     chained_routes: int = 0
     zone_alerts: int = 0
+    truck_loans: int = 0
+    decisions: Mapping[str, Sequence[Mapping[str, Any]]] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the result to JSON-compatible values.
@@ -83,6 +89,8 @@ class PolicyResult:
             "stale_trades": self.stale_trades,
             "chained_routes": self.chained_routes,
             "zone_alerts": self.zone_alerts,
+            "truck_loans": self.truck_loans,
+            "decisions": {kind: [dict(d) for d in items] for kind, items in self.decisions.items()},
             "empty_series": list(self.empty_series),
             "full_series": list(self.full_series),
         }

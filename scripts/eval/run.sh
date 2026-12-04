@@ -15,7 +15,7 @@
 #
 # Flags: --enable, --stop-demo, --ai, --no-ai, --days D1,D2, --ai-days D1,D2,
 #        --windows GROUPS, --ai-windows GROUPS, --moves-per-truck N, --holdout DATE,
-#        --policies P1,P2, --ai-policies review,trades,orchestrated, --cost-cap USD,
+#        --policies P1,P2, --ai-policies review,trades,orchestrated,loans, --cost-cap USD,
 #        --nodes N, --no-load, --forecast, --no-forecast, --no-tests, --push BRANCH,
 #        --config FILE
 set -euo pipefail
@@ -193,12 +193,17 @@ start_time=${EVAL_HOURS%-*}
 end_time=${EVAL_HOURS#*-}
 snap_start=${EVAL_STATE_SNAPSHOT%/*}
 snap_end=${EVAL_STATE_SNAPSHOT#*/}
-review=false; trades=false; orchestrated=false
+review=false; trades=false; orchestrated=false; loans=false
 if is_true "$EVAL_AI"; then
   has "$EVAL_AI_POLICIES" review && review=true
   has "$EVAL_AI_POLICIES" trades && trades=true
   has "$EVAL_AI_POLICIES" orchestrated && orchestrated=true
+  has "$EVAL_AI_POLICIES" loans && loans=true
 fi
+# The model's loans are compared with the rules' loans on the same windows, so a gain is not
+# only from moving trucks between zones.
+ai_base=agents
+[ "$loans" = true ] && ai_base=agents,agents-loans
 # --days with groups set would be ignored, so say so instead.
 [ -n "${FLAG[EVAL_DAYS]:-}" ] && [ -n "${EVAL_WINDOWS:-}" ] && { echo "--days needs --windows \"\" while EVAL_WINDOWS is set"; exit 2; }
 # A forecast holdout trains the demand model only on days before it, so it has never seen the
@@ -402,13 +407,14 @@ if [ -n "$EVAL_POLICIES" ]; then
   EVAL 1 --profile tools run --rm "${REPLAY[@]}" -e REPLAY_DAYS="$EVAL_DAYS" \
     -e REPLAY_WINDOWS="${EVAL_WINDOWS:-}" -e REPLAY_POLICIES="$EVAL_POLICIES" dispatch-replay-scorer
 fi
-if [ "$review" = true ] || [ "$trades" = true ] || [ "$orchestrated" = true ]; then
+if [ "$review" = true ] || [ "$trades" = true ] || [ "$orchestrated" = true ] || [ "$loans" = true ]; then
   ai_windows=""
   [ -n "${EVAL_WINDOWS:-}" ] && ai_windows=$ai_source
   say "5. Replay of ${ai_windows:-$EVAL_AI_DAYS} with the model ($EVAL_AI_POLICIES), capped at \$$EVAL_COST_CAP_USD"
   EVAL 1 --profile tools run --rm "${REPLAY[@]}" -e REPLAY_DAYS="$EVAL_AI_DAYS" -e REPLAY_WINDOWS="$ai_windows" \
-    -e REPLAY_POLICIES=agents -e REPLAY_PLAN_REVIEW="$review" -e REPLAY_TRADE_ADVICE="$trades" \
-    -e REPLAY_ZONE_ALERTS="$orchestrated" -e AI_COST_CAP_USD="$EVAL_COST_CAP_USD" dispatch-replay-scorer
+    -e REPLAY_POLICIES="$ai_base" -e REPLAY_PLAN_REVIEW="$review" -e REPLAY_TRADE_ADVICE="$trades" \
+    -e REPLAY_ZONE_ALERTS="$orchestrated" -e REPLAY_LOAN_ADVICE="$loans" \
+    -e AI_COST_CAP_USD="$EVAL_COST_CAP_USD" dispatch-replay-scorer
   # Any summary of the model's run holds the whole run's spend in its "ai" part.
   summary=$(grep -l '"ai": {' $(find results/task-5 -maxdepth 1 -name 'replay-summary-*.json' -newer "$MARK") /dev/null 2>/dev/null | head -1 || true)
   if [ -n "$summary" ]; then

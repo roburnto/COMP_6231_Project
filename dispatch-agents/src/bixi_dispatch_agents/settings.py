@@ -16,6 +16,8 @@ DEFAULT_HOSTED_URL = "https://openrouter.ai/api/v1"
 DEFAULT_HOSTED_MODEL = "google/gemini-3.5-flash-lite"
 # The hosted model is tried first, so a node with a key uses it even if a local model runs.
 DEFAULT_ORDER = (HOSTED, LOCAL)
+# Who may choose a truck loan between zones, or "off" for no loans.
+TRUCK_LOAN_MODES = ("off", "rules", "model")
 
 
 @dataclass(frozen=True)
@@ -84,6 +86,10 @@ class AgentSettings:
         surge_stations: Stations that must be that far off for a demand surge.
         surge_minutes: Minutes over which bikes are compared with the forecast, whatever the
             cycle.
+        truck_loans: Whether a zone with stations left unserved may borrow a truck from
+            another zone for the hour: "model" (the default) to let the model choose, with the
+            rules as its fallback and alone when no model is set, "rules" to choose the lender
+            by rule, or "off".
     """
 
     agent_id: str
@@ -140,6 +146,7 @@ class AgentSettings:
     surge_bikes: int = 5
     surge_stations: int = 3
     surge_minutes: int = 10
+    truck_loans: str = "model"
 
     @property
     def cassandra(self) -> CassandraConfig:
@@ -248,6 +255,7 @@ class AgentSettings:
             surge_bikes=positive_int(env, "AGENT_SURGE_BIKES", 5),
             surge_stations=positive_int(env, "AGENT_SURGE_STATIONS", 3),
             surge_minutes=positive_int(env, "AGENT_SURGE_MINUTES", 10),
+            truck_loans=_truck_loans(env),
         )
 
 
@@ -272,4 +280,22 @@ def _positive_float(env: Mapping[str, str], name: str, default: float) -> float:
         raise ValueError(f"{name} must be a number, got {raw!r}") from error
     if not value > 0:
         raise ValueError(f"{name} must be positive, got {value}")
+    return value
+
+
+def _truck_loans(env: Mapping[str, str]) -> str:
+    """Read AGENT_TRUCK_LOANS.
+
+    Args:
+        env: Environment variables to read from.
+
+    Returns:
+        "off", "rules" or "model".
+
+    Raises:
+        ValueError: If the value is not one of those.
+    """
+    value = env.get("AGENT_TRUCK_LOANS", "model").strip().lower() or "model"
+    if value not in TRUCK_LOAN_MODES:
+        raise ValueError(f"AGENT_TRUCK_LOANS must be one of {', '.join(TRUCK_LOAN_MODES)}")
     return value

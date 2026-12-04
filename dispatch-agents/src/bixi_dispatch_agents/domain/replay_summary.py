@@ -28,6 +28,10 @@ COMPARISONS = (
     ("agents-reviewed", "agents"),
     ("agents-ai-trades", "agents"),
     ("agents-ai-orchestrated", "agents"),
+    ("agents-loans", "agents"),
+    # Against the rules' loans, so a gain shows the model chose better, not that it had more
+    # trucks.
+    ("agents-ai-loans", "agents-loans"),
 )
 
 METRICS = ("empty_minutes", "full_minutes", "failed_trips", "bikes_moved")

@@ -65,7 +65,9 @@ class FixedAdvisor:
         self.answer = answer
         self.asked: list[Tender] = []
 
-    def advise(self, tender: Tender, stations: Mapping[str, Station]) -> AwardChoice | None:
+    def advise(
+        self, tender: Tender, stations: Mapping[str, Station], target: object = None
+    ) -> AwardChoice | None:
         """Give the answer."""
         self.asked.append(tender)
         return self.answer
@@ -266,3 +268,21 @@ def test_the_advisor_offers_every_bid_and_maps_the_pick_back() -> None:
     assert [o.option_id for o in options] == ["east", "plateau"]
     assert options[0].summary == "Zone east offers 10 from Far, 1100 m away"
     assert AskerTradeAdvisor(FakeAsker(None)).advise(TENDER, {}) is None  # type: ignore[arg-type]
+
+
+def test_the_advisor_shows_the_call_state_and_each_bids_station_and_trucks() -> None:
+    """With the poster's balance and the bid's source state, the model sees both ends."""
+    asker = FakeAsker("east")
+    advisor = AskerTradeAdvisor(asker)  # type: ignore[arg-type]
+    rich = TenderBid("east", "far", 10, 1100.0, 0, 14, 6, -2.5)
+    tender = Tender(NOW.date(), uuid.UUID(int=1), "downtown", BIKES, "empty", 10, NOW, bids=(rich,))
+    target = StationBalance("empty", BIKES, 8, bikes_now=1, docks_now=19, net_hour=-3.0)
+
+    advisor.advise(tender, {}, target)
+
+    _, facts, options = asker.offered[0]
+    assert facts["call"]["bikes_now"] == 1
+    assert facts["call"]["net_change_this_hour"] == -3.0
+    assert facts["call"]["still_short_after_own_moves"] == 8
+    assert "14 bikes and 6 free docks now, -2.5 bikes expected this hour" in options[0].summary
+    assert "zone east has no truck trip left this cycle" in options[0].summary
