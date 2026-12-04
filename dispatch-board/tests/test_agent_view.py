@@ -238,10 +238,10 @@ def test_groups_leases_trades_and_latest_plans() -> None:
 
 
 class OldSchemaSession:
-    """Refuses statements that name the review columns, as a keyspace made before them does."""
+    """Refuses the review and route columns, as a keyspace made before them does."""
 
     def prepare(self, cql: str) -> str:
-        """Return the CQL, or fail on a review column.
+        """Return the CQL, or fail on a review or route column.
 
         Args:
             cql: The statement.
@@ -250,7 +250,7 @@ class OldSchemaSession:
             The statement.
 
         Raises:
-            ValueError: If the statement reads a review column.
+            ValueError: If the statement reads a review or route column.
         """
         if "review_verdict" in cql or "pickup_stop" in cql:
             raise ValueError("Undefined column name")
