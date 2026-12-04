@@ -46,8 +46,9 @@ class ReplayReport:
             the model and by the hold-back rule, or None when it did not run.
         live_advice: For the "agents-live" policy, its model reviews ("plan_review") and its
             contract-net calls, bids and awards by model and by rule ("contract_net"), so a
-            spent cost cap shows as answers falling back to the rules, or None when it did not
-            run.
+            spent cost cap shows as reviews, bids and awards falling back to the rules, or None
+            when it did not run. Its loans and zone anomalies show who answered in each decision's
+            "model".
         group: Name of the group of windows the window belongs to, such as "nights", or ""
             without groups.
     """
