@@ -8,10 +8,14 @@ from bixi_common.domain.station_status import StationStatus
 
 from bixi_dispatch_agents.adapters.memory_tender_store import MemoryTenderStore
 from bixi_dispatch_agents.domain.agent_run_report import AgentRunReport
+from bixi_dispatch_agents.domain.city_event import CityEvent
+from bixi_dispatch_agents.domain.model_choice import ModelChoice
 from bixi_dispatch_agents.domain.replay_clock import ReplayClock
 from bixi_dispatch_agents.services.agent_policy import AgentPolicy
 from bixi_dispatch_agents.services.contract_net import ContractNet
+from bixi_dispatch_agents.services.inline_queue import InlineQueue
 from bixi_dispatch_agents.services.plan_reviewer import PlanReviewer
+from bixi_dispatch_agents.services.zone_alerts import ZoneAlerts
 from scripted_asker import ScriptedAsker
 
 START = datetime(2026, 8, 12, 10, tzinfo=UTC)
@@ -31,12 +35,15 @@ def status(bikes: int, docks: int) -> StationStatus:
     return StationStatus(bikes, docks, True, True, True, None)
 
 
-def make_policy(zones: dict[str, tuple[Station, ...]], forecasts: dict) -> AgentPolicy:
+def make_policy(
+    zones: dict[str, tuple[Station, ...]], forecasts: dict, alerts: ZoneAlerts | None = None
+) -> AgentPolicy:
     """Build the policy on a fresh replay clock and tender table.
 
     Args:
         zones: Stations by zone.
         forecasts: Forecasts by hour.
+        alerts: Zone anomalies, or None.
 
     Returns:
         The policy.
@@ -51,7 +58,9 @@ def make_policy(zones: dict[str, tuple[Station, ...]], forecasts: dict) -> Agent
         bid_window_seconds=600,
         tender_ttl_seconds=1800,
     )
-    return AgentPolicy(zones, forecasts, net, clock, 20, risk_threshold=3, max_move_m=5000)
+    return AgentPolicy(
+        zones, forecasts, net, clock, 20, risk_threshold=3, max_move_m=5000, alerts=alerts
+    )
 
 
 def test_a_zone_plans_with_the_forecast_of_the_current_hour() -> None:
@@ -174,3 +183,31 @@ def test_an_award_for_a_station_no_longer_short_is_skipped_as_stale() -> None:
     assert policy.stale_trades == 1
     assert policy.plan(START + 3 * CYCLE, recovered, free) == []
     assert policy.stale_trades == 1
+
+
+class VeryEarly:
+    """Always asks the zone to act very early."""
+
+    def choose(self, task, instructions, facts, options) -> ModelChoice:
+        """Pick very_early."""
+        return ModelChoice("very_early", "Crowds leave the fireworks", "test-model")
+
+
+def test_an_event_lets_the_model_make_the_zone_act_earlier() -> None:
+    """Near fireworks, the model's earlier threshold sends a truck that the usual one would not."""
+    zones = {
+        "z": (
+            Station("port", "Old Port", "Ville-Marie", 45.5075, -73.5540),
+            Station("spare", "Spare", "Ville-Marie", 45.5085, -73.5540),
+        )
+    }
+    statuses = {"port": status(5, 15), "spare": status(14, 6)}
+    event = CityEvent("Fireworks", START, START + timedelta(hours=2), 45.5225, -73.5345, 3000)
+
+    usual = make_policy(zones, {}).plan(START, statuses, {"z": 2})
+    alerts = ZoneAlerts([event], VeryEarly(), InlineQueue(), 3)
+    early = make_policy(zones, {}, alerts).plan(START, statuses, {"z": 2})
+
+    assert usual == []
+    assert [(m.from_station_id, m.to_station_id) for m in early] == [("spare", "port")]
+    assert [a.kind for a in alerts.raised] == ["event"]

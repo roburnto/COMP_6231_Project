@@ -24,8 +24,8 @@ class CassandraPlanSink:
         self._reader = reader
         self._insert = session.prepare(
             "INSERT INTO dispatch_plans (zone, day, planned_at, move_id, from_station_id, "
-            "to_station_id, bikes, reason, consistency, stale) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            "to_station_id, bikes, reason, consistency, stale, truck, pickup_stop, drop_stop) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         )
 
     def write(self, plan: ZonePlan) -> bool:
@@ -50,6 +50,9 @@ class CassandraPlanSink:
                 move.reason,
                 plan.consistency,
                 plan.stale,
+                move.truck,
+                move.pickup_stop,
+                move.drop_stop,
             )
             for move in plan.moves
         ]

@@ -426,9 +426,26 @@ For each zone it holds, the agent reads every station's latest state and forecas
 
 - bikes go from stations above half full to stations below it, shortest distance first
 - every move must help a station projected to have fewer than `AGENT_RISK_THRESHOLD` bikes or docks
-- each move is at most one truckload, and each zone has `AGENT_TRUCKS_PER_ZONE` truckloads per cycle
+- each move is at most one truckload, and each zone has `AGENT_TRUCKS_PER_ZONE` trucks, each with `AGENT_MOVES_PER_TRUCK` moves per cycle
 
 Moves are written to `dispatch_plans` at the level the state was read at.
+
+#### Truck routes
+
+A shared router, used the same way by the live agents and every replay policy, gives a zone's moves to its trucks. With `AGENT_MOVES_PER_TRUCK=1`, the default, each move is one trip with one pickup and one drop, on the free truck nearest its origin. With more, the router may chain stops, for example loading at two stations and unloading at two others, but only when that serves stations sooner: each move, in priority order, goes into the truck and positions that add the least to the total time until every drop is done, as long as the truck never holds more than its capacity and the route ends within `AGENT_ROUTE_MAX_MINUTES`. A free truck reaches a station sooner than a detour on a busy one, so stops are chained only when every truck already has work, or a pickup lies on the way. Timing uses `AGENT_HANDLING_MINUTES` per move, split between its two stops, and `AGENT_TRUCK_SPEED_KMH` over straight lines, as in the replay. Each stored move gets its `truck` and the positions of its two stops in that truck's route (`pickup_stop`, `drop_stop`), so a map can draw a route as connected stops. On a keyspace created before these columns, run `cassandra-init` again, which adds them with `ALTER TABLE ... ADD IF NOT EXISTS`.
+
+The live agents do not track where their trucks are, so every truck starts each cycle free and with no known position, and a move the router leaves out (no truck has room for it) is not stored. Shortages and spares offered to contract net are still worked out from all of the solver's moves, so a station whose move was left out is not called for in that cycle.
+
+#### Zone anomalies
+
+With `AGENT_ZONE_ALERTS=true`, each zone checks every cycle for two kinds of anomaly, beside the broken stations the anomaly agent investigates:
+
+- **Known event:** an event from the built-in list (`dispatch-agents/src/bixi_dispatch_agents/events/montreal-2026.json`: fireworks at La Ronde, the Grand Prix, the Jazz Festival, Fete nationale and Canada Day), from an hour before it starts to an hour after it ends, within its radius of one of the zone's stations.
+- **Demand surge:** at least `AGENT_SURGE_STATIONS` of the zone's stations are at least `AGENT_SURGE_BIKES` bikes off what the forecast expected since a snapshot taken `AGENT_SURGE_MINUTES` earlier, the same window live and in the replay whatever the cycle. A snapshot more than two windows old, such as after a zone changes hands, is replaced without comparing. In the replay, stations a truck move touched within the last `AGENT_ROUTE_MAX_MINUTES` plus one window are left out, so the zone's own trucks never look like demand. Live, no truck carries the moves out, so none is left out, and BIXI's own trucks can still look like a surge.
+
+On an ordinary cycle nothing is asked and the solver plans alone. On an anomaly, the hosted model chooses how early the zone acts, normal, early or very early (the risk threshold times 1, 2 or 3), at most once an hour per zone whatever the anomaly, on a background job: until it answers, or when it declines or fails, the usual threshold stands, and trucks never wait. The solver then plans and the router routes with that threshold. Each answer is written to `station_anomalies` with `station_id` `zone:<zone>`, the kind (`event` or `surge`), the reason and the model, or `llm` false when the rules decided.
+
+Why the model decides this and not a fixed rule: the solver and the greedy rules act on the forecast, which comes from ordinary days, so on a fireworks night or a holiday they see crowds only once stations are already emptying or filling. A fixed rule such as "always act earlier near events" would spend trucks on events that draw few riders. The model reads what is happening (which event, how far, how many stations are already off the forecast, and how many would be at risk at each level) and weighs acting early against wasting trucks, case by case, while the solver still plans every move and the rules take over whenever the model is slow or unsure. The evaluation's `agents-ai-orchestrated` policy measures whether this pays off on event days.
 
 Each cycle, for each zone it holds, an agent plans with the solver first and only then asks the model, so a slow or failed model never holds up a truck:
 
@@ -552,7 +569,12 @@ On a keyspace made before these columns were added, run `ALTER TABLE bixi.statio
 |`AGENT_CYCLE_SECONDS`|`10`|Time between cycles|
 |`AGENT_LEASE_TTL_SECONDS`|`30`|Lease lifetime without renewal, at least two cycles|
 |`AGENT_TRUCK_CAPACITY`|`20`|Bikes per move|
-|`AGENT_TRUCKS_PER_ZONE`|`2`|Truckloads per zone and cycle|
+|`AGENT_TRUCKS_PER_ZONE`|`2`|Trucks per zone|
+|`AGENT_MOVES_PER_TRUCK`|`1`|Moves one truck may chain per cycle. `1` keeps one pickup and one drop per trip|
+|`AGENT_ROUTE_MAX_MINUTES`|`60`|Longest a chained route may take. A single trip is always allowed|
+|`AGENT_HANDLING_MINUTES`, `AGENT_TRUCK_SPEED_KMH`|`10`, `20`|Handling time per move and driving speed, for timing routes|
+|`AGENT_ZONE_ALERTS`|`false`|Whether known events and demand surges let the hosted model choose how early a zone acts|
+|`AGENT_SURGE_BIKES`, `AGENT_SURGE_STATIONS`, `AGENT_SURGE_MINUTES`|`5`, `3`, `10`|Bikes off the forecast, stations that far off, and the minutes compared over, for a demand surge|
 |`AGENT_RISK_THRESHOLD`|`3`|Projected bikes or docks below which a station is at risk|
 |`AGENT_MAX_MOVE_M`|`5000`|Longest move, in metres|
 |`AGENT_CALLS_PER_ZONE`|`3`|Contract-net calls a zone posts per cycle|
@@ -632,17 +654,18 @@ The replay scorer replays a window of real 2026 trips minute by minute and count
 |`agents`|The agents' own planner with contract net, with no model|
 |`agents-reviewed`|With `REPLAY_PLAN_REVIEW=true`: the hosted model reviews each zone's moves before they run|
 |`agents-ai-trades`|With `REPLAY_TRADE_ADVICE=true`: the hosted model picks each contract-net winner, in the same cycle, instead of the nearest bid|
+|`agents-ai-orchestrated`|With `REPLAY_ZONE_ALERTS=true`: the agents with zone anomalies, as live with `AGENT_ZONE_ALERTS=true`. On a known event or a demand surge, the hosted model chooses how early the zone acts, answered in the same cycle. Each result counts the anomalies the model was asked about (`zone_alerts`)|
 
 Every policy gets the same trucks:
 
-- Each zone has a fixed number of trucks.
-- A move needs a free truck from the zone of the station the bikes leave, and takes the nearest one.
-- A policy's moves take trucks in the order it lists them, and a move with no free truck left is dropped (`dropped_moves`). In the replay, the agents list moves awarded by contract net before each zone's own moves, so an award gets a truck ahead of the winner's own moves. This order is the replay's own modelling choice: the live agents store awards beside each zone's full plan and do not order them. An award whose call station is no longer short once its zone's own moves are planned is skipped as stale (`stale_trades`). In `agents-reviewed`, shortages come from the solver before the model's review, so an award can be skipped as stale for a station whose own move the model dropped. Each report counts the awarded moves that landed (`traded_moves`) and those dropped (`dropped_trades`).
-- The truck first drives empty from where it last unloaded to the move's origin (not before its first move).
-- It loads after half the handling time, taking only the bikes the origin still has, so those bikes leave the origin then.
-- It drives the distance at truck speed and unloads after the other half of the handling time, leaving only what the destination's free docks take.
-- Bikes that find no free dock stay on the truck, which drives them back to the origin and unloads them there, busy until it is done. Any that find no dock there either stay on the truck and are counted as stranded, so no bike is lost. Stranded bikes are never unloaded later, and the truck takes its next move as if it were empty, a shortcut for a case that needs both stations full at once.
-- Distances are straight lines. Each report counts the bikes taken back (`returned_bikes`), those stranded (`stranded_bikes`) and the minutes driven empty to a pickup (`empty_drive_minutes`).
+- Each zone has a fixed number of trucks, and a policy may plan up to free trucks times `AGENT_MOVES_PER_TRUCK` moves per zone each cycle.
+- A move needs a free truck from the zone of the station the bikes leave. The shared router of the live agents (see Truck routes) gives each zone's moves to its free trucks: with one move per truck, the nearest free truck, and with more, chained stops when they serve stations sooner. A truck with a route is busy until its last stop.
+- A policy's moves are routed in the order it lists them, and a move with no room on any free truck is dropped (`dropped_moves`). In the replay, the agents list moves awarded by contract net before each zone's own moves, so an award gets a truck ahead of the winner's own moves. This order is the replay's own modelling choice: the live agents store awards beside each zone's full plan and do not order them. An award whose call station is no longer short once its zone's own moves are planned is skipped as stale (`stale_trades`). In `agents-reviewed`, shortages come from the solver before the model's review, so an award can be skipped as stale for a station whose own move the model dropped. Each report counts the awarded moves that landed (`traded_moves`) and those dropped (`dropped_trades`).
+- The truck first drives empty from where it last unloaded to its route's first stop (not before its first route).
+- At each pickup it loads after half the handling time, taking only the bikes the station still has and the truck has room for, so those bikes leave the station then. Two pickups, or two drops, in a row at one station share one handling.
+- It drives between stops at truck speed and, at each drop, unloads after the other half of the handling time, leaving only what the station's free docks take. Before its last pickup it unloads what each move planned, and after it, it shares what it holds over the remaining drops in order.
+- Bikes that find no free dock at the last drop stay on the truck, which drives them back to its last pickup and unloads them there, busy until it is done. Any that find no dock there either stay on the truck and are counted as stranded, so no bike is lost. Stranded bikes are never unloaded later, and the truck takes its next move as if it were empty, a shortcut for a case that needs both stations full at once.
+- Distances are straight lines. Each report counts the bikes taken back (`returned_bikes`), those stranded (`stranded_bikes`), the minutes driven empty to a first stop (`empty_drive_minutes`) and the routes with more than one move (`chained_routes`).
 
 Riders are simulated by trip, so no bike is created or lost by a failed trip. A rental at an empty station fails, and that trip's return is dropped too, since the bike never left (`cancelled_returns`). A return at a full station fails, and the rider docks at once at the nearest station with a free dock (`redirected_returns`), or the bike is counted in `lost_returns` if no station has one. Both failures count in failed trips. The ride to the other station takes no time and has no distance limit, and riders do not look for a bike at a nearby station when theirs is empty. A trip that starts at a station with no start state is skipped at both ends. The window's edges still change the total: returns of trips that started before the window add bikes, and rentals whose return falls after it remove them. In the same way, a trip that ends at a station with no start state removes its bike for good.
 
@@ -665,7 +688,9 @@ To replay several mornings, set `REPLAY_DAYS` to a comma-separated list of dates
 NODE_NUMBER=1 $NODE --profile tools run --rm -e REPLAY_START=2026-08-18T06:00 -e REPLAY_END=2026-08-18T10:00 -e REPLAY_STATE_AT=2026-11-11T06:15 -e REPLAY_DAYS=2026-08-18,2026-08-19,2026-08-20,2026-08-25,2026-08-27 -e REPLAY_METRO_GTFS=/data/raw/gtfs/gtfs_stm.zip dispatch-replay-scorer
 ```
 
-The report is written to `results/task-5/replay-score-<UTC time>.json`, one per day. A run of several days, or one that uses the model, also writes `results/task-5/replay-summary-<UTC time>.json`, with each policy's mean, standard deviation, minimum and maximum over the days, paired day-by-day comparisons (agents against greedy and the BIXI-style rules, central against agents when it runs, and each model policy against the agents alone) with a 95% t interval, and what the model calls cost and how often the rules answered instead. All model calls go through the agents' guardrails and daily cost caps, so a run that hits a cap shows it as fallbacks with the reason `cost_cap`. It holds the settings, the input counts, each policy's totals with the share prevented compared with doing nothing, and the per-minute counts of empty and full stations for Figure F4. Trips do not record starting counts or truck moves, so the replayed counts drift from what riders saw, as the report states.
+To replay different hours on different days in one run, set `REPLAY_WINDOWS` to named groups separated by `;`, each as `name@HH:MM-HH:MM@day,day` in Montreal time within one day, for example `mornings@06:00-10:00@2026-08-18,2026-08-20;fireworks-nights@19:00-23:59@2026-07-02,2026-07-09`. Groups replace `REPLAY_DAYS`, and each group gets its own summary, since a morning and a fireworks night are not samples of one kind of day. Each day's report gives its trip events (`events`), so event days can be set against ordinary ones.
+
+The report is written to `results/task-5/replay-score-<UTC time>.json`, one per day. A run of several days, or one that uses the model, also writes `results/task-5/replay-summary-<UTC time>.json`, or `replay-summary-<group>-<UTC time>.json` per group, with each policy's mean, standard deviation, minimum and maximum over the days, paired day-by-day comparisons (agents against greedy and the BIXI-style rules, central against agents when it runs, and each model policy against the agents alone) with a 95% t interval, and what the model calls cost and how often the rules answered instead. All model calls go through the agents' guardrails and daily cost caps, so a run that hits a cap shows it as fallbacks with the reason `cost_cap`. It holds the settings, the input counts, each policy's totals with the share prevented compared with doing nothing, and the per-minute counts of empty and full stations for Figure F4. Trips do not record starting counts or truck moves, so the replayed counts drift from what riders saw, as the report states.
 
 |Setting|Default|Purpose|
 |-|-|-|
@@ -676,11 +701,13 @@ The report is written to `results/task-5/replay-score-<UTC time>.json`, one per 
 |`REPLAY_TRUCK_SPEED_KMH`|`20`|Average driving speed|
 |`REPLAY_PLAN_REVIEW`|`false`|Adds `agents-reviewed`, where the hosted model reviews each zone's moves. Needs `HOSTED_LLM_MODEL` and `HOSTED_LLM_API_KEY`, and costs tokens|
 |`REPLAY_TRADE_ADVICE`|`false`|Adds `agents-ai-trades`, where the hosted model picks each contract-net winner. Needs the same keys, and costs tokens|
+|`REPLAY_ZONE_ALERTS`|`false`|Adds `agents-ai-orchestrated`, where the hosted model chooses how early a zone with a known event or a demand surge acts. Needs the same keys, and costs tokens|
 |`REPLAY_DAYS`|Empty|Dates to replay, each over the local hours of `REPLAY_START` to `REPLAY_END`|
+|`REPLAY_WINDOWS`|Empty|Named groups of days, each over its own local hours, replacing `REPLAY_DAYS`|
 |`REPLAY_POLICIES`|All but `central`|Comma-separated policies to run without the model, of `nothing`, `greedy`, `bixi-priority`, `central` and `agents`|
 |`REPLAY_ALLOW_AVERAGE_FORECASTS`|`false`|Scores days whose forecasts partly fall back to the weekday-and-hour averages|
 |`REPLAY_METRO_GTFS`|Empty|A GTFS zip with the metro, inside `data/raw/gtfs/` (or `GTFS_DATA_HOST_DIR`), for `bixi-priority`|
-|`AGENT_TRUCK_CAPACITY`, `AGENT_TRUCKS_PER_ZONE`, `AGENT_RISK_THRESHOLD`, `AGENT_MAX_MOVE_M`, `AGENT_CALLS_PER_ZONE`|As for the agents|The same dispatch settings as the live agents|
+|`AGENT_TRUCK_CAPACITY`, `AGENT_TRUCKS_PER_ZONE`, `AGENT_MOVES_PER_TRUCK`, `AGENT_ROUTE_MAX_MINUTES`, `AGENT_RISK_THRESHOLD`, `AGENT_MAX_MOVE_M`, `AGENT_CALLS_PER_ZONE`, `AGENT_SURGE_BIKES`, `AGENT_SURGE_STATIONS`, `AGENT_SURGE_MINUTES`|As for the agents|The same dispatch settings as the live agents. The replay times routes with `REPLAY_HANDLING_MINUTES` and `REPLAY_TRUCK_SPEED_KMH`|
 
 ### Running the evaluation
 
@@ -698,17 +725,21 @@ bash scripts/eval/run.sh judge model-compare-<UTC time>.json --enable   # a day 
 |-|-|-|-|
 |`EVAL_ENABLED`|`--enable`|`false`|Lets any evaluation run|
 |`EVAL_STOP_DEMO`|`--stop-demo`|`false`|Lets `replay` stop the demo nodes running on this machine and restart them after. Without it, `replay` refuses while any run|
-|`EVAL_DAYS`, `EVAL_HOURS`|`--days`|Five August weekdays, `06:00-10:00`|Mornings to replay without the model|
+|`EVAL_WINDOWS`|`--windows`|Three groups: five August mornings 06:00-10:00, the Grand Prix, Fete nationale and Canada Day afternoons 13:00-19:00 with August 13 and 20, and seven fireworks nights 19:00-23:59 with August 13 and 20|Named groups to replay without the model (`REPLAY_WINDOWS`), each with its own summary. Empty uses `EVAL_DAYS`|
+|`EVAL_DAYS`, `EVAL_HOURS`|`--days`|Five August weekdays, `06:00-10:00`|Mornings to replay when `EVAL_WINDOWS` is empty, so pass `--windows ""` with `--days`|
+|`EVAL_FORECAST_TEST_START`|`--holdout`|`2026-05-01`|Trains the demand model only on days before it, so it has never seen the days replayed. Empty keeps forecasting's default, `2026-08-01`. Forecasts then cover every day from the first replayed to the last, about 2.5 million rows from May to August|
+|`EVAL_MOVES_PER_TRUCK`|`--moves-per-truck`|`3`|Moves one truck may chain per cycle, for every policy alike (`AGENT_MOVES_PER_TRUCK`). `1` keeps single trips. The nodes default to `1`, so set `AGENT_MOVES_PER_TRUCK` to the same value when deploying what was evaluated|
 |`EVAL_POLICIES`|`--policies`|All but `central`|Policies without the model (`REPLAY_POLICIES`)|
 |`EVAL_AI`|`--ai`, `--no-ai`|`false`|Adds the model's policies|
-|`EVAL_AI_DAYS`, `EVAL_AI_POLICIES`|`--ai-days`, `--ai-policies`|Three of the days, `review,trades`|Mornings and policies with the model, each run beside the agents alone|
+|`EVAL_AI_WINDOWS`, `EVAL_AI_POLICIES`|`--ai-windows`, `--ai-policies`|Three or four days of each group, `review,trades,orchestrated`|Days and policies with the model, each run beside the agents alone. Empty uses all of `EVAL_WINDOWS`|
+|`EVAL_AI_DAYS`|`--ai-days`|Three of the mornings|Days with the model when `EVAL_WINDOWS` is empty|
 |`EVAL_COST_CAP_USD`|`--cost-cap`|`1`|Most the replay's model calls may spend|
 |`EVAL_NODES`|`--nodes`|`4`|Size of the eval cluster, at least 3|
 |`EVAL_LOAD`|`--no-load`|`true`|Loads trips, the start state and forecasts, or reuses the eval volumes of an earlier run|
 |`EVAL_TESTS`|`--no-tests`|`true`|Runs the tests and Ruff first|
 |`EVAL_PUSH_BRANCH`|`--push`|Empty|Commits the new result files to that branch, or leaves them in `results/task-5`|
 
-`replay` runs the code checked out where it is started, on a separate cluster: projects `comp6231-bixi-eval-N`, volumes `comp6231-bixi-eval_cassandra-N-data` and cluster name `comp6231-bixi-eval`, so it never writes to the demo's data. With `EVAL_STOP_DEMO=true`, every demo node running on the same machine is drained, stopped and renamed for the run, since the eval cluster uses the same container names, then renamed back and restarted with its own images, even after a failure or Ctrl-C. On the PC that is nodes 1, 2 and 5, so the demo ring loses `QUORUM` for the whole run, about 1.5 to 2 hours: never run it near the demo or a rehearsal. It exits non-zero if fewer nodes are `UN` afterwards than before. After a replay with the model, the log prints the run's model calls, fallbacks, tokens and cost, from the `ai` part of `replay-summary-<UTC time>.json`, where `cost_usd` is the provider's own figure when it gives one, or else the tokens at `AI_PRICE_IN_PER_M` and `AI_PRICE_OUT_PER_M`. `compare` and `judge` only read the live ring, through a running agent's network. Logs go to `~/comp6231-eval/`.
+`replay` runs the code checked out where it is started, on a separate cluster: projects `comp6231-bixi-eval-N`, volumes `comp6231-bixi-eval_cassandra-N-data` and cluster name `comp6231-bixi-eval`, so it never writes to the demo's data. With `EVAL_STOP_DEMO=true`, every demo node running on the same machine is drained, stopped and renamed for the run, since the eval cluster uses the same container names, then renamed back and restarted with its own images, even after a failure or Ctrl-C. On the PC that is nodes 1, 2 and 5, so the demo ring loses `QUORUM` for the whole run, about 1.5 to 2 hours for five mornings and longer for more days, since each day replays every policy: never run it near the demo or a rehearsal. It exits non-zero if fewer nodes are `UN` afterwards than before. After a replay with the model, the log prints the run's model calls, fallbacks, tokens and cost, from the `ai` part of `replay-summary-<UTC time>.json`, where `cost_usd` is the provider's own figure when it gives one, or else the tokens at `AI_PRICE_IN_PER_M` and `AI_PRICE_OUT_PER_M`. `compare` and `judge` only read the live ring, through a running agent's network. Logs go to `~/comp6231-eval/`.
 
 ### Judging anomaly verdicts
 

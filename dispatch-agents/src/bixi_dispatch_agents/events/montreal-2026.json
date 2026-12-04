@@ -1,0 +1,65 @@
+{
+  "about": "Known 2026 Montreal events that change bike demand, from public schedules. Local times. A window ending before it starts ends the next day.",
+  "events": [
+    {
+      "name": "L'International des Feux Loto-Quebec fireworks at La Ronde (show at 22:00)",
+      "days": ["2026-07-02", "2026-07-09", "2026-07-12", "2026-07-16", "2026-07-23", "2026-07-26", "2026-07-30", "2026-08-06"],
+      "start": "20:00",
+      "end": "23:30",
+      "latitude": 45.5225,
+      "longitude": -73.5345,
+      "radius_m": 3000,
+      "source": "https://www.noovo.info/nouvelles/societe/article/voici-lhoraire-de-linternational-des-feux-loto-quebec-2026/"
+    },
+    {
+      "name": "Formula 1 Grand Prix du Canada at Circuit Gilles-Villeneuve (race Sunday 16:00)",
+      "days": ["2026-05-22", "2026-05-23", "2026-05-24"],
+      "start": "10:00",
+      "end": "19:00",
+      "latitude": 45.5005,
+      "longitude": -73.5228,
+      "radius_m": 3000,
+      "source": "https://www.gpfans.com/en/f1-news/1083941/f1-canadian-grand-prix-2026-schedule-montreal-timetable-start-times/"
+    },
+    {
+      "name": "Festival International de Jazz de Montreal, Quartier des spectacles",
+      "days": ["2026-06-25", "2026-06-26", "2026-06-27", "2026-06-28", "2026-06-29", "2026-06-30", "2026-07-01", "2026-07-02", "2026-07-03", "2026-07-04"],
+      "start": "17:00",
+      "end": "23:59",
+      "latitude": 45.5087,
+      "longitude": -73.5664,
+      "radius_m": 2000,
+      "source": "https://placedesarts.com/en/producer/festival-de-jazz-de-montr%C3%A9al"
+    },
+    {
+      "name": "Fete nationale eve show, Parc Maisonneuve",
+      "days": ["2026-06-23"],
+      "start": "19:00",
+      "end": "01:00",
+      "latitude": 45.5578,
+      "longitude": -73.5617,
+      "radius_m": 3000,
+      "source": "Fete nationale du Quebec, June 24, a statutory holiday"
+    },
+    {
+      "name": "Fete nationale (Saint-Jean-Baptiste), holiday across the city",
+      "days": ["2026-06-24"],
+      "start": "10:00",
+      "end": "20:00",
+      "latitude": 45.5088,
+      "longitude": -73.5617,
+      "radius_m": 20000,
+      "source": "Fete nationale du Quebec, June 24, a statutory holiday"
+    },
+    {
+      "name": "Canada Day and Quebec moving day, across the city",
+      "days": ["2026-07-01"],
+      "start": "08:00",
+      "end": "23:30",
+      "latitude": 45.5088,
+      "longitude": -73.5617,
+      "radius_m": 20000,
+      "source": "Canada Day, July 1, a statutory holiday, also Quebec's usual moving day"
+    }
+  ]
+}

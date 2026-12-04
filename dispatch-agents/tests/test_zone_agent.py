@@ -16,6 +16,7 @@ from bixi_dispatch_agents.ports.zone_read_error import ZoneReadError
 from bixi_dispatch_agents.services.contract_net import ContractNet
 from bixi_dispatch_agents.services.move_planner import MovePlanner
 from bixi_dispatch_agents.services.plan_reviewer import PlanReviewer
+from bixi_dispatch_agents.services.truck_router import TruckRouter
 from bixi_dispatch_agents.services.zone_agent import ZoneAgent
 from scripted_asker import ScriptedAsker
 
@@ -163,6 +164,7 @@ def make_agent(
     report: AgentRunReport,
     tenders: RecordingTenders | None = None,
     timer: Callable[[], float] = lambda: 0.0,
+    router: TruckRouter | None = None,
 ) -> ZoneAgent:
     """Wire an agent with fakes.
 
@@ -172,6 +174,7 @@ def make_agent(
         report: The run report.
         tenders: The fake tender table, or None for a new one.
         timer: Monotonic clock in seconds.
+        router: The truck router, or None to store the planner's moves as they are.
 
     Returns:
         The agent.
@@ -198,6 +201,8 @@ def make_agent(
         forecast_hour=None,
         clock=lambda: NOW,
         timer=timer,
+        router=router,
+        trucks=1,
     )
 
 
@@ -340,3 +345,16 @@ def test_the_plan_is_stored_before_its_review_runs_beside_the_cycle() -> None:
     queue.full = True
     agent.run_once()
     assert report.reviews_not_queued == 1
+
+
+def test_the_shared_router_marks_each_stored_move_with_its_truck_and_stops() -> None:
+    """Live moves go through the replay's router and keep their truck and stop order."""
+    sink = ListSink()
+    router = TruckRouter(20, 1, 60, 10, 20)
+    agent = make_agent(FakeSource(), sink, AgentRunReport("a", "one-device", NOW), router=router)
+
+    plans = agent.run_once()
+
+    move = plans[0].moves[0]
+    assert (move.truck, move.pickup_stop, move.drop_stop) == (0, 0, 1)
+    assert sink.plans[0].moves[0].truck == 0

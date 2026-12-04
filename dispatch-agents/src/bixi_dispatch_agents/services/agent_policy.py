@@ -14,6 +14,7 @@ from bixi_dispatch_agents.domain.station_balance import BIKES, DOCKS
 from bixi_dispatch_agents.services.contract_net import ContractNet
 from bixi_dispatch_agents.services.move_planner import MovePlanner
 from bixi_dispatch_agents.services.plan_reviewer import PlanReviewer
+from bixi_dispatch_agents.services.zone_alerts import ZoneAlerts
 
 
 class AgentPolicy:
@@ -49,6 +50,7 @@ class AgentPolicy:
         max_move_m: int,
         reviewer: PlanReviewer | None = None,
         name: str | None = None,
+        alerts: ZoneAlerts | None = None,
     ) -> None:
         """Initialize the policy.
 
@@ -63,6 +65,8 @@ class AgentPolicy:
             reviewer: Has a model review each zone's own moves, or None for the solver alone.
             name: Name in the report, such as "agents-ai-trades" when the contract net lets
                 a model pick winners, or None for the default.
+            alerts: Finds events and demand surges and lets a model set how early a zone acts,
+                as the live agents do, or None for the usual threshold.
         """
         self._zones = {zone: tuple(stations) for zone, stations in zones.items()}
         self._stations = {s.station_id: s for stations in zones.values() for s in stations}
@@ -78,6 +82,7 @@ class AgentPolicy:
         if name is not None:
             self.name = name
         self.stale_trades = 0
+        self._alerts = alerts
 
     def plan(
         self,
@@ -100,11 +105,28 @@ class AgentPolicy:
         forecasts = self._forecasts.get(hour, {})
         results: dict[str, PlanResult] = {}
         own_moves: list[PlannedMove] = []
+        expected: dict[str, tuple[dict[str, StationStatus], dict[str, DemandForecast]]] = {}
         for zone, stations in sorted(self._zones.items()):
             planner = MovePlanner(
                 self._capacity, free_trucks.get(zone, 0), self._threshold, self._max_move_m
             )
-            results[zone] = planner.plan(stations, statuses, forecasts)
+            threshold = None
+            if self._alerts is not None:
+                zone_statuses = {
+                    s.station_id: statuses[s.station_id]
+                    for s in stations
+                    if s.station_id in statuses
+                }
+                zone_forecasts = {
+                    s.station_id: forecasts[s.station_id]
+                    for s in stations
+                    if s.station_id in forecasts
+                }
+                anomaly = self._alerts.detect(zone, stations, zone_statuses, now)
+                level, choice = self._alerts.threshold(anomaly, zone_statuses, zone_forecasts, now)
+                threshold = None if choice is None else level
+                expected[zone] = (zone_statuses, zone_forecasts)
+            results[zone] = planner.plan(stations, statuses, forecasts, threshold)
             own = results[zone].moves
             if self._reviewer is not None:
                 review = self._reviewer.review(zone, own, self._stations, statuses, forecasts)
@@ -126,4 +148,8 @@ class AgentPolicy:
                     traded.append(move)
                 else:
                     self.stale_trades += 1
+        if self._alerts is not None:
+            # Every move sent, own or traded, keeps its stations out of the next surge check.
+            for zone, (zone_statuses, zone_forecasts) in expected.items():
+                self._alerts.expect(zone, zone_statuses, zone_forecasts, traded + own_moves, now)
         return traded + own_moves

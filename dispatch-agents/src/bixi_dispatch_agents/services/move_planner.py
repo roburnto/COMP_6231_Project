@@ -57,6 +57,7 @@ class MovePlanner:
         stations: Sequence[Station],
         statuses: Mapping[str, StationStatus],
         forecasts: Mapping[str, DemandForecast],
+        risk_threshold: int | None = None,
     ) -> PlanResult:
         """Plan one cycle's moves for a zone.
 
@@ -64,15 +65,18 @@ class MovePlanner:
             stations: The zone's stations.
             statuses: Latest state by station ID.
             forecasts: Forecast for the hour by station ID.
+            risk_threshold: This cycle's threshold, such as a higher one during an event, or
+                None for the usual one.
 
         Returns:
             The moves, largest first, the number of in-service stations at risk, and what
             is left short or spare for trading with other zones.
         """
+        threshold = self._risk_threshold if risk_threshold is None else risk_threshold
         projections = [
             projection
             for station in stations
-            if (projection := self._project(station, statuses, forecasts)) is not None
+            if (projection := self._project(station, statuses, forecasts, threshold)) is not None
         ]
         at_risk = sum(1 for p in projections if p.empty_risk or p.full_risk)
         located = [p for p in projections if p.station.latitude is not None]
@@ -185,6 +189,7 @@ class MovePlanner:
         station: Station,
         statuses: Mapping[str, StationStatus],
         forecasts: Mapping[str, DemandForecast],
+        threshold: int,
     ) -> Projection | None:
         """Project one station to the end of the hour.
 
@@ -192,6 +197,7 @@ class MovePlanner:
             station: The station.
             statuses: Latest state by station ID.
             forecasts: Forecast for the hour by station ID.
+            threshold: Projected bikes or docks below which the station is at risk.
 
         Returns:
             The projection, or None if the station has no state or is out of service.
@@ -210,8 +216,8 @@ class MovePlanner:
             projected_bikes=projected_bikes,
             projected_docks=projected_docks,
             target=(status.bikes_available + status.docks_available) // 2,
-            empty_risk=projected_bikes < self._risk_threshold,
-            full_risk=projected_docks < self._risk_threshold,
+            empty_risk=projected_bikes < threshold,
+            full_risk=projected_docks < threshold,
         )
 
     @staticmethod
