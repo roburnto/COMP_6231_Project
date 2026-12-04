@@ -224,7 +224,7 @@ def test_groups_leases_trades_and_latest_plans() -> None:
     }
     # The second move has no review yet, so the plan is not marked reviewed.
     assert plan["moves"][1]["review"] is None and not plan["reviewed"]
-    # The first move is routed: truck 1 picks up at its first stop and drops at its third.
+    # The first move is routed: truck index 1 picks up at its first stop and drops at its third.
     assert [(m["truck"], m["pickup_stop"], m["drop_stop"]) for m in plan["moves"]] == [
         (1, 0, 2),
         (None, None, None),

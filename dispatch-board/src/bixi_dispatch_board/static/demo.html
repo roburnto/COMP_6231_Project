@@ -86,7 +86,7 @@
             <li><span class="sw sw-bikes"></span>Out of bikes soon</li>
             <li><span class="sw sw-docks"></span>Out of docks soon</li>
             <li><span class="sw sw-move"></span>Truck move</li>
-            <li><span class="sw sw-route"></span>Truck route</li>
+            <li id="legend-route" hidden><span class="sw sw-route"></span>Truck route</li>
           </ul>
           <div class="bx-label" id="map-note"></div>
           <div class="bx-label" id="map-basemap"></div>
@@ -773,7 +773,7 @@
     // Each truck's route through its stops in order, as a thin dashed line in the colour of the
     // agent planning it. The picked move's route stands out, with its stops numbered.
     mapView.addLayer({ id: "bx-routes", type: "line", source: "bx-routes", layout: { "line-join": "round" },
-      paint: { "line-color": ["get", "colour"], "line-width": 2, "line-opacity": 0.55, "line-dasharray": [1.5, 1.5] } });
+      paint: { "line-color": ["get", "colour"], "line-width": 2.5, "line-opacity": 0.8, "line-dasharray": [1.5, 1.5] } });
     // Moves the AI review dropped stay as thin dashed lines, so the audience sees what it cut.
     mapView.addLayer({ id: "bx-moves-dropped", type: "line", source: "bx-moves", filter: ["get", "dropped"],
       paint: { "line-color": cssColour("var(--tblr-secondary-color)"), "line-width": 1.5, "line-opacity": 0.6,
@@ -826,19 +826,11 @@
         "circle-color": ["get", "colour"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 } });
     mapView.addLayer({ id: "bx-risky-hit", type: "circle", source: "bx-stations", filter: ["get", "risky"],
       paint: { "circle-radius": 14, "circle-color": "#000", "circle-opacity": 0.01 } });
-    // The picked route's stops ring their stations, so each station keeps its own colour, with
-    // the stop numbers just above.
+    // The picked route's stops ring their stations, so each station keeps its own colour. The
+    // moves list and the map note give each move's stop numbers.
     mapView.addLayer({ id: "bx-stops", type: "circle", source: "bx-stops", filter: ["==", ["get", "route"], ""],
       paint: { "circle-radius": 12, "circle-opacity": 0, "circle-stroke-width": 3,
         "circle-stroke-color": ["get", "colour"] } });
-    // Stop numbers need the street map's fonts, so the plain background shows the stops unnumbered.
-    if (mapView.getStyle().glyphs) {
-      mapView.addLayer({ id: "bx-stop-numbers", type: "symbol", source: "bx-stops", filter: ["==", ["get", "route"], ""],
-        layout: { "text-field": ["to-string", ["get", "n"]], "text-size": 13, "text-allow-overlap": true,
-          "text-ignore-placement": true, "text-font": ["Noto Sans Bold"], "text-offset": [0, -1.9] },
-        paint: { "text-color": ["get", "colour"], "text-halo-color": cssColour("var(--tblr-bg-surface)"),
-          "text-halo-width": 2 } });
-    }
     if (!mapView.bxHover) {
       mapView.bxHover = true;
       const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10, maxWidth: "22rem" });
@@ -1032,6 +1024,8 @@
     document.getElementById("map-note").textContent =
       `${all.length} stations in service, ${risky} at risk, and ${moves.length} truck moves planned`
       + (routeLines.length ? `, on ${routeLines.length} truck route${routeLines.length === 1 ? "" : "s"}.` : ".");
+    // The route key shows only while a route of more than two stops is drawn.
+    document.getElementById("legend-route").hidden = !routeLines.length;
     if (!mapLoaded) return;
     // A new snapshot with the same stations at risk and the same moves leaves the map still.
     const drawn = JSON.stringify([stations.map(f => f.properties), moves.map(f => [f.geometry.coordinates[0], f.properties]),
@@ -1112,12 +1106,10 @@
     mapView.setFilter("bx-moves-picked", pick);
     const picked = mapMoveList.find(m => m.key === selectedMove);
     const route = picked && picked.route ? picked.route : "";
-    for (const id of ["bx-stops", "bx-stop-numbers"]) {
-      if (mapView.getLayer(id)) mapView.setFilter(id, ["==", ["get", "route"], route]);
-    }
+    mapView.setFilter("bx-stops", ["==", ["get", "route"], route]);
     mapView.setPaintProperty("bx-routes", "line-opacity", route ? ["case", ["==", ["get", "route"], route], 0.95, 0.12]
-      : selectedMove ? 0.12 : 0.55);
-    mapView.setPaintProperty("bx-routes", "line-width", route ? ["case", ["==", ["get", "route"], route], 3, 2] : 2);
+      : selectedMove ? 0.12 : 0.8);
+    mapView.setPaintProperty("bx-routes", "line-width", route ? ["case", ["==", ["get", "route"], route], 3, 2.5] : 2.5);
     mapView.setFilter("bx-moves-picked-glow", pick);
     for (const suffix of ["", "-minor"]) {
       const base = mapView.bxOpacity[suffix];
