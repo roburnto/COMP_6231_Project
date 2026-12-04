@@ -771,10 +771,13 @@
     mapView.bxOpacity = { "": strong, "-minor": faint };
     const kept = ["!", ["get", "dropped"]];
     // Each truck's route through its stops in order, as a thin dashed line in the colour of the
-    // agent planning it, faint with the zone bubbles like the moves. The picked move's route
-    // stands out, with its stops ringed.
-    mapView.addLayer({ id: "bx-routes", type: "line", source: "bx-routes", layout: { "line-join": "round" },
-      paint: { "line-color": ["get", "colour"], "line-width": 2.5, "line-opacity": strong, "line-dasharray": [1.5, 1.5] } });
+    // agent planning it. It fades with its moves: a route with a major move as they do, and the
+    // rest as the minor moves. The picked move's route stands out, with its stops ringed.
+    for (const [suffix, filter, opacity] of [["", ["get", "major"], strong], ["-minor", ["!", ["get", "major"]], faint]]) {
+      mapView.addLayer({ id: "bx-routes" + suffix, type: "line", source: "bx-routes", filter,
+        layout: { "line-join": "round" },
+        paint: { "line-color": ["get", "colour"], "line-width": 2.5, "line-opacity": opacity, "line-dasharray": [1.5, 1.5] } });
+    }
     // Moves the AI review dropped stay as thin dashed lines, so the audience sees what it cut.
     mapView.addLayer({ id: "bx-moves-dropped", type: "line", source: "bx-moves", filter: ["get", "dropped"],
       paint: { "line-color": cssColour("var(--tblr-secondary-color)"), "line-width": 1.5, "line-opacity": 0.6,
@@ -963,11 +966,14 @@
       .filter(move => byId[move.from] && byId[move.to])
       .sort(byReview);
     // Each truck's stops in route order: a move's pickup and drop say where it sits in them.
+    // Moves the AI review dropped are left out, so a route shows only the moves kept.
     const routes = {};
-    for (const move of planned) {
+    for (const [rank, move] of planned.entries()) {
       if ([move.truck, move.pickup_stop, move.drop_stop].some(v => v === null || v === undefined)) continue;
+      if (move.review && move.review.verdict === "drop") continue;
       const key = `${move.zone}|${move.truck}`;
-      const route = routes[key] || (routes[key] = { key, truck: move.truck, agent: move.agent, stops: [] });
+      const route = routes[key] || (routes[key] = { key, truck: move.truck, agent: move.agent, stops: [], major: false });
+      route.major = route.major || rank < MAP_MAJOR_MOVES;
       route.stops[move.pickup_stop] = byId[move.from];
       route.stops[move.drop_stop] = byId[move.to];
     }
@@ -991,7 +997,7 @@
       route.long = route.stops.filter(Boolean).length > 2 && route.path.length > 1;
       if (route.long) {
         routeLines.push({ type: "Feature", geometry: { type: "LineString", coordinates: route.path },
-          properties: { route: route.key, colour: colourOf } });
+          properties: { route: route.key, colour: colourOf, major: route.major } });
       }
     }
     {
@@ -1088,11 +1094,21 @@
     if (row && !options.fly) row.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "auto" : "smooth" });
     if (!move || !mapView) return;
     if (options.fly) {
-      const area = move.route ? move.routePath : move.path;
-      const lons = area.map(p => p[0]), lats = area.map(p => p[1]);
-      mapView.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
-        { padding: 90, maxZoom: 15, duration: reducedMotion ? 0 : 900 });
+      // Fits the move's whole route, with padding to suit the map's size, but never zooms out to
+      // the zone bubbles: a route too big for that shows around the picked move instead.
+      const bounds = area => {
+        const lons = area.map(p => p[0]), lats = area.map(p => p[1]);
+        return [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]];
+      };
+      const padding = Math.round(Math.min(90, mapView.getContainer().clientHeight / 6));
+      let camera = mapView.cameraForBounds(bounds(move.route ? move.routePath : move.path), { padding, maxZoom: 15 });
+      if (camera && camera.zoom < MAP_ZONE_ZOOM + 0.5) {
+        camera = mapView.cameraForBounds(bounds(move.path), { padding, maxZoom: 15 }) || camera;
+        camera.zoom = Math.max(camera.zoom, MAP_ZONE_ZOOM + 0.5);
+      }
+      if (!camera) return driveTruck(move);
       mapView.once("moveend", () => driveTruck(move));
+      mapView.easeTo({ ...camera, duration: reducedMotion ? 0 : 900 });
     } else {
       driveTruck(move);
     }
@@ -1107,9 +1123,12 @@
     const picked = mapMoveList.find(m => m.key === selectedMove);
     const route = picked && picked.route ? picked.route : "";
     mapView.setFilter("bx-stops", ["==", ["get", "route"], route]);
-    mapView.setPaintProperty("bx-routes", "line-opacity", route ? ["case", ["==", ["get", "route"], route], 0.95, 0.12]
-      : selectedMove ? 0.12 : mapView.bxOpacity[""]);
-    mapView.setPaintProperty("bx-routes", "line-width", route ? ["case", ["==", ["get", "route"], route], 3, 2.5] : 2.5);
+    for (const suffix of ["", "-minor"]) {
+      mapView.setPaintProperty("bx-routes" + suffix, "line-opacity", route
+        ? ["case", ["==", ["get", "route"], route], 0.95, 0.12] : selectedMove ? 0.12 : mapView.bxOpacity[suffix]);
+      mapView.setPaintProperty("bx-routes" + suffix, "line-width",
+        route ? ["case", ["==", ["get", "route"], route], 3, 2.5] : 2.5);
+    }
     mapView.setFilter("bx-moves-picked-glow", pick);
     for (const suffix of ["", "-minor"]) {
       const base = mapView.bxOpacity[suffix];
