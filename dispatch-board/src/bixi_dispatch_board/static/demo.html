@@ -993,8 +993,9 @@
         stopPoints.push({ type: "Feature", geometry: { type: "Point", coordinates: [stop.lon, stop.lat] },
           properties: { route: route.key, colour: colourOf } });
       }
-      // Stops are numbered over the ones kept, and two in a row at one station are one stop, as
-      // the truck handles them once, so the numbers match the rings drawn along the path.
+      // Stops are numbered over the ones kept, and two in a row at one station are one visit, so
+      // they number as one stop, as the path draws them. A station visited again later gets a new
+      // number but keeps its one ring.
       route.number = {};
       let count = 0, previous = null;
       route.stops.forEach((stop, at) => {
@@ -1110,7 +1111,12 @@
         const lons = area.map(p => p[0]), lats = area.map(p => p[1]);
         return [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]];
       };
-      const padding = Math.round(Math.min(90, mapView.getContainer().clientHeight / 6));
+      // The zoom buttons sit in the top right, so those sides keep at least their size clear.
+      const side = Math.round(Math.min(90, mapView.getContainer().clientHeight / 6));
+      const buttons = mapView.getContainer().querySelector(".maplibregl-ctrl-top-right");
+      const clear = buttons ? buttons.getBoundingClientRect() : { width: 0, height: 0 };
+      const padding = { top: Math.max(side, Math.round(clear.height) + 12), right: Math.max(side, Math.round(clear.width) + 12),
+        bottom: side, left: side };
       let camera = mapView.cameraForBounds(bounds(move.route ? move.routePath : move.path), { padding, maxZoom: 15 });
       if (!camera) return driveTruck(move);
       mapView.once("moveend", () => driveTruck(move));
