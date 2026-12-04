@@ -43,7 +43,7 @@ The project has two major parts that depend on each other. The first is a distri
 
 \begin{description}[leftmargin=1.5em, font=\normalfont\bfseries]
   \item[A distributed system that stays up.] Data is sharded by station and day over a Cassandra ring with three copies, read and written at \code{QUORUM}. Nodes join and leave live. With one node down, the board and agents keep working at \code{QUORUM}. With two down, they fall back to \code{ONE} and mark their data as possibly stale. Sections~\ref{sec:sharding} to~\ref{sec:fault} give the decisions and measurements.
-  \item[AI agents running at scale on it.] Each of the 9 zones and each anomaly suspect is held by one agent through its own Paxos lease. When an agent was killed, its zones moved to another agent within the 30\,s lease. Moves between zones are traded by contract net, with no coordinator. In the final evaluation, the language model was called 4,335 times, with 0 failures and 0 fallbacks, a p50 latency of 869\,ms and a p95 of 1,104\,ms. It cost \$1.21 against a \$3 cap for the run. The agents also act on events and demand surges as zone anomalies, and route trucks over several stops (Section~\ref{sec:flexibility}).
+  \item[AI agents running at scale on it.] Each of the 9 zones and each anomaly suspect is held by one agent through its own Paxos lease. When an agent was killed, its zones moved to another agent within the 30\,s lease. Moves between zones are traded by contract net, with no coordinator. In the final evaluation, the language model was called 4,335 times, with 0 failures and 0 fallbacks, a p50 latency of 869\,ms and a p95 of 1,104\,ms. The calls cost \$1.21 in all. The agents also act on events and demand surges as zone anomalies, and route trucks over several stops (Section~\ref{sec:flexibility}).
   \item[Decision quality, as a finding.] Over 20 replayed windows of real trips, the agents cut failed trips by 4.1\% on mornings, 13.3\% on event afternoons and 11.3\% on fireworks nights, compared with doing nothing. On failed trips they are within the 95\% interval of a greedy rule in every group. They beat an emulation of BIXI's own priority rule on mornings and nights. The greedy rule leaves fewer empty-station minutes in every group. The model's three extra roles show no measurable gain yet (Section~\ref{sec:eval}).
 \end{description}
 
@@ -143,10 +143,10 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
 
 \begin{decision}{The agents' work is sharded too: zones and suspects}
   \item[Chosen.] The city is split into 9 zones, groups of neighbouring arrondissements. Each zone, and each anomaly suspect, is claimed by one agent with its own lease, so the work spreads over all agents.
-  \item[Alternative.] One central planner for the whole city, or one master that hands out work.
-  \item[Why not the alternative.] A central planner is a single point of failure and a bottleneck: its node dying stops all planning, and adding nodes adds no planning capacity. With per-zone leases, every agent plans a share, a dead agent's share moves on its own, and a new agent takes a share.
+  \item[Alternative.] One master agent that hands out zones and suspects to the others.
+  \item[Why not the alternative.] A master is a single point of failure and a bottleneck: its node dying stops all hand-outs, and every assignment passes through it. With per-zone leases, every agent plans a share, a dead agent's share moves on its own, and a new agent takes a share.
   \item[Evidence.] Measured, for suspects (\sref{results/task-5/sharding-20261201T143300Z.json}): 1 agent decided 8 suspects in 54.4\,s, 2 agents in 30.3\,s, and 4 agents decided 7 in 5.0\,s, with no suspect handled twice. Each agent claims at most 3 suspects per cycle, so most of the speedup comes from that cap: more agents take more claims per cycle, rather than each being faster.
-  \item[Cost.] Splitting the city into zones also splits the trucks. A move awarded between zones must be driven by a truck from its origin zone. In the final evaluation, awards were given trucks before each zone's own moves. Even so, 87\% of awarded moves on mornings, 84\% on event afternoons and 84\% on fireworks nights could not be fitted onto a truck of the origin zone, and were dropped (agents without the model, from the per-window score files). Trading between zones is therefore limited by trucks, not by the protocol.
+  \item[Cost.] Splitting the city into zones also splits the trucks. A move awarded between zones must be driven by a truck from its origin zone. In the final evaluation, awards were given trucks before each zone's own moves. Even so, of the awarded moves still needed when trucks were assigned, 87\% on mornings, 84\% on event afternoons and 84\% on fireworks nights could not be fitted onto a truck of the origin zone, and were dropped. Counted over every award, including those skipped because their station was no longer short, the shares are 81\%, 75\% and 77\% (agents without the model, from the per-window score files). Trading between zones is therefore limited by trucks, not by the protocol.
 \end{decision}
 
 \section{Horizontal scaling}
@@ -170,7 +170,7 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
   \item[Alternative.] Keep every trip row.
   \item[Why not the alternative.] A leaving node streams its data to the others, so its size sets how long the leave takes. The trip rows were most of each node's data, and the live system (boards, agents, training) needs only the aggregates.
   \item[Evidence.] Measured: each node shrank from about 460 to 600\,MiB to about 90 to 120\,MiB.
-  \item[Cost.] The replay scorer needs the trip rows, so new replays run on the one-device cluster or reload one day.
+  \item[Cost.] The replay scorer needs the trip rows, so replays run on a separate evaluation cluster that holds them, not on the demo ring.
 \end{decision}
 
 \begin{decision}{Contract net instead of a coordinator}
@@ -253,7 +253,7 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
   \item[Chosen.] The solver's plan is stored before any model is asked. Every model call goes through a timeout, a schema check, a token budget, daily cost caps (\$1 per agent, \$3 per cluster) and a breaker. On any failure the rules decide (Figure~\ref{fig:cycle}).
   \item[Alternative.] Plan with the model, or wait for its answer.
   \item[Why not the alternative.] A hosted model is a remote dependency that can be slow, down, wrong or expensive. If planning waited on it, a model outage would become a dispatch outage.
-  \item[Evidence.] Measured: stopping the local model dropped it from the registry within about 10\,s, and the next cycle used the rules. In the final evaluation, the shared client made 4,335 calls through these guardrails: 3,666 to pick trades, 517 to review plans and 152 about zone anomalies. None failed, none fell back, and the run spent \$1.21 of its \$3 cap (\sref{results/task-5/replay-summary-fireworks-nights-20261204T060837Z.json}, whose \code{ai} field covers the whole run).
+  \item[Evidence.] Measured: stopping the local model dropped it from the registry within about 10\,s, and the next cycle used the rules. In the final evaluation, the shared client made 4,335 calls through these guardrails: 3,666 to pick trades, 517 to review plans and 152 about zone anomalies. None failed, none fell back, and they cost \$1.21 (\sref{results/task-5/replay-summary-fireworks-nights-20261204T060837Z.json}, whose \code{ai} field covers the whole run).
   \item[Not proven yet.] A fallback under real failures at that scale. No call failed, so the breaker and the fallback were not exercised in that run. The live five-node ring has not saved its own call metrics yet.
 \end{decision}
 
@@ -435,7 +435,7 @@ The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simul
     \begin{itemize}[itemsep=0.1em]
       \item The inputs are the station, weekday, hour, day of year and the station's average for that weekday and hour, with no recent counts (\sref{forecasting/src/bixi_forecasting/services/feature_building.py:15-22}).
       \item The averages and each station's season use training hours only (\sref{forecasting/src/bixi_forecasting/services/group_processing.py:50-62}).
-      \item A unit test changes the test-period counts and checks that no training row and no test input changes (\sref{forecasting/tests/test_group_processing.py:53}).
+      \item A unit test changes the test-period counts and checks that no training row and no test input changes (\sref{forecasting/tests/test_group_processing.py:54}).
       \item The parameters and the 200 rounds are fixed, with no tuning or early stopping on the test period.
       \item Every forecast the replays used came from that model: 4,324 station-hours per morning, 6,486 per afternoon and 5,405 per night, with none from averages.
       \item In the replay, a policy sees only current counts and moves on their way, never future trips (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simulator.py:389}, its \code{\_view}).
@@ -492,7 +492,7 @@ The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simul
 \end{decision}
 
 \begin{decision}{Trucks chain stops when that serves stations sooner}
-  \item[Chosen.] A shared router gives a zone's moves to its trucks, live and in the replay alike. With up to 3 moves per truck, each move goes, in priority order, to the truck and position that add the least to the total time until every station is served, within the truck's capacity and a 60-minute route (\sref{dispatch-agents/src/bixi_dispatch_agents/services/truck_router.py}). A free truck serves a move sooner than a detour on a busy one, so stops are chained only when every truck already has work or a pickup lies on the way.
+  \item[Chosen.] One shared router gives a zone's moves to its trucks, live and in the replay. Live, chaining is off by default (\code{AGENT\_MOVES\_PER\_TRUCK=1}, single trips), and the evaluation used 3. With up to 3 moves per truck, each move goes, in priority order, to the truck and position that add the least to the total time until every station is served, within the truck's capacity and a 60-minute route (\sref{dispatch-agents/src/bixi_dispatch_agents/services/truck_router.py}). A free truck serves a move sooner than a detour on a busy one, so stops are chained only when every truck already has work or a pickup lies on the way.
   \item[Alternatives.] One pickup and one drop per truck, or a full vehicle-routing solver.
   \item[Why not the alternatives.] With single trips and 2 trucks per zone, a zone can start at most 2 moves per cycle, and a truck drives empty between every pair. A full vehicle-routing solver would add a heavier optimizer for 2 trucks and a few moves per cycle. Routing belongs with the solver, not the model, because capacity and time limits must hold by construction.
   \item[Evidence.] Measured: the agents ran 301 chained routes over the 5 mornings, 419 over the afternoons and 758 over the nights, and every policy used the same router. The router's limits are checked in unit tests (\sref{dispatch-agents/tests/test_truck_router.py}).
