@@ -993,6 +993,9 @@
         stopPoints.push({ type: "Feature", geometry: { type: "Point", coordinates: [stop.lon, stop.lat] },
           properties: { route: route.key, colour: colourOf } });
       }
+      // Stops are numbered over the ones kept, so the numbers match the rings drawn.
+      route.number = {};
+      route.stops.forEach((stop, at) => { if (stop) route.number[at] = Object.keys(route.number).length + 1; });
       // A route of one pickup and one drop is the move itself, so only longer routes are drawn.
       route.long = route.stops.filter(Boolean).length > 2 && route.path.length > 1;
       if (route.long) {
@@ -1009,9 +1012,9 @@
         const key = `${move.zone}|${move.from}|${move.to}`;
         const review = reviewOf(move);
         const route = routes[`${move.zone}|${move.truck}`];
-        const routed = route && route.long ? {
+        const routed = route && route.long && !(move.review && move.review.verdict === "drop") ? {
           route: route.key, truck: move.truck, routePath: route.path,
-          pickup: move.pickup_stop + 1, drop: move.drop_stop + 1,
+          pickup: route.number[move.pickup_stop], drop: route.number[move.drop_stop],
         } : {};
         mapMoveList.push({ key, zone: move.zone, bikes: move.bikes, from: a, to: b, agent: move.agent, path, ...review, ...routed });
         const width = 1.5 + Math.min(4.5, move.bikes / 4);
@@ -1095,17 +1098,14 @@
     if (!move || !mapView) return;
     if (options.fly) {
       // Fits the move's whole route, with padding to suit the map's size, but never zooms out to
-      // the zone bubbles: a route too big for that shows around the picked move instead.
+      // the zone bubbles: a route too big for that keeps its centre at the lowest zoom above them.
       const bounds = area => {
         const lons = area.map(p => p[0]), lats = area.map(p => p[1]);
         return [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]];
       };
       const padding = Math.round(Math.min(90, mapView.getContainer().clientHeight / 6));
       let camera = mapView.cameraForBounds(bounds(move.route ? move.routePath : move.path), { padding, maxZoom: 15 });
-      if (camera && camera.zoom < MAP_ZONE_ZOOM + 0.5) {
-        camera = mapView.cameraForBounds(bounds(move.path), { padding, maxZoom: 15 }) || camera;
-        camera.zoom = Math.max(camera.zoom, MAP_ZONE_ZOOM + 0.5);
-      }
+      if (camera) camera.zoom = Math.max(camera.zoom, MAP_ZONE_ZOOM + 0.5);
       if (!camera) return driveTruck(move);
       mapView.once("moveend", () => driveTruck(move));
       mapView.easeTo({ ...camera, duration: reducedMotion ? 0 : 900 });
