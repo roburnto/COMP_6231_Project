@@ -71,12 +71,14 @@ class FixedAdvisor:
     Attributes:
         answer: The limits to give, or None to decline.
         asked: The zone and events of each question.
+        spares: The spare stations of each question.
     """
 
     def __init__(self, answer: list[SpareLimit] | None) -> None:
         """Set the answer."""
         self.answer = answer
         self.asked: list[tuple[str, Mapping[str, Sequence[str]]]] = []
+        self.spares: list[list[str]] = []
 
     def advise(
         self,
@@ -87,6 +89,7 @@ class FixedAdvisor:
     ) -> list[SpareLimit] | None:
         """Give the answer."""
         self.asked.append((zone, events))
+        self.spares.append([s.station_id for s in result.spares])
         return self.answer
 
 
@@ -225,3 +228,42 @@ def test_a_zone_is_asked_at_most_once_per_refresh_even_as_its_spares_change() ->
 
     assert offers(later) == {"near": (0, "gemini"), "far": (3, "rules"), "empty": (3, "rules")}
     assert queue.jobs == []
+
+
+def test_only_spares_in_reach_of_an_open_call_are_asked_about() -> None:
+    """A spare station beyond the longest move is left out of the question, nearest first."""
+    store = MemoryTenderStore()
+    poster = ContractNet(store, AgentRunReport("a", "x", NOW), 20, 5000, 3, 10, 600)
+    advisor = FixedAdvisor(None)
+    limits = BidLimits(InlineQueue(), 50, REFRESH, advisor)
+    bidder = ContractNet(store, AgentRunReport("b", "x", NOW), 20, 5000, 3, 10, 600, limits=limits)
+    stations = STATIONS | {"away": Station("away", "Away", "Le Plateau-Mont-Royal", 45.600, -73.57)}
+    spare = PlanResult(
+        (),
+        0,
+        spares=(
+            StationBalance("far", BIKES, 7),
+            StationBalance("away", BIKES, 20),
+            StationBalance("near", BIKES, 9),
+        ),
+    )
+
+    poster.cycle({"downtown": SHORT}, stations, NOW)
+    bidder.cycle({"plateau": spare}, stations, NOW + timedelta(seconds=3))
+
+    assert advisor.spares == [["near", "far"]]
+
+
+def test_a_zone_with_no_spare_in_reach_is_not_asked() -> None:
+    """No open call within reach means no question at all."""
+    store = MemoryTenderStore()
+    poster = ContractNet(store, AgentRunReport("a", "x", NOW), 20, 5000, 3, 10, 600)
+    advisor = FixedAdvisor(None)
+    limits = BidLimits(InlineQueue(), 50, REFRESH, advisor)
+    bidder = ContractNet(store, AgentRunReport("b", "x", NOW), 20, 5000, 3, 10, 600, limits=limits)
+    docks_only = PlanResult((), 0, spares=(StationBalance("near", DOCKS, 5),))
+
+    poster.cycle({"downtown": SHORT}, STATIONS, NOW)
+    bidder.cycle({"plateau": docks_only}, STATIONS, NOW + timedelta(seconds=3))
+
+    assert advisor.asked == []

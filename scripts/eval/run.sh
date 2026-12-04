@@ -205,8 +205,7 @@ fi
 # only from moving trucks between zones.
 ai_base=agents
 [ "$loans" = true ] && ai_base=$ai_base,agents-loans
-# The model's offers are compared with a fixed hold-back rule on the same windows, so a gain
-# shows judgment, not only offering less.
+# The hold-back rule alone, beside agents, so the rule's own effect is known.
 [ "$bids" = true ] && ai_base=$ai_base,agents-holdback
 # --days with groups set would be ignored, so say so instead.
 [ -n "${FLAG[EVAL_DAYS]:-}" ] && [ -n "${EVAL_WINDOWS:-}" ] && { echo "--days needs --windows \"\" while EVAL_WINDOWS is set"; exit 2; }

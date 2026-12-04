@@ -565,8 +565,8 @@ def _replay_asker() -> tuple[ModelAsker, AiMetrics, AiBudget]:
     hosted = _hosted_offer(settings)
     if hosted is None:
         raise SystemExit(
-            "Set HOSTED_LLM_MODEL and HOSTED_LLM_API_KEY in .env for a plan review, AI trades or "
-            "zone alerts"
+            "Set HOSTED_LLM_MODEL and HOSTED_LLM_API_KEY in .env for a plan review, AI trades, "
+            "zone alerts, truck loans or bid offers"
         )
     metrics = AiMetrics("replay", hosted.label)
     # A replay asks as fast as the model answers, so only the daily cost caps limit it.
@@ -855,11 +855,22 @@ def _replay_window(
         policies.append(
             agent_policy(loans=truck_loans(AskerLoanAdvisor(ai[0])), name="agents-ai-loans")
         )
+    bid_report = None
     if ai is not None and settings.bid_advice:
-        # Both sides of a trade ask the model: the bidder how much to offer, and the poster
-        # which bid wins, so agents-ai-trades isolates the bidder's part.
+        # Both use the model's winner picks, so the pair compares only who limits the offers.
         policies.append(
             agent_policy(
+                awards=TradeAwards(
+                    AskerTradeAdvisor(ai[0]), InlineQueue(), timedelta(seconds=cycle_seconds)
+                ),
+                limits=bid_limits(),
+                name="agents-ai-trades-holdback",
+            )
+        )
+        bid_report = AgentRunReport("replay-bids", settings.deployment, start_at)
+        policies.append(
+            agent_policy(
+                report=bid_report,
                 awards=TradeAwards(
                     AskerTradeAdvisor(ai[0]), InlineQueue(), timedelta(seconds=cycle_seconds)
                 ),
@@ -928,6 +939,13 @@ def _replay_window(
             # simulator knows which awards found a truck.
             key: value
             for key, value in trade_report.to_dict(datetime.now(UTC))["contract_net"].items()
+            if key not in ("traded_moves", "traded_bikes")
+        },
+        bid_advice=None
+        if bid_report is None
+        else {
+            key: value
+            for key, value in bid_report.to_dict(datetime.now(UTC))["contract_net"].items()
             if key not in ("traded_moves", "traded_bikes")
         },
     )

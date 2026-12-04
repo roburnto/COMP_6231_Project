@@ -4,7 +4,7 @@ import logging
 import math
 import threading
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -14,6 +14,7 @@ from bixi_common.domain.station import Station
 from bixi_dispatch_agents.domain.city_event import CityEvent
 from bixi_dispatch_agents.domain.plan_result import PlanResult
 from bixi_dispatch_agents.domain.spare_limit import SpareLimit
+from bixi_dispatch_agents.domain.station_balance import StationBalance
 from bixi_dispatch_agents.ports.bid_advisor import BidAdvisor
 from bixi_dispatch_agents.ports.work_queue import WorkQueue
 from bixi_dispatch_agents.services.move_planner import MovePlanner
@@ -26,6 +27,8 @@ RULE_REASON = "Rule: offer at most {share}% of the {spare} spare, keep the rest"
 MONTREAL = ZoneInfo("America/Montreal")
 # Decisions kept for the replay report, so a reason can be quoted without a huge file.
 MAX_DECISIONS = 40
+# Most spare stations one question covers, so it stays short and cheap.
+MAX_ASKED = 8
 
 
 @dataclass
@@ -50,11 +53,12 @@ class BidLimits:
     forecast. With it, before a zone bids, an advisor, usually a model, looks at the zone's
     own stations at risk, its truck trips left and known events within the look-ahead near
     each spare station, and sets the most each station may give, with a reason that goes on
-    the bid for whoever awards the call. The question runs on the work queue, and while no
-    answer is in, or when the advisor declines, the rule offers a fixed share of the spare. A
-    zone is asked at most once per refresh, and a station its last answer does not cover gets
-    the rule. The same class
-    runs live, on the model queue, and in the replay, with the work done at once.
+    the bid for whoever awards the call. The question covers only the spare stations that can
+    reach an open call, nearest first, at most MAX_ASKED of them, so it stays short. It runs on
+    the work queue, and while no answer is in, or when the advisor declines, the rule offers a
+    fixed share of the spare. A zone is asked at most once per refresh, and a station its last
+    answer does not cover gets the rule. The same class runs live, on the model queue, and in
+    the replay, with the work done at once.
     """
 
     def __init__(
@@ -119,6 +123,7 @@ class BidLimits:
         result: PlanResult,
         stations: Mapping[str, Station],
         now: datetime,
+        candidates: Sequence[StationBalance] | None = None,
     ) -> dict[tuple[str, str], SpareLimit]:
         """Return the most the zone offers from each spare station this cycle.
 
@@ -129,23 +134,25 @@ class BidLimits:
             result: The zone's plan this cycle.
             stations: Every station by ID.
             now: Time of the cycle.
+            candidates: The spare stations that can reach an open call, nearest first, which
+                the question covers, or None for every spare station.
 
         Returns:
             A limit for each spare station, by station and kind.
         """
         rule = self.by_rule(result)
-        if self._advisor is None or not result.spares:
+        asked = list(result.spares if candidates is None else candidates)[:MAX_ASKED]
+        if self._advisor is None or not asked:
             return rule
         with self._lock:
             request = self._requests.get(zone)
-            # One question per zone per refresh, however its spares change, so a busy zone
-            # cannot spend the cost cap; a station the answer does not cover gets the rule.
+            # One question per zone per refresh, however its spares change, to bound the cost.
             fresh = request is not None and now - request.asked_at < self._refresh
             if not fresh:
                 request = _Request(now)
                 self._requests[zone] = request
         if not fresh:
-            self._submit(zone, request, result, stations, now)
+            self._submit(zone, request, replace(result, spares=tuple(asked)), stations, now)
         with self._lock:
             answered = request.limits if request.done else None
         if answered is None:

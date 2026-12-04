@@ -33,8 +33,8 @@ COMPARISONS = (
     # trucks.
     ("agents-ai-loans", "agents-loans"),
     ("agents-holdback", "agents"),
-    # Both sides of a trade ask the model, so against the model's winner picks alone this
-    # shows what the bidder's offers add.
+    # Against the hold-back rule with the same model winner picks, so a gain shows judgment.
+    ("agents-ai-bids", "agents-ai-trades-holdback"),
     ("agents-ai-bids", "agents-ai-trades"),
     ("agents-ai-bids", "agents"),
 )

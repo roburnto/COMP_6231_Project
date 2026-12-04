@@ -14,7 +14,7 @@ from bixi_dispatch_agents.domain.agent_run_report import AgentRunReport
 from bixi_dispatch_agents.domain.plan_result import PlanResult
 from bixi_dispatch_agents.domain.planned_move import PlannedMove
 from bixi_dispatch_agents.domain.spare_limit import SpareLimit
-from bixi_dispatch_agents.domain.station_balance import BIKES
+from bixi_dispatch_agents.domain.station_balance import BIKES, StationBalance
 from bixi_dispatch_agents.domain.tender import Tender
 from bixi_dispatch_agents.domain.tender_bid import TenderBid
 from bixi_dispatch_agents.domain.zone_plan import ZonePlan
@@ -259,7 +259,7 @@ class ContractNet:
             stations: Every station by ID.
             now: Time of the cycle.
         """
-        limits: dict[str, dict[tuple[str, str], SpareLimit]] = {}
+        limits = self._ask_limits(tenders, results, stations, now)
         promised = Counter[tuple[str, str]]()
         for tender in tenders:
             for bid in tender.bids:
@@ -275,11 +275,6 @@ class ContractNet:
             for zone in sorted(results):
                 if zone == tender.posted_by or zone in bidders:
                     continue
-                if self._limits is not None and zone not in limits:
-                    # Asked only once the zone has a call it could answer, so a zone with no
-                    # spare or no open call costs no model question.
-                    if any(s.kind == tender.kind for s in results[zone].spares):
-                        limits[zone] = self._limits.limits(zone, results[zone], stations, now)
                 bid = self._best_offer(
                     zone, results[zone], tender, target, stations, promised, limits.get(zone)
                 )
@@ -288,6 +283,56 @@ class ContractNet:
                 if self._store.bid(tender, bid, self._ttl):
                     promised[(bid.station_id, tender.kind)] += bid.bikes
                     self._report.add_bid(bid.offered_by)
+
+    def _ask_limits(
+        self,
+        tenders: Sequence[Tender],
+        results: Mapping[str, PlanResult],
+        stations: Mapping[str, Station],
+        now: datetime,
+    ) -> dict[str, dict[tuple[str, str], SpareLimit]]:
+        """Get each zone's offer limits, asking only about spares that can reach an open call.
+
+        Args:
+            tenders: Live calls.
+            results: Plans of the zones this agent holds.
+            stations: Every station by ID.
+            now: Time of the cycle.
+
+        Returns:
+            Limits by zone, for zones with a spare station in reach of an open call.
+        """
+        if self._limits is None:
+            return {}
+        reach: dict[str, dict[tuple[str, str], tuple[float, StationBalance]]] = {}
+        for tender in tenders:
+            target = stations.get(tender.station_id)
+            if tender.awarded_to is not None or target is None or target.latitude is None:
+                continue
+            bidders = {b.bidder for b in tender.bids}
+            for zone, result in results.items():
+                if zone == tender.posted_by or zone in bidders:
+                    continue
+                for spare in result.spares:
+                    station = stations.get(spare.station_id)
+                    if spare.kind != tender.kind or station is None or station.latitude is None:
+                        continue
+                    distance = MovePlanner.distance_m(station, target)
+                    key = (spare.station_id, spare.kind)
+                    best = reach.setdefault(zone, {}).get(key)
+                    if distance <= self._max_move_m and (best is None or distance < best[0]):
+                        reach[zone][key] = (distance, spare)
+        return {
+            zone: self._limits.limits(
+                zone,
+                results[zone],
+                stations,
+                now,
+                [spare for _, spare in sorted(found.values(), key=lambda f: f[0])],
+            )
+            for zone, found in sorted(reach.items())
+            if found
+        }
 
     def _best_offer(
         self,

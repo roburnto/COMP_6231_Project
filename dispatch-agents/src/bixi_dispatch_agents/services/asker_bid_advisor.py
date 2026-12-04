@@ -21,8 +21,8 @@ INSTRUCTIONS = (
     "it, part, or none. Keep some back when the station is likely to need it soon, for "
     "example a known event starting nearby within two hours, a busy expected change this "
     "hour, or a zone that already has stations at risk it cannot serve. Offer freely when "
-    "nothing points to a later need. Write the reason for a dispatcher, in plain words; the "
-    "other zone's agent reads it when it chooses a winner." + SCORING_GOALS
+    "nothing points to a later need. Write each reason in one short line for a dispatcher, in "
+    "plain words; the other zone's agent reads it when it chooses a winner." + SCORING_GOALS
 )
 
 
@@ -113,7 +113,7 @@ class AskerBidAdvisor:
                         "properties": {
                             "station": {"type": "integer", "minimum": 1, "maximum": count},
                             "offer": {"type": "integer", "minimum": 0, "maximum": most},
-                            "reason": {"type": "string", "minLength": 1, "maxLength": 300},
+                            "reason": {"type": "string", "minLength": 1, "maxLength": 120},
                         },
                         "required": ["station", "offer", "reason"],
                     },

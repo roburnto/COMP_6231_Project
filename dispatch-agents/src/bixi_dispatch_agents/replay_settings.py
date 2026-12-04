@@ -22,8 +22,7 @@ BASE_POLICIES = (
     "agents-loans",
     "agents-holdback",
 )
-# Run when REPLAY_POLICIES is not set: the central planner, the rules' truck loans and the
-# rules' hold-back on bids run only when named.
+# Run when REPLAY_POLICIES is not set: all but central, agents-loans and agents-holdback.
 DEFAULT_POLICIES = tuple(
     name for name in BASE_POLICIES if name not in ("central", "agents-loans", "agents-holdback")
 )
