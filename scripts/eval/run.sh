@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# The evaluation in one command: replays of real mornings under each dispatch policy, with or
-# without the model, then a model comparison on suspect stations and its judging.
+# The evaluation in one command: replays of real mornings, event afternoons and fireworks nights
+# under each dispatch policy, with or without the model, then a model comparison on suspect
+# stations and its judging.
 #
 #   bash scripts/eval/run.sh config              # print the settings, run nothing
 #   bash scripts/eval/run.sh replay [flags]      # load a separate eval cluster and replay
@@ -13,8 +14,9 @@
 # model key is read from .env by the containers.
 #
 # Flags: --enable, --stop-demo, --ai, --no-ai, --days D1,D2, --ai-days D1,D2,
-#        --policies P1,P2, --ai-policies review,trades, --cost-cap USD, --nodes N,
-#        --no-load, --no-tests, --push BRANCH, --config FILE
+#        --windows GROUPS, --ai-windows GROUPS, --moves-per-truck N, --holdout DATE,
+#        --policies P1,P2, --ai-policies review,trades,orchestrated, --cost-cap USD,
+#        --nodes N, --no-load, --no-tests, --push BRANCH, --config FILE
 set -euo pipefail
 # Git Bash would otherwise rewrite container paths such as /data/raw/gtfs into Windows paths.
 export MSYS_NO_PATHCONV=1
@@ -36,6 +38,10 @@ while [ $# -gt 0 ]; do
     --no-ai) FLAG[EVAL_AI]=false ;;
     --days) FLAG[EVAL_DAYS]=$2; shift ;;
     --ai-days) FLAG[EVAL_AI_DAYS]=$2; shift ;;
+    --windows) FLAG[EVAL_WINDOWS]=$2; shift ;;
+    --ai-windows) FLAG[EVAL_AI_WINDOWS]=$2; shift ;;
+    --moves-per-truck) FLAG[EVAL_MOVES_PER_TRUCK]=$2; shift ;;
+    --holdout) FLAG[EVAL_FORECAST_TEST_START]=$2; shift ;;
     --policies) FLAG[EVAL_POLICIES]=$2; shift ;;
     --ai-policies) FLAG[EVAL_AI_POLICIES]=$2; shift ;;
     --cost-cap) FLAG[EVAL_COST_CAP_USD]=$2; shift ;;
@@ -67,7 +73,7 @@ print_config() {
 case $CMD in
   config) print_config; exit 0 ;;
   replay|compare|judge) ;;
-  *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  *) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
 print_config
 is_true "$EVAL_ENABLED" || {
@@ -148,8 +154,19 @@ fi
 # ---------- replay ----------
 [ "$EVAL_NODES" -ge 3 ] || { echo "EVAL_NODES must be at least 3"; exit 1; }
 EVAL_IDS=$(seq 1 "$EVAL_NODES")
-first_day=${EVAL_DAYS%%,*}
-all_days=$(echo "$EVAL_DAYS,$(is_true "$EVAL_AI" && echo "$EVAL_AI_DAYS")" | tr ',' '\n' | sed '/^$/d' | sort -u)
+# Days of name@HH:MM-HH:MM@day,day groups separated by ";", one per line.
+window_days() { echo "$1" | tr ';' '\n' | sed -n 's/^[^@]*@[^@]*@//p' | tr ',' '\n' | tr -d ' \r'; }
+# Named groups replace EVAL_DAYS and EVAL_HOURS, for the runs with and without the model.
+if [ -n "${EVAL_WINDOWS:-}" ]; then
+  plain_days=$(window_days "$EVAL_WINDOWS" | sed '/^$/d' | sort -u | paste -sd, -)
+  ai_source=${EVAL_AI_WINDOWS:-$EVAL_WINDOWS}
+  ai_days=$(window_days "$ai_source" | sed '/^$/d' | sort -u | paste -sd, -)
+else
+  plain_days=$EVAL_DAYS
+  ai_days=$EVAL_AI_DAYS
+fi
+first_day=${plain_days%%,*}
+all_days=$(echo "$plain_days,$(is_true "$EVAL_AI" && echo "$ai_days")" | tr ',' '\n' | sed '/^$/d' | sort -u)
 window_first=$(echo "$all_days" | head -1)
 window_last=$(echo "$all_days" | tail -1)
 forecast_hours=$(( ( $(date -u -d "$window_last" +%s) - $(date -u -d "$window_first" +%s) ) / 3600 + 24 ))
@@ -157,10 +174,21 @@ start_time=${EVAL_HOURS%-*}
 end_time=${EVAL_HOURS#*-}
 snap_start=${EVAL_STATE_SNAPSHOT%/*}
 snap_end=${EVAL_STATE_SNAPSHOT#*/}
-review=false; trades=false
+review=false; trades=false; orchestrated=false
 if is_true "$EVAL_AI"; then
   has "$EVAL_AI_POLICIES" review && review=true
   has "$EVAL_AI_POLICIES" trades && trades=true
+  has "$EVAL_AI_POLICIES" orchestrated && orchestrated=true
+fi
+# --days with groups set would be ignored, so say so instead.
+[ -n "${FLAG[EVAL_DAYS]:-}" ] && [ -n "${EVAL_WINDOWS:-}" ] && { echo "--days needs --windows \"\" while EVAL_WINDOWS is set"; exit 2; }
+# A forecast holdout trains the demand model only on days before it, so it has never seen the
+# days it forecasts. Empty keeps the forecasting default (training up to 2026-08-01).
+HOLDOUT=()
+if [ -n "${EVAL_FORECAST_TEST_START:-}" ]; then
+  [[ ! "$EVAL_FORECAST_TEST_START" > "$window_first" ]] \
+    || { echo "EVAL_FORECAST_TEST_START must be on or before the first replayed day, $window_first"; exit 1; }
+  HOLDOUT=(-e FORECAST_TEST_START="$EVAL_FORECAST_TEST_START")
 fi
 
 say "0. Preflight (read-only)"
@@ -300,7 +328,9 @@ if is_true "$EVAL_TESTS"; then
   say "Tests and Ruff passed"
 fi
 if has "$EVAL_POLICIES" bixi-priority && [ ! -s "$GTFS_DIR/gtfs_stm.zip" ]; then
-  curl -fsSL -o "$GTFS_DIR/gtfs_stm.zip" "$EVAL_GTFS_URL"
+  # A Windows-style path, since Git Bash may run Windows' own curl, which reads /c/... wrongly.
+  curl -fsSL -o "$(winpath "$GTFS_DIR")/gtfs_stm.zip" "$EVAL_GTFS_URL"
+  [ -s "$GTFS_DIR/gtfs_stm.zip" ] || { echo "Could not download the metro GTFS to $GTFS_DIR"; exit 1; }
 fi
 cp -r "data/raw/gbfs/station_information/date=$EVAL_STATIONS_DATE" "$REF/station_information/" 2>/dev/null || true
 EVAL 1 --profile '*' build cassandra ray-worker ray-head trip-data-pipeline demand-forecasting \
@@ -337,30 +367,43 @@ if is_true "$EVAL_LOAD"; then
   GBFS_DATA_HOST_DIR=$(winpath "$REF") EVAL 1 --profile jobs run --rm -e PIPELINE_TRIP_WRITE_YEARS=2026 trip-data-pipeline
   say "Start state from $snap_start"
   EVAL 1 --profile tools run --rm -e REPLAY_START="$snap_start" -e REPLAY_END="$snap_end" gbfs-snapshot-replay
-  say "Forecasts from $window_first for $forecast_hours h"
+  say "Forecasts from $window_first for $forecast_hours h, holdout from ${EVAL_FORECAST_TEST_START:-the default}"
   EVAL 1 --profile jobs run --rm -e FORECAST_WINDOW_START="${window_first}T00:00" \
-    -e FORECAST_WINDOW_HOURS="$forecast_hours" demand-forecasting
+    -e FORECAST_WINDOW_HOURS="$forecast_hours" "${HOLDOUT[@]}" demand-forecasting
 fi
 
+# Every policy, the baselines included, routes its moves through the same truck router, so
+# chaining stops changes every policy alike.
 REPLAY=(-e REPLAY_START="${first_day}T$start_time" -e REPLAY_END="${first_day}T$end_time"
-        -e REPLAY_STATE_AT="$EVAL_STATE_AT")
+        -e REPLAY_STATE_AT="$EVAL_STATE_AT" -e AGENT_MOVES_PER_TRUCK="${EVAL_MOVES_PER_TRUCK:-1}")
 has "$EVAL_POLICIES" bixi-priority && REPLAY+=(-e REPLAY_METRO_GTFS=/data/raw/gtfs/gtfs_stm.zip)
 if [ -n "$EVAL_POLICIES" ]; then
-  say "4. Replay of $EVAL_DAYS without a model: $EVAL_POLICIES"
+  say "4. Replay of ${EVAL_WINDOWS:-$EVAL_DAYS} without a model: $EVAL_POLICIES"
   EVAL 1 --profile tools run --rm "${REPLAY[@]}" -e REPLAY_DAYS="$EVAL_DAYS" \
-    -e REPLAY_POLICIES="$EVAL_POLICIES" dispatch-replay-scorer
+    -e REPLAY_WINDOWS="${EVAL_WINDOWS:-}" -e REPLAY_POLICIES="$EVAL_POLICIES" dispatch-replay-scorer
 fi
-if [ "$review" = true ] || [ "$trades" = true ]; then
-  say "5. Replay of $EVAL_AI_DAYS with the model ($EVAL_AI_POLICIES), capped at \$$EVAL_COST_CAP_USD"
-  EVAL 1 --profile tools run --rm "${REPLAY[@]}" -e REPLAY_DAYS="$EVAL_AI_DAYS" -e REPLAY_POLICIES=agents \
-    -e REPLAY_PLAN_REVIEW="$review" -e REPLAY_TRADE_ADVICE="$trades" \
-    -e AI_COST_CAP_USD="$EVAL_COST_CAP_USD" dispatch-replay-scorer
+if [ "$review" = true ] || [ "$trades" = true ] || [ "$orchestrated" = true ]; then
+  ai_windows=""
+  [ -n "${EVAL_WINDOWS:-}" ] && ai_windows=$ai_source
+  say "5. Replay of ${ai_windows:-$EVAL_AI_DAYS} with the model ($EVAL_AI_POLICIES), capped at \$$EVAL_COST_CAP_USD"
+  EVAL 1 --profile tools run --rm "${REPLAY[@]}" -e REPLAY_DAYS="$EVAL_AI_DAYS" -e REPLAY_WINDOWS="$ai_windows" \
+    -e REPLAY_POLICIES=agents -e REPLAY_PLAN_REVIEW="$review" -e REPLAY_TRADE_ADVICE="$trades" \
+    -e REPLAY_ZONE_ALERTS="$orchestrated" -e AI_COST_CAP_USD="$EVAL_COST_CAP_USD" dispatch-replay-scorer
+  # Any summary of the model's run holds the whole run's spend in its "ai" part.
+  summary=$(grep -l '"ai": {' $(find results/task-5 -maxdepth 1 -name 'replay-summary-*.json' -newer "$MARK") /dev/null 2>/dev/null | head -1 || true)
+  if [ -n "$summary" ]; then
+    # The model's spend for the run, from the summary's "ai" counters.
+    echo "  Model use for the run (from $summary):"
+    for field in calls fallbacks prompt_tokens completion_tokens cost_usd; do
+      printf '  %s: %s\n' "$field" "$(grep -o "\"$field\": *[0-9.e+-]*" "$summary" | head -1 | sed 's/.*: *//')"
+    done
+  fi
 fi
 
 trap - EXIT
 RING_BAD=0
 restore || RING_BAD=1
 set -e
-publish "chore(replay): add replay results over August mornings"
+publish "chore(replay): add replay results"
 say "Done. Log: $LOG"
 [ "$RING_BAD" = 0 ] || { say "The ring has fewer nodes UN than before: fix that before the demo"; exit 1; }

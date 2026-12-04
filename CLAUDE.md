@@ -449,6 +449,14 @@ On 2026-12-03 contract-net awards moved to the model, checked only in unit tests
 
 On 2026-12-03 the replay scorer gained the evaluations the design review asked for (#110), checked only in unit tests and a synthetic smoke run, with no real run yet: `bixi-priority`, an emulation of BIXI's own priority rules from Silva, Aloise and Jena (CIRRELT-2022-16), `central`, one min-cost flow over every station, `agents-ai-trades`, where the hosted model picks contract-net winners (`REPLAY_TRADE_ADVICE`), and several mornings in one run (`REPLAY_DAYS`) with a summary of each policy's spread and paired 95% intervals. A run needs the 2026 trip rows, which the tailnet ring does not hold. `bixi-judge-anomalies` (#111) scores a model-compare report's verdicts against BIXI's own later flags (not installed, renting or returning, or an alert), beside the base rate among other stations.
 
+On 2026-12-03 the replay's trucks became more realistic, checked only in unit tests: a move's bikes leave its origin when the truck loads them, after half the handling time, bikes that find no free dock go back, and each truck drives empty from its last drop to its next pickup. The replay then stopped failed trips from creating or losing bikes (#116): a failed rental drops that trip's return, and a failed return docks at the nearest free dock. Trips crossing the window's edges still add or remove bikes. The first evaluation run on the PC that day predates this, so its numbers are provisional until the replays are rerun.
+
+On 2026-12-03 truck routes and zone anomalies were added, for the live agents and the replay alike, checked only in unit tests:
+
+- One shared router gives a zone's moves to its trucks. `AGENT_MOVES_PER_TRUCK=1`, the default, keeps one pickup and one drop per trip. With more, a truck may chain stops, within its capacity and `AGENT_ROUTE_MAX_MINUTES`, only when that serves stations sooner. Stored moves gain `truck`, `pickup_stop` and `drop_stop` in `dispatch_plans`. Live, trucks are not tracked, so each cycle starts with every truck free, and moves left out are not stored.
+- Zone anomalies, off unless `AGENT_ZONE_ALERTS=true`: a known event from a built-in 2026 list, or a demand surge against a snapshot 10 minutes old, leaving out stations a truck move touched. The model then chooses how early the zone acts (risk threshold times 1, 2 or 3), and each answer goes to `station_anomalies` as `zone:<zone>`. In the replay this is the `agents-ai-orchestrated` policy.
+- The evaluation gained named groups of windows (`EVAL_WINDOWS`: mornings, event afternoons and fireworks nights), a forecast holdout (`EVAL_FORECAST_TEST_START`) and chaining for every policy (`EVAL_MOVES_PER_TRUCK`). No run has used them yet, and nothing is deployed to the nodes.
+
 The precision check is still to do.
 
 ### Shared by All Tasks

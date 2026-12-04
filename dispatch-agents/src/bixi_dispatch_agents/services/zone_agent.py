@@ -24,6 +24,8 @@ from bixi_dispatch_agents.services.contract_net import ContractNet
 from bixi_dispatch_agents.services.lease_manager import LeaseManager
 from bixi_dispatch_agents.services.move_planner import MovePlanner
 from bixi_dispatch_agents.services.plan_reviewer import PlanReviewer
+from bixi_dispatch_agents.services.truck_router import TruckRouter
+from bixi_dispatch_agents.services.zone_alerts import ZoneAlerts
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +53,9 @@ class ZoneAgent:
         timer: Callable[[], float] = time.perf_counter,
         reviewer: PlanReviewer | None = None,
         queue: JobQueue | None = None,
+        router: TruckRouter | None = None,
+        trucks: int = 0,
+        alerts: ZoneAlerts | None = None,
     ) -> None:
         """Initialize the agent without reading anything yet.
 
@@ -68,6 +73,11 @@ class ZoneAgent:
             timer: Monotonic clock in seconds, used to measure latency.
             reviewer: Has a model review each stored plan, or None for the solver alone.
             queue: Runs the reviews beside the cycle, needed with a reviewer.
+            router: Turns each zone's moves into truck routes, as in the replay, or None to
+                store the planner's moves as they are.
+            trucks: Trucks each zone has, for the router.
+            alerts: Finds events and demand surges, and lets the model set how early a zone
+                acts, as in the replay, or None for the usual threshold.
         """
         self._source = source
         self._leases = leases
@@ -82,6 +92,9 @@ class ZoneAgent:
         self._contract_net = contract_net
         self._reviewer = reviewer
         self._queue = queue
+        self._router = router
+        self._trucks = trucks
+        self._alerts = alerts
         self._zones: dict[str, tuple[Station, ...]] = {}
         self._stations: dict[str, Station] = {}
         self._zones_loaded_at: float | None = None
@@ -173,7 +186,21 @@ class ZoneAgent:
             return None
         reading, consistency = read
         self._check_drift(zone, reading)
-        result = self._planner.plan(stations, reading.statuses, reading.forecasts)
+        threshold = None
+        if self._alerts is not None:
+            anomaly = self._alerts.detect(zone, stations, reading.statuses, now)
+            level, choice = self._alerts.threshold(
+                anomaly, reading.statuses, reading.forecasts, now
+            )
+            threshold = None if choice is None else level
+        result = self._planner.plan(stations, reading.statuses, reading.forecasts, threshold)
+        if self._router is not None:
+            trucks = [(truck, None) for truck in range(self._trucks)]
+            routes, _ = self._router.route(result.moves, trucks, self._stations)
+            result = replace(result, moves=tuple(TruckRouter.label(routes)))
+        if self._alerts is not None:
+            # No truck carries the moves out live, so none is left out of the surge check.
+            self._alerts.expect(zone, reading.statuses, reading.forecasts, (), now)
         # Each move gets its ID before it is stored, so the review can update the same row.
         plan = ZonePlan(
             zone=zone,

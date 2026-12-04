@@ -73,6 +73,17 @@ class AgentSettings:
         ai_metrics_seconds: Time between writes of this agent's AI metrics.
         plan_review: Whether a model reviews each zone's stored plan, when a hosted model
             is set.
+        moves_per_truck: Moves one truck may chain in a cycle, through the router shared
+            with the replay. 1, the default, keeps single trips.
+        route_max_minutes: Longest a chained route may take.
+        handling_minutes: Minutes to load and unload one move, for timing routes.
+        truck_speed_kmh: Average driving speed, for timing routes.
+        zone_alerts: Whether known events and demand surges let the model set how early a
+            zone acts. Off by default.
+        surge_bikes: Bikes a station must be off the forecast over one surge window to count.
+        surge_stations: Stations that must be that far off for a demand surge.
+        surge_minutes: Minutes over which bikes are compared with the forecast, whatever the
+            cycle.
     """
 
     agent_id: str
@@ -121,6 +132,14 @@ class AgentSettings:
     ai_queue_size: int = 32
     ai_metrics_seconds: int = 10
     plan_review: bool = True
+    moves_per_truck: int = 1
+    route_max_minutes: int = 60
+    handling_minutes: int = 10
+    truck_speed_kmh: int = 20
+    zone_alerts: bool = False
+    surge_bikes: int = 5
+    surge_stations: int = 3
+    surge_minutes: int = 10
 
     @property
     def cassandra(self) -> CassandraConfig:
@@ -221,6 +240,14 @@ class AgentSettings:
             ai_queue_size=positive_int(env, "AI_QUEUE_SIZE", 32),
             ai_metrics_seconds=positive_int(env, "AI_METRICS_SECONDS", 10),
             plan_review=env.get("PLAN_REVIEW", "true").strip().lower() not in ("0", "false", "no"),
+            moves_per_truck=positive_int(env, "AGENT_MOVES_PER_TRUCK", 1),
+            route_max_minutes=positive_int(env, "AGENT_ROUTE_MAX_MINUTES", 60),
+            handling_minutes=positive_int(env, "AGENT_HANDLING_MINUTES", 10),
+            truck_speed_kmh=positive_int(env, "AGENT_TRUCK_SPEED_KMH", 20),
+            zone_alerts=env.get("AGENT_ZONE_ALERTS", "").strip().lower() in ("1", "true", "yes"),
+            surge_bikes=positive_int(env, "AGENT_SURGE_BIKES", 5),
+            surge_stations=positive_int(env, "AGENT_SURGE_STATIONS", 3),
+            surge_minutes=positive_int(env, "AGENT_SURGE_MINUTES", 10),
         )
 
 

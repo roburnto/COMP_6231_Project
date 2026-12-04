@@ -10,9 +10,11 @@ from bixi_common.domain.station_status import StationStatus
 from bixi_dispatch_agents.domain.plan_result import PlanResult
 from bixi_dispatch_agents.domain.planned_move import PlannedMove
 from bixi_dispatch_agents.domain.replay_clock import ReplayClock
+from bixi_dispatch_agents.domain.station_balance import BIKES, DOCKS
 from bixi_dispatch_agents.services.contract_net import ContractNet
 from bixi_dispatch_agents.services.move_planner import MovePlanner
 from bixi_dispatch_agents.services.plan_reviewer import PlanReviewer
+from bixi_dispatch_agents.services.zone_alerts import ZoneAlerts
 
 
 class AgentPolicy:
@@ -23,8 +25,16 @@ class AgentPolicy:
     the same contract net, here on an in-memory tender table at the replay's time. With a
     reviewer, a model then keeps, drops or reorders each zone's own moves before they run.
 
+    Awarded moves come first, so the zones' trucks run them before their own moves. A zone
+    plans its own moves for every free truck, and an award arrives cycles after its bid, so
+    listed last an award would rarely find a free truck. This order is the replay's own
+    modelling choice: the live agents store awards beside each zone's full plan, unordered.
+    An award whose call station is no longer short after its zone's own moves this cycle is
+    stale and skipped, and counted in stale_trades.
+
     Attributes:
         name: "agents", "agents-reviewed" with a reviewer, or the name given.
+        stale_trades: Awarded moves skipped because their call station was no longer short.
     """
 
     name = "agents"
@@ -40,6 +50,7 @@ class AgentPolicy:
         max_move_m: int,
         reviewer: PlanReviewer | None = None,
         name: str | None = None,
+        alerts: ZoneAlerts | None = None,
     ) -> None:
         """Initialize the policy.
 
@@ -54,6 +65,8 @@ class AgentPolicy:
             reviewer: Has a model review each zone's own moves, or None for the solver alone.
             name: Name in the report, such as "agents-ai-trades" when the contract net lets
                 a model pick winners, or None for the default.
+            alerts: Finds events and demand surges and lets a model set how early a zone acts,
+                as the live agents do, or None for the usual threshold.
         """
         self._zones = {zone: tuple(stations) for zone, stations in zones.items()}
         self._stations = {s.station_id: s for stations in zones.values() for s in stations}
@@ -68,6 +81,8 @@ class AgentPolicy:
             self.name = "agents-reviewed"
         if name is not None:
             self.name = name
+        self.stale_trades = 0
+        self._alerts = alerts
 
     def plan(
         self,
@@ -83,30 +98,58 @@ class AgentPolicy:
             free_trucks: Trucks not on a move, by zone.
 
         Returns:
-            Each zone's own moves, then the moves awarded between zones, once each.
+            The moves awarded between zones, once each, then each zone's own moves.
         """
         self._clock.now = now
         hour = now.replace(minute=0, second=0, microsecond=0)
         forecasts = self._forecasts.get(hour, {})
         results: dict[str, PlanResult] = {}
-        moves: list[PlannedMove] = []
+        own_moves: list[PlannedMove] = []
+        expected: dict[str, tuple[dict[str, StationStatus], dict[str, DemandForecast]]] = {}
         for zone, stations in sorted(self._zones.items()):
             planner = MovePlanner(
                 self._capacity, free_trucks.get(zone, 0), self._threshold, self._max_move_m
             )
-            results[zone] = planner.plan(stations, statuses, forecasts)
+            threshold = None
+            if self._alerts is not None:
+                zone_statuses = {
+                    s.station_id: statuses[s.station_id]
+                    for s in stations
+                    if s.station_id in statuses
+                }
+                zone_forecasts = {
+                    s.station_id: forecasts[s.station_id]
+                    for s in stations
+                    if s.station_id in forecasts
+                }
+                anomaly = self._alerts.detect(zone, stations, zone_statuses, now)
+                level, choice = self._alerts.threshold(anomaly, zone_statuses, zone_forecasts, now)
+                threshold = None if choice is None else level
+                expected[zone] = (zone_statuses, zone_forecasts)
+            results[zone] = planner.plan(stations, statuses, forecasts, threshold)
             own = results[zone].moves
             if self._reviewer is not None:
                 review = self._reviewer.review(zone, own, self._stations, statuses, forecasts)
                 own = tuple(PlanReviewer.apply(own, review))
-            moves.extend(own)
+            own_moves.extend(own)
+        short = {(s.kind, s.station_id) for r in results.values() for s in r.shortages}
+        traded: list[PlannedMove] = []
         seen: set[tuple[str, str]] = set()
         for plan in self._net.cycle(results, self._stations, now):
             self._net.stored(plan)
             # The poster and the winner each get the awarded move, so it is kept once.
             for move in plan.moves:
                 key = (move.from_station_id, move.to_station_id)
-                if key not in seen:
-                    seen.add(key)
-                    moves.append(move)
-        return moves
+                if key in seen:
+                    continue
+                seen.add(key)
+                # A bikes call names the destination, and a docks call the origin.
+                if (BIKES, move.to_station_id) in short or (DOCKS, move.from_station_id) in short:
+                    traded.append(move)
+                else:
+                    self.stale_trades += 1
+        if self._alerts is not None:
+            # Every move sent, own or traded, keeps its stations out of the next surge check.
+            for zone, (zone_statuses, zone_forecasts) in expected.items():
+                self._alerts.expect(zone, zone_statuses, zone_forecasts, traded + own_moves, now)
+        return traded + own_moves

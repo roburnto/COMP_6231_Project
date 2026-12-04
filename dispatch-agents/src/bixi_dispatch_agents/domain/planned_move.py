@@ -16,6 +16,9 @@ class PlannedMove:
         reason: Why the move is needed, naming the station at risk.
         move_id: A fixed ID, so writing the move again overwrites one row, or None for a
             new ID on each write.
+        truck: Index of the zone's truck that runs it, or None before routing.
+        pickup_stop: Position of the pickup in that truck's route, from 0, or None.
+        drop_stop: Position of the drop in that truck's route, or None.
     """
 
     from_station_id: str
@@ -24,3 +27,6 @@ class PlannedMove:
     distance_m: int
     reason: str
     move_id: uuid.UUID | None = None
+    truck: int | None = None
+    pickup_stop: int | None = None
+    drop_stop: int | None = None

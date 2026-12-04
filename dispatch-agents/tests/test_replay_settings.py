@@ -112,11 +112,11 @@ def test_days_replay_the_same_local_hours_on_each_day() -> None:
     settings = ReplaySettings.from_env(ENV | {"REPLAY_DAYS": "2026-08-20, 2026-08-18,2026-08-20"})
 
     assert settings.windows() == [
-        (datetime(2026, 8, 18, 10, tzinfo=UTC), datetime(2026, 8, 18, 14, tzinfo=UTC)),
-        (datetime(2026, 8, 20, 10, tzinfo=UTC), datetime(2026, 8, 20, 14, tzinfo=UTC)),
+        ("", datetime(2026, 8, 18, 10, tzinfo=UTC), datetime(2026, 8, 18, 14, tzinfo=UTC)),
+        ("", datetime(2026, 8, 20, 10, tzinfo=UTC), datetime(2026, 8, 20, 14, tzinfo=UTC)),
     ]
     assert ReplaySettings.from_env(ENV).windows() == [
-        (datetime(2026, 8, 12, 10, tzinfo=UTC), datetime(2026, 8, 12, 14, tzinfo=UTC))
+        ("", datetime(2026, 8, 12, 10, tzinfo=UTC), datetime(2026, 8, 12, 14, tzinfo=UTC))
     ]
     with pytest.raises(ValueError):
         ReplaySettings.from_env(ENV | {"REPLAY_DAYS": "August 18"})
@@ -132,15 +132,11 @@ def test_days_with_average_forecasts_are_refused_unless_allowed() -> None:
     assert lenient.accepts({"model": 4000, "average": 324})
 
 
-def test_policies_default_to_all_and_keep_their_order() -> None:
-    """REPLAY_POLICIES picks the policies without a model, always in the same order."""
-    assert ReplaySettings.from_env(ENV).policies == (
-        "nothing",
-        "greedy",
-        "bixi-priority",
-        "central",
-        "agents",
-    )
+def test_policies_default_to_all_but_central_and_keep_their_order() -> None:
+    """REPLAY_POLICIES picks the policies without a model, and central runs only when named."""
+    assert ReplaySettings.from_env(ENV).policies == ("nothing", "greedy", "bixi-priority", "agents")
+    named = ReplaySettings.from_env(ENV | {"REPLAY_POLICIES": "central,greedy"})
+    assert named.policies == ("greedy", "central")
     chosen = ReplaySettings.from_env(ENV | {"REPLAY_POLICIES": "agents, nothing"})
     assert chosen.policies == ("nothing", "agents")
 
@@ -149,3 +145,41 @@ def test_unknown_policies_are_refused() -> None:
     """A misspelt policy fails at start, instead of silently running fewer."""
     with pytest.raises(ValueError, match="greedi"):
         ReplaySettings.from_env(ENV | {"REPLAY_POLICIES": "greedi"})
+
+
+def test_window_groups_replay_their_own_hours_on_their_own_days() -> None:
+    """REPLAY_WINDOWS names groups, each with its local hours and days, in that order."""
+    settings = ReplaySettings.from_env(
+        ENV
+        | {
+            "REPLAY_DAYS": "2026-08-18",
+            "REPLAY_WINDOWS": (
+                "mornings@06:00-10:00@2026-08-20; nights@19:00-23:59@2026-07-09,2026-07-02"
+            ),
+        }
+    )
+
+    assert settings.windows() == [
+        ("mornings", datetime(2026, 8, 20, 10, tzinfo=UTC), datetime(2026, 8, 20, 14, tzinfo=UTC)),
+        ("nights", datetime(2026, 7, 2, 23, tzinfo=UTC), datetime(2026, 7, 3, 3, 59, tzinfo=UTC)),
+        ("nights", datetime(2026, 7, 9, 23, tzinfo=UTC), datetime(2026, 7, 10, 3, 59, tzinfo=UTC)),
+    ]
+    for bad in ("nights@19:00@2026-07-02", "nights@23:00-01:00@2026-07-02", "a@06:00-07:00@"):
+        with pytest.raises(ValueError):
+            ReplaySettings.from_env(ENV | {"REPLAY_WINDOWS": bad})
+    with pytest.raises(ValueError):
+        ReplaySettings.from_env(
+            ENV | {"REPLAY_WINDOWS": "a@06:00-07:00@2026-07-02;a@08:00-09:00@2026-07-02"}
+        )
+
+
+def test_zone_alerts_and_chaining_are_off_unless_asked() -> None:
+    """The orchestrated agents cost tokens and chaining changes trucks, so both default off."""
+    settings = ReplaySettings.from_env(ENV)
+    assert not settings.zone_alerts
+    assert settings.moves_per_truck == 1
+    chained = ReplaySettings.from_env(
+        ENV | {"REPLAY_ZONE_ALERTS": "true", "AGENT_MOVES_PER_TRUCK": "3"}
+    )
+    assert chained.zone_alerts
+    assert chained.moves_per_truck == 3
