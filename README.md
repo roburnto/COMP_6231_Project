@@ -666,6 +666,7 @@ The replay scorer replays a window of real 2026 trips minute by minute and count
 |`agents-ai-orchestrated`|With `REPLAY_ZONE_ALERTS=true`: the agents with zone anomalies, as live with `AGENT_ZONE_ALERTS=true`. On a known event or a demand surge, the hosted model chooses how early the zone acts, answered in the same cycle. Each result counts the anomalies the model was asked about (`zone_alerts`)|
 |`agents-loans`|Off unless named in `REPLAY_POLICIES`. The agents with truck loans between zones chosen by the rules, as live with `AGENT_TRUCK_LOANS=rules`. A lent truck moves to the borrower's zone from the next cycle until the hour ends, so the fleet never grows. Each result counts the loans (`truck_loans`)|
 |`agents-ai-loans`|With `REPLAY_LOAN_ADVICE=true`: the same loans, with the hosted model choosing the lender or none. The summary compares it with `agents-loans`|
+|`agents-live`|With `REPLAY_LIVE=true`: every model role the live nodes run by default, together: the model's plan review, trade picks, zone anomalies and truck loans. The summary compares it with `agents`. Each report's `live_advice` counts its reviews and its awards by model and by rules, so a spent cost cap shows there as answers falling back to the rules. For its loans and zone anomalies, each decision's `model` shows who answered|
 
 Each agent policy's result also keeps up to 40 decisions of each kind with their reasons (`decisions`: `review`, `trade`, `alert` and `loan`), so a model's reason can be quoted from the report.
 
@@ -716,6 +717,7 @@ The report is written to `results/task-5/replay-score-<UTC time>.json`, one per 
 |`REPLAY_TRADE_ADVICE`|`false`|Adds `agents-ai-trades`, where the hosted model picks each contract-net winner. Needs the same keys, and costs tokens|
 |`REPLAY_ZONE_ALERTS`|`false`|Adds `agents-ai-orchestrated`, where the hosted model chooses how early a zone with a known event or a demand surge acts. Needs the same keys, and costs tokens|
 |`REPLAY_LOAN_ADVICE`|`false`|Adds `agents-ai-loans`, where the hosted model chooses which zone lends a truck to a zone short of trucks. Needs the same keys, and costs tokens|
+|`REPLAY_LIVE`|`false`|Adds `agents-live`, with every model role the live nodes run, together. Needs the same keys, and costs tokens|
 |`REPLAY_DAYS`|Empty|Dates to replay, each over the local hours of `REPLAY_START` to `REPLAY_END`|
 |`REPLAY_WINDOWS`|Empty|Named groups of days, each over its own local hours, replacing `REPLAY_DAYS`|
 |`REPLAY_POLICIES`|All but `central` and `agents-loans`|Comma-separated policies to run without the model, of `nothing`, `greedy`, `bixi-priority`, `central`, `agents` and `agents-loans`|
@@ -745,7 +747,7 @@ bash scripts/eval/run.sh judge model-compare-<UTC time>.json --enable   # a day 
 |`EVAL_MOVES_PER_TRUCK`|`--moves-per-truck`|`3`|Moves one truck may chain per cycle, for every policy alike (`AGENT_MOVES_PER_TRUCK`). `1` keeps single trips. The nodes default to `3` too, so set `AGENT_MOVES_PER_TRUCK` only when evaluating another value|
 |`EVAL_POLICIES`|`--policies`|All but `central`, with `agents-loans`|Policies without the model (`REPLAY_POLICIES`)|
 |`EVAL_AI`|`--ai`, `--no-ai`|`false`|Adds the model's policies|
-|`EVAL_AI_WINDOWS`, `EVAL_AI_POLICIES`|`--ai-windows`, `--ai-policies`|Three or four days of each group, `review,trades,orchestrated,loans`|Days and policies with the model, each run beside the agents alone, and `loans` also beside `agents-loans`. Empty uses all of `EVAL_WINDOWS`|
+|`EVAL_AI_WINDOWS`, `EVAL_AI_POLICIES`|`--ai-windows`, `--ai-policies`|Three or four days of each group, `review,trades,orchestrated,loans,live`|Days and policies with the model, each run beside the agents alone, and `loans` also beside `agents-loans`. `live` runs every model role together, as the live nodes do (`agents-live`). Empty uses all of `EVAL_WINDOWS`|
 |`EVAL_AI_DAYS`|`--ai-days`|Three of the mornings|Days with the model when `EVAL_WINDOWS` is empty|
 |`EVAL_COST_CAP_USD`|`--cost-cap`|`1`|Most the replay's model calls may spend|
 |`EVAL_NODES`|`--nodes`|`4`|Size of the eval cluster, at least 3|

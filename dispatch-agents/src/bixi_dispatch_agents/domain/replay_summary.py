@@ -32,6 +32,8 @@ COMPARISONS = (
     # Against the rules' loans, so a gain shows the model chose better, not that it had more
     # trucks.
     ("agents-ai-loans", "agents-loans"),
+    # Every model role together, as the live nodes run them, against the agents alone.
+    ("agents-live", "agents"),
 )
 
 METRICS = ("empty_minutes", "full_minutes", "failed_trips", "bikes_moved")

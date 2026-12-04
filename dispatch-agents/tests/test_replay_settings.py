@@ -195,3 +195,9 @@ def test_truck_loans_run_only_when_named_or_asked() -> None:
     )
     assert named.policies == ("agents", "agents-loans")
     assert named.loan_advice
+
+
+def test_live_policy_runs_only_when_asked() -> None:
+    """agents-live costs tokens, so it waits for REPLAY_LIVE."""
+    assert not ReplaySettings.from_env(ENV).live
+    assert ReplaySettings.from_env(ENV | {"REPLAY_LIVE": "true"}).live
