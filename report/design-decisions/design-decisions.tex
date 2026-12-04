@@ -14,7 +14,6 @@
 \usetikzlibrary{positioning, arrows.meta, shapes.geometric}
 \usepackage[hidelinks]{hyperref}
 
-\newcommand{\fillin}[1]{\textcolor{red}{[#1]}}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 \newcommand{\code}[1]{\texttt{#1}}
 \newcommand{\sref}[1]{{\small\path{#1}}}
@@ -29,15 +28,26 @@
 
 \title{Keeping BIXI Moving: Design Decisions}
 \author{COMP 6231, Team 7: Abdullah Itani, Mohamed Sanoko, Roberto Rodriguez, Carlo Aldabi}
-\date{3 December 2026}
+\date{4 December 2026}
 
 \begin{document}
 
 \maketitle
 
 \begin{abstract}
-The presentation explains what the system does. This document holds the reasoning behind it. For each major decision it states what we chose, the alternative and why we did not take it, what backs the choice, and what is not proven yet. The decisions are grouped by the agents running at scale and the four distributed features they rely on: sharding, horizontal scaling, replication and fault tolerance. They are followed by the foundations of the BIXI replay and the demand forecast, and by how AI tools were used to build the project. Figure 2 is drawn here, and the other figures are the report's UML diagrams.
+The project has two major parts that depend on each other. The first is a distributed data system built on four features: sharding, horizontal scaling, replication and fault tolerance. The second is a set of AI dispatch agents that run on that system as its main workload. They are sharded over the nodes, they coordinate only through replicated tables, and they call a language model inside fixed guardrails. The presentation explains what the system does, and this document holds the reasoning behind it. For each major decision it states what we chose, the alternative and why we did not take it, what backs the choice, and what is not proven yet. Section~\ref{sec:shows} gives the results in brief. The decisions are grouped by the agents and by the four features, in that order. They are followed by the foundations of the BIXI replay and the demand forecast, the final evaluation over 20 replayed windows, and how AI tools were used to build the project. Figure 2 is drawn here, and the other figures are the report's UML diagrams.
 \end{abstract}
+
+\section{What the project shows}
+\label{sec:shows}
+
+\begin{description}[leftmargin=1.5em, font=\normalfont\bfseries]
+  \item[A distributed system that stays up.] Data is sharded by station and day over a Cassandra ring with three copies, read and written at \code{QUORUM}. Nodes join and leave live. With one node down, the board and agents keep working at \code{QUORUM}. With two down, they fall back to \code{ONE} and mark their data as possibly stale. Sections~\ref{sec:sharding} to~\ref{sec:fault} give the decisions and measurements.
+  \item[AI agents running at scale on it.] Each of the 9 zones and each anomaly suspect is held by one agent through its own Paxos lease. When an agent was killed, its zones moved to another agent within the 30\,s lease. Moves between zones are traded by contract net, with no coordinator. In the final evaluation, the language model was called 4,335 times, with 0 failures and 0 fallbacks, a p50 latency of 869\,ms and a p95 of 1,104\,ms. It cost \$1.21 against a \$3 cap for the run. The agents also act on events and demand surges as zone anomalies, and route trucks over several stops (Section~\ref{sec:flexibility}).
+  \item[Decision quality, as a finding.] Over 20 replayed windows of real trips, the agents cut failed trips by 4.1\% on mornings, 13.3\% on event afternoons and 11.3\% on fireworks nights, compared with doing nothing. On failed trips they are within the 95\% interval of a greedy rule in every group. They beat an emulation of BIXI's own priority rule on mornings and nights. The greedy rule leaves fewer empty-station minutes in every group. The model's three extra roles show no measurable gain yet (Section~\ref{sec:eval}).
+\end{description}
+
+The model-call figures and the evaluation come from replays on a separate four-node evaluation cluster on one PC, not from the five-node ring.
 
 \section{Evidence}
 
@@ -113,12 +123,13 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
 \end{decision}
 
 \section{Sharding}
+\label{sec:sharding}
 
 \begin{decision}{The data is partitioned by station and day}
   \item[Chosen.] The two tables that grow with every status update or trip, \code{station\_status\_history} and \code{station\_trips\_by\_day}, use the station and the local day as the partition key, \code{PRIMARY KEY ((station\_id, day), ...)} (\sref{cassandra/schema.cql:18,40}). Cassandra hashes the key to a token on its ring, and the next three nodes clockwise hold the copies (Figure~\ref{fig:sharding}).
   \item[Alternative.] The usual choices would be one partition per station or one per day.
   \item[Why not the alternative.] One partition per station grows without limit as status updates arrive. One per day sends every write of that day to the same three nodes, so they take all the load while the others idle. Station and day spreads the writes over the whole ring and keeps each partition to one station's day, which is also what the board and agents read in one request.
-  \item[Other tables.] Tables that stay bounded are keyed by station alone: the hourly counts, the demand averages and the forecasts (\sref{cassandra/schema.cql:77,87,96}). Each is written in batch and bounded per station: the hourly counts hold the two loaded years of hours, the demand averages 168 weekday-hours, and the forecasts one row per forecast hour, which grows only with each forecast run. So no station's partition grows with live updates, and the 1,113 stations still spread over the whole ring. The agents' small per-day records, the anomaly findings and the AI metrics, are keyed by day (\sref{cassandra/schema.cql:150,235}), since a day holds only tens to hundreds of rows. The contract-net table is keyed by day and 10-minute bucket (\sref{cassandra/schema.cql:203}), because one partition per day once collected over 100,000 expired cells and every read of it failed.
+  \item[Other tables.] Tables that stay bounded are keyed by station alone: the hourly counts, the demand averages and the forecasts (\sref{cassandra/schema.cql:77,87,96}). Each is written in batch and bounded per station: the hourly counts hold the two loaded years of hours, the demand averages 168 weekday-hours, and the forecasts one row per forecast hour, which grows only with each forecast run. So no station's partition grows with live updates, and the 1,113 stations still spread over the whole ring. The agents' small per-day records, the anomaly findings and the AI metrics, are keyed by day (\sref{cassandra/schema.cql:157,242}), since a day holds only tens to hundreds of rows. The contract-net table is keyed by day and 10-minute bucket (\sref{cassandra/schema.cql:210}), because one partition per day once collected over 100,000 expired cells and every read of it failed.
   \item[Published.] Consistent hashing~\cite{karger1997}, as used by Dynamo~\cite{dynamo}, which Cassandra's ring follows.
   \item[Evidence.] Measured: the Cluster View's replicas for four station-days matched \code{nodetool} \code{getendpoints} in order, and two station-days land on different sets of three nodes.
 \end{decision}
@@ -135,7 +146,7 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
   \item[Alternative.] One central planner for the whole city, or one master that hands out work.
   \item[Why not the alternative.] A central planner is a single point of failure and a bottleneck: its node dying stops all planning, and adding nodes adds no planning capacity. With per-zone leases, every agent plans a share, a dead agent's share moves on its own, and a new agent takes a share.
   \item[Evidence.] Measured, for suspects (\sref{results/task-5/sharding-20261201T143300Z.json}): 1 agent decided 8 suspects in 54.4\,s, 2 agents in 30.3\,s, and 4 agents decided 7 in 5.0\,s, with no suspect handled twice. Each agent claims at most 3 suspects per cycle, so most of the speedup comes from that cap: more agents take more claims per cycle, rather than each being faster.
-  \item[Cost.] In the 30 November replay, 432 of the agents' moves were dropped because the origin zone had no free truck. Most were moves awarded between zones, which that replay listed after each zone's own moves, so this count mostly reflects that ordering rather than the zones themselves. The final rerun, with awards first, gives the real cost.
+  \item[Cost.] Splitting the city into zones also splits the trucks. A move awarded between zones must be driven by a truck from its origin zone. In the final evaluation, awards were given trucks before each zone's own moves. Even so, 87\% of awarded moves on mornings, 84\% on event afternoons and 84\% on fireworks nights could not be fitted onto a truck of the origin zone, and were dropped (agents without the model, from the per-window score files). Trading between zones is therefore limited by trucks, not by the protocol.
 \end{decision}
 
 \section{Horizontal scaling}
@@ -214,9 +225,10 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
 \end{decision}
 
 \section{Fault tolerance}
+\label{sec:fault}
 
 \begin{decision}{Leases with a timeout, claimed by Paxos}
-  \item[Chosen.] A zone, a suspect or the collector role is claimed with a lightweight transaction, \code{INSERT ... IF NOT EXISTS USING TTL}, which runs Paxos. The holder renews it every cycle. The zone lease lasts 30\,s (\sref{dispatch-agents/src/bixi_dispatch_agents/settings.py:156}). See Figure~\ref{fig:lease}.
+  \item[Chosen.] A zone, a suspect or the collector role is claimed with a lightweight transaction, \code{INSERT ... IF NOT EXISTS USING TTL}, which runs Paxos. The holder renews it every cycle. The zone lease lasts 30\,s (\sref{dispatch-agents/src/bixi_dispatch_agents/settings.py:175}). See Figure~\ref{fig:lease}.
   \item[Alternatives.] A failure detector that reassigns a dead agent's work, or plain writes without a transaction.
   \item[Why not the alternatives.] A plain write lets two agents claim the same zone at once, both believing they won. A failure detector can be decentralized, as Cassandra's gossip is, but it only says that a node looks dead. Reassigning its work still needs a safe way to make sure only one agent takes it, even if the detector was wrong and the old holder is alive. That is the lease's job: the holder must renew before the TTL ends, and Paxos lets only one claim win. Without a quorum no one can claim, which chooses safety over availability.
   \item[Published.] Leases~\cite{leases} and Paxos~\cite{paxos}.
@@ -241,7 +253,8 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
   \item[Chosen.] The solver's plan is stored before any model is asked. Every model call goes through a timeout, a schema check, a token budget, daily cost caps (\$1 per agent, \$3 per cluster) and a breaker. On any failure the rules decide (Figure~\ref{fig:cycle}).
   \item[Alternative.] Plan with the model, or wait for its answer.
   \item[Why not the alternative.] A hosted model is a remote dependency that can be slow, down, wrong or expensive. If planning waited on it, a model outage would become a dispatch outage.
-  \item[Evidence.] Measured: stopping the local model dropped it from the registry within about 10\,s, and the next cycle used the rules. The guardrails are checked in unit tests only.
+  \item[Evidence.] Measured: stopping the local model dropped it from the registry within about 10\,s, and the next cycle used the rules. In the final evaluation, the shared client made 4,335 calls through these guardrails: 3,666 to pick trades, 517 to review plans and 152 about zone anomalies. None failed, none fell back, and the run spent \$1.21 of its \$3 cap (\sref{results/task-5/replay-summary-fireworks-nights-20261204T060837Z.json}, whose \code{ai} field covers the whole run).
+  \item[Not proven yet.] A fallback under real failures at that scale. No call failed, so the breaker and the fallback were not exercised in that run. The live five-node ring has not saved its own call metrics yet.
 \end{decision}
 
 \begin{figure}[!htbp]
@@ -268,62 +281,91 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
 \end{decision}
 
 \begin{decision}{The replay uses real trips}
-  \item[Chosen.] Replay 06:00 to 10:00 on Thursday 27 August 2026, the busiest August weekday morning, minute by minute: 29,401 real trip events (rentals and returns) over 1,111 stations.
-  \item[Alternative.] Generate synthetic demand.
-  \item[Why not the alternative.] Synthetic demand reflects our own assumptions, so a policy tuned to it can look good for the wrong reason. Real trips carry the real rush-hour pattern.
-  \item[Assumptions, not sourced.] Each zone has 2 trucks of 20 bikes, plans every 10 minutes, and a move takes 10 minutes plus the straight-line distance at 20\,km/h. A station is at risk below 3 bikes or 3 docks. These are our estimates, not BIXI's figures.
+  \item[Chosen.] Replay real 2026 trips minute by minute over 1,104 stations, in 20 windows of three kinds, in Montreal time (\sref{scripts/eval/eval.env}). There are 797,050 trip events (rentals and returns) in all.
+    \begin{itemize}[itemsep=0.1em]
+      \item Five ordinary August weekday mornings, 06:00 to 10:00: 18, 20, 24, 26 and 27 August.
+      \item Five afternoons, 13:00 to 19:00: the Grand Prix (24 May), the Fete nationale (24 June), Canada Day (1 July), and two ordinary Thursdays (13 and 20 August) for comparison.
+      \item Ten nights, 19:00 to 23:59: the eight fireworks nights at La Ronde from 2 July to 6 August, and the same two Thursdays.
+    \end{itemize}
+  \item[Alternative.] Generate synthetic demand, or replay one morning only, as the first run did.
+  \item[Why not the alternative.] Synthetic demand reflects our own assumptions, so a policy tuned to it can look good for the wrong reason. Real trips carry the real rush-hour and event patterns. One morning cannot show whether a difference holds, and ordinary mornings are where a simple rule should do best, so the event windows test the agents where the forecast is most likely to be wrong.
+  \item[Assumptions, not sourced.] Each zone has 2 trucks of 20 bikes and plans every 10 minutes. A truck may chain up to 3 moves in a route of at most 60 minutes. Each move takes 10 minutes of handling, plus the straight-line distance at 20\,km/h. A station is at risk below 3 bikes or 3 docks. These are our estimates, not BIXI's figures.
   \item[Limits.] Trips do not record starting counts or BIXI's own truck moves, so every station starts from a snapshot recorded on 11 November and counts drift. Section~\ref{sec:replay-scoring} lists the other simplifications.
-  \item[Evidence.] Measured, in Table~\ref{tab:replay} (\sref{results/task-5/replay-score-20261130T184134Z.json}).
-  \item[Not proven yet.] One morning and one run. Greedy beats the agents on empty minutes. The agents row uses no language model, so the model's effect on outcomes has not been measured.
+  \item[Evidence.] Measured, in Table~\ref{tab:replay}, from the summaries \sref{results/task-5/replay-summary-mornings-20261204T042802Z.json} and its two siblings for the other groups, added by pull request 121. Each summary gives paired 95\% intervals over days.
 \end{decision}
 
 \begin{table}[!htbp]
   \centering
-  \caption{Replayed rush hour, 06:00 to 10:00 on 27 August 2026, one device, run on 30 November with the earlier simulator: bikes moved at landing, no empty driving, a failed rental's return still happened, failed returns were not redirected, and awards were listed after each zone's own moves. The final rerun replaces it.}
+  \caption{The final evaluation without the model: totals over each group's windows, one run each, on a four-node evaluation cluster on one PC. In brackets is the reduction compared with doing nothing.}
   \label{tab:replay}
   \small
-  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.2cm}rrrr}
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.6cm}rrrr}
     \toprule
     Policy & Empty station-min & Full station-min & Failed trips & Bikes moved \\
     \midrule
-    Doing nothing & 32,882 & 4,610 & 3,772 & 0 \\
-    Greedy (most urgent station first) & 26,829 (18.4\% fewer) & 3,879 (15.9\% fewer) & 3,579 (5.1\% fewer) & 604 \\
-    Agents, no model & 30,335 (7.7\% fewer) & 3,860 (16.3\% fewer) & 3,516 (6.8\% fewer) & 891 \\
+    \multicolumn{5}{l}{\textit{5 mornings}} \\
+    Doing nothing & 175,398 & 21,883 & 14,455 & 0 \\
+    Greedy & 150,185 (14.4\%) & 20,111 (8.1\%) & 14,114 (2.4\%) & 2,842 \\
+    BIXI priority & 159,290 (9.2\%) & 20,340 (7.1\%) & 14,219 (1.6\%) & 2,461 \\
+    Agents & 162,454 (7.4\%) & 19,213 (12.2\%) & 13,862 (4.1\%) & 3,151 \\
+    \midrule
+    \multicolumn{5}{l}{\textit{5 afternoons}} \\
+    Doing nothing & 218,067 & 22,075 & 21,000 & 0 \\
+    Greedy & 170,204 (21.9\%) & 15,565 (29.5\%) & 18,113 (13.7\%) & 4,204 \\
+    BIXI priority & 178,492 (18.1\%) & 17,825 (19.3\%) & 18,626 (11.3\%) & 3,507 \\
+    Agents & 185,707 (14.8\%) & 15,258 (30.9\%) & 18,211 (13.3\%) & 4,501 \\
+    \midrule
+    \multicolumn{5}{l}{\textit{10 nights}} \\
+    Doing nothing & 380,045 & 85,062 & 33,217 & 0 \\
+    Greedy & 298,794 (21.4\%) & 62,890 (26.1\%) & 29,708 (10.6\%) & 7,511 \\
+    BIXI priority & 308,972 (18.7\%) & 72,157 (15.2\%) & 30,145 (9.2\%) & 6,308 \\
+    Agents & 329,645 (13.3\%) & 67,014 (21.2\%) & 29,466 (11.3\%) & 8,409 \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
+\subsection{What the final evaluation shows}
+\label{sec:eval}
+
+Each comparison below is the agents' mean difference per window against another policy, as fewer failed trips or station-minutes, with its paired 95\% interval over days. A negative value means the agents had more. From the three summaries:
+\begin{itemize}[itemsep=0.1em]
+  \item \textbf{Failed trips.} The agents and the greedy rule are within each other's interval in every group: 50.4 $[-5.6, 106.4]$ on mornings, $-19.6$ $[-83.4, 44.2]$ on afternoons and 24.2 $[-25.3, 73.7]$ on nights. Against BIXI priority, the agents had fewer failed trips on mornings, 71.4 $[31.5, 111.3]$, and on nights, 67.9 $[28.7, 107.1]$, but not clearly on afternoons, 83.0 $[-16.9, 182.9]$.
+  \item \textbf{Empty minutes.} The greedy rule left fewer empty-station minutes than the agents on every one of the 20 windows, and each group's interval excludes zero.
+  \item \textbf{Full minutes.} The agents left fewer full-station minutes than BIXI priority on afternoons and nights, but more than greedy on nights, $-412.4$ $[-701.9, -122.9]$.
+\end{itemize}
+So, without the model, the agents match a greedy rule on failed trips and beat BIXI's rule on two of the three kinds of day. They do not beat greedy. A likely reason is that the agents plan for the forecast hour ahead, so they spend trucks on stations forecast to fill as well as to empty, while greedy fills stations already near empty, which counts directly in empty minutes. This has not been tested. Each window ran once, with few days per group, and the days of a group are not independent samples of every day of that kind.
+
 \subsection{How the replay scores a policy}
 \label{sec:replay-scoring}
 
-The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simulator.py}) runs each policy on its own copy of the same morning, so the only difference between the policies' results is the policy.
+The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simulator.py}) runs each policy on its own copy of the same window, so the only difference between the policies' results is the policy.
 
 \begin{enumerate}[itemsep=0.2em]
   \item Every policy starts from the same snapshot of each station's bikes and docks, and gets the same real trip events.
-  \item The morning runs minute by minute. Each minute, trucks that have arrived unload, trucks that have reached their pickup load, the policy is asked for moves at the start of each 10-minute cycle, and then that minute's trips happen, returns before rentals, except a return whose own rental is in the same minute, which comes after it.
+  \item The window runs minute by minute. Each minute, trucks that have arrived unload, trucks that have reached their pickup load, the policy is asked for moves at the start of each 10-minute cycle, and then that minute's trips happen, returns before rentals, except a return whose own rental is in the same minute, which comes after it.
   \item A rental at a station with no bike fails and is counted, and that trip's return never happens, since the bike never left. A return to a full station fails and is counted, and the rider docks at the nearest station with a free dock. Only if no station has a free dock is the bike counted as lost.
-  \item Each zone has 2 trucks of 20 bikes. A move needs a free truck from its origin's zone, or it is dropped, and the nearest free truck takes it. The truck drives empty from where it last unloaded, loads at the origin after half the 10-minute handling time, drives the straight-line distance at 20\,km/h, and unloads after the other half.
+  \item Each zone has 2 trucks of 20 bikes. Each cycle, a shared router, the same one the live agents use, gives a zone's moves to its free trucks (\sref{dispatch-agents/src/bixi_dispatch_agents/services/truck_router.py}). With up to 3 moves per truck, it places each move by cheapest insertion, chaining stops only where that serves stations sooner, within the truck's 20 bikes and a 60-minute route. A move that fits on no free truck of its origin's zone is dropped. The truck drives empty from where it last stopped, spends half the 10-minute handling time before each load and the other half before each unload, and drives the straight-line distance between stops at 20\,km/h.
   \item The truck loads only the bikes really at the origin when it gets there, and unloads only into free docks. Bikes that find no dock ride back to the origin.
   \item In the agents' policy, moves awarded between zones get trucks before each zone's own moves, and an award whose station is no longer short is skipped. This order is the replay's choice: the live agents store awards beside each zone's plan, unordered.
   \item The policy sees each station as it will be once the trucks already on their way arrive, and never sees future trips.
   \item At the end of each minute the replay counts the stations with no bikes and with no docks. The totals are the empty and full station-minutes, and the failed trips are the failed rentals plus failed returns.
-  \item Each morning is scored only if every station-hour has the model's forecast, so all policies and days compare like for like.
+  \item Each window is scored only if every station-hour has the model's forecast, so all policies and days compare like for like. The forecasts come from a model trained only on days before 1 May 2026, so it has not seen any replayed day, event days included.
 \end{enumerate}
 
 ``Doing nothing'' is the same replay with no moves, so it shows what the trips alone do to the stations.
 
 \begin{description}[leftmargin=0pt, labelsep=0.5em, font=\normalfont\bfseries]
-  \item[Limits.] A rider who finds a station empty does not try a nearby one, and a rider who finds one full docks at the nearest free dock however far it is. The starting counts come from a snapshot recorded on 11 November, while the trips are from August, because trips do not record how many bikes a station held. Trips that cross the window's edges still add or remove bikes: returns of trips that started before the window add them, and rentals whose return falls after it remove them. The trucks are simplified the same way for every policy, and the speed and handling time are settings:
+  \item[Limits.] A rider who finds a station empty does not try a nearby one, and a rider who finds one full docks at the nearest free dock however far it is. The starting counts come from a snapshot recorded on 11 November, while the trips are from May to August, because trips do not record how many bikes a station held. Trips that cross the window's edges still add or remove bikes: returns of trips that started before the window add them, and rentals whose return falls after it remove them. The trucks are simplified the same way for every policy, and the speed and handling time are settings:
     \begin{itemize}[itemsep=0.1em]
       \item Distance is a straight line, not a road route, at a fixed 20\,km/h (\code{REPLAY\_TRUCK\_SPEED\_KMH}).
       \item Handling takes a fixed 10 minutes, whatever the number of bikes (\code{REPLAY\_HANDLING\_MINUTES}).
-      \item A truck does one pickup and one drop per move, with no multi-stop routes.
+      \item A route chains at most 3 moves and lasts at most 60 minutes (\code{EVAL\_MOVES\_PER\_TRUCK}), and there is no traffic.
     \end{itemize}
-    It is a simulation of a few mornings, so it compares policies under the same conditions, and it is not proof of what would happen on the street.
+    It is a simulation of 20 windows, so it compares policies under the same conditions, and it is not proof of what would happen on the street.
 \end{description}
 
 \begin{decision}{A min-cost flow solver plans the moves}
-  \item[Chosen.] Each zone's moves come from a min-cost flow over its surplus and deficit stations, within its trucks' capacity (\sref{dispatch-agents/src/bixi_dispatch_agents/services/move_planner.py:104}).
+  \item[Chosen.] Each zone's moves come from a min-cost flow over its surplus and deficit stations, within its trucks' capacity (\sref{dispatch-agents/src/bixi_dispatch_agents/services/move_planner.py:108}).
   \item[Alternatives.] Let a language model plan, or use a greedy rule.
   \item[Why not the alternatives.] A language model can propose moves that break truck capacity or distance, gives different answers each time, and depends on the network. A greedy rule fixes one station at a time without weighing the whole zone. The solver gives an optimized set of moves that respects the limits by construction, typically in 0.4\,s per zone, and the same way every time.
   \item[Published.] Rebalancing is treated as an optimization problem in the literature. O'Mahony and Shmoys built optimization models for rebalancing Citi Bike in New York~\cite{omahony2015}.
@@ -333,7 +375,7 @@ The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simul
   \item[Chosen.] After the plan is stored, a hosted model may keep, drop or reorder the zone's moves and give a reason for each (\sref{dispatch-agents/src/bixi_dispatch_agents/services/plan_reviewer.py}). For trades, it picks among the zones that bid, with the nearest bid as the fallback (\sref{dispatch-agents/src/bixi_dispatch_agents/services/trade_awards.py}).
   \item[Alternative.] Let the model write its own moves or awards.
   \item[Why not the alternative.] Restricting it to moves and bids that already passed the solver's and the protocol's checks means it cannot create an impossible move. Its value is weighing context and explaining a choice in words.
-  \item[Not proven yet.] Both are checked in unit tests only. Whether either improves outcomes over the solver alone has not been measured.
+  \item[Evidence.] Measured in the final evaluation (Table~\ref{tab:model-roles}): neither changed failed trips measurably compared with the solver alone.
 \end{decision}
 
 \begin{decision}{A hosted model: Gemini 3.5 Flash Lite}
@@ -367,67 +409,94 @@ The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simul
   \item[Alternatives.] Each station's weekday-and-hour average, or one model per station.
   \item[Why not the alternatives.] The average cannot learn effects that cut across stations or seasons. One model per station sees only that station's history, and a thousand models are slow to train and store. A shared model learns from all stations at once, and its training spreads over the cluster.
   \item[Published.] Martins Silva et al.\ forecast hourly per-station BIXI demand with a gradient-boosted tree, adapted from Hulot et al.~\cite{silva2022}. The 2024 paper uses the same kind of model~\cite{silva2024}.
-  \item[Evidence.] Measured on August 2026, a month training never saw, in Table~\ref{tab:forecast} (\sref{results/task-3/training-20261130T183308Z.json}). The run across devices (\sref{results/task-3/training-20261202T222735Z.json}) is within 0.01 of these.
+  \item[Evidence.] Measured on May to August 2026, months training never saw, in Table~\ref{tab:forecast} (\sref{results/task-3/training-20261204T041918Z.json}). This is the model the final evaluation used. An earlier run tested on August alone gave MAE 1.466 against 1.550 for departures (\sref{results/task-3/training-20261130T183308Z.json}).
 \end{decision}
 
 \begin{table}[!htbp]
   \centering
-  \caption{Forecast error on August 2026, in trips per station per hour.}
+  \caption{Forecast error on May to August 2026, trained on 2025 to April 2026, in trips per station per hour.}
   \label{tab:forecast}
   \small
   \begin{tabular}{lrrrr}
     \toprule
     Target & LightGBM MAE & Average MAE & LightGBM RMSE & Average RMSE \\
     \midrule
-    Departures & 1.466 & 1.550 & 2.746 & 3.129 \\
-    Arrivals & 1.441 & 1.536 & 2.698 & 3.118 \\
+    Departures & 1.518 & 1.580 & 2.860 & 3.180 \\
+    Arrivals & 1.505 & 1.572 & 2.902 & 3.232 \\
     \bottomrule
   \end{tabular}
 \end{table}
 
 \begin{decision}{A time-based split, so the forecast cannot leak}
-  \item[Chosen.] Train on 1 January 2025 to 31 July 2026, and test on August 2026, in Montreal time.
+  \item[Chosen.] For the final evaluation, train on 1 January 2025 to 30 April 2026, and test on May to August 2026, in Montreal time (\code{EVAL\_FORECAST\_TEST\_START}). Every replayed day, event days included, falls in the test period. The forecasting default, used live, trains up to 31 July (\sref{forecasting/src/bixi_forecasting/settings.py:148}).
   \item[Alternative.] A random split of hours, the common mistake.
   \item[Why not the alternative.] With a random split, the model trains on hours on both sides of each test hour, so it sees the future it is meant to predict.
   \item[Evidence.] \leavevmode
     \begin{itemize}[itemsep=0.1em]
       \item The inputs are the station, weekday, hour, day of year and the station's average for that weekday and hour, with no recent counts (\sref{forecasting/src/bixi_forecasting/services/feature_building.py:15-22}).
       \item The averages and each station's season use training hours only (\sref{forecasting/src/bixi_forecasting/services/group_processing.py:50-62}).
-      \item A unit test changes the August counts and checks that no training row and no test input changes (\sref{forecasting/tests/test_group_processing.py:54}).
-      \item The parameters and the 200 rounds are fixed, with no tuning or early stopping on August.
-      \item The replay's 4,324 station-hour forecasts all came from the model trained to 31 July.
-      \item In the replay, a policy sees only current counts and moves on their way, never future trips (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simulator.py:123}, its \code{\_view}).
+      \item A unit test changes the test-period counts and checks that no training row and no test input changes (\sref{forecasting/tests/test_group_processing.py:53}).
+      \item The parameters and the 200 rounds are fixed, with no tuning or early stopping on the test period.
+      \item Every forecast the replays used came from that model: 4,324 station-hours per morning, 6,486 per afternoon and 5,405 per night, with none from averages.
+      \item In the replay, a policy sees only current counts and moves on their way, never future trips (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simulator.py:389}, its \code{\_view}).
     \end{itemize}
-  \item[Limits.] The run keeps whichever of LightGBM or the average scored better on August, then reports that score, a small bias with two fixed options. The comment at \sref{cassandra/schema.cql:80} says \code{station\_hourly\_demand} is a model input. The code does not use it as one, and that table stops at 31 July 2026 (\sref{pipeline/src/bixi_pipeline/settings.py:78}), so it holds no August data either way.
+  \item[Limits.] The run keeps whichever of LightGBM or the average scored better on the test period, then reports that score, a small bias with two fixed options. The comment at \sref{cassandra/schema.cql:80} says \code{station\_hourly\_demand} is a model input. The code does not use it as one. That table runs to 31 July 2026 (\sref{pipeline/src/bixi_pipeline/settings.py:78}), so it overlaps the test period, which is why it must stay out of the inputs.
 \end{decision}
 
 \section{Where the model fits, and why test event days}
 \label{sec:flexibility}
 
 \begin{decision}{The model adds judgement on top of the solver}
-  \item[Chosen.] The model never plans a truck trip. The min-cost flow solver plans every move, one pickup and one drop per truck. The model then keeps, drops or reorders each zone's moves, picks the winner of each trade between zones from the bids, writes a plain-language reason for each move, and investigates stations that look broken. Every call has a timeout and a cost cap, and falls back to the rules if it fails.
-  \item[Alternatives.] Rules alone, such as the greedy rule, or the solver alone.
-  \item[Why not rules or the solver alone.] A rule or a solver sees only what it is given: bike counts, dock counts and an average forecast. A model can, in principle, read context a formula ignores, such as a fireworks night, a holiday, a festival, a metro outage, rain, a station flagged as broken or BIXI's own alerts, and turn it into which stations to put first while the solver still does the routing. Every choice it makes also comes with a reason a dispatcher can read and check.
-  \item[Evidence so far.] The model's effect on outcomes has not been shown yet.
+  \item[Chosen.] The model never plans a truck trip. The min-cost flow solver plans every move, and the shared router chains them into truck routes. The model has three roles beside it, each run as its own policy in the evaluation:
     \begin{itemize}[itemsep=0.1em]
-      \item In the final replay, the agents with the model differ from the agents alone by \fillin{difference in failed trips and station-minutes, from the final rerun}.
-      \item \fillin{share from the final rerun} of awarded trades were dropped because the origin zone had no free truck. Since the replay now gives awards a truck before each zone's own moves, this share may be small, and only the final rerun says how often the model's picks change what happens.
-      \item In the 30 November replay (Table~\ref{tab:replay}), the greedy rule cut empty-station minutes more than the agents did.
+      \item It reviews each zone's plan: it keeps, drops or reorders the moves, with a plain-language reason for each.
+      \item It picks the winner of each trade between zones from the bids.
+      \item It orchestrates zones. On a zone anomaly it chooses how early that zone acts, at the usual risk threshold or two or three times it.
     \end{itemize}
-  \item[Not proven yet.] That the model's flexibility helps at all. Today it gets each station's name, bikes, docks, forecast and the solver's reason (\sref{dispatch-agents/src/bixi_dispatch_agents/services/plan_reviewer.py}), and no information about events, weather or alerts. So it has nothing a formula lacks, except the station names.
+    It also investigates stations that look broken. Every call has a timeout and a cost cap, and falls back to the rules if it fails.
+  \item[Alternatives.] Rules alone, such as the greedy rule, or the solver alone.
+  \item[Why not rules or the solver alone.] A rule or a solver sees only what it is given: bike counts, dock counts and an average forecast. A model can read context a formula ignores, such as a fireworks night, a holiday or a festival, and turn it into which zones act early while the solver still does the routing. Every choice it makes also comes with a reason a dispatcher can read and check.
+  \item[Evidence.] Measured, in Table~\ref{tab:model-roles}, on 10 of the 20 windows: 3 mornings, 3 afternoons and 4 nights. Against the agents alone, every model policy's interval on failed trips includes zero, in every group, and the changes are under 1.5\%. One interval excludes zero: on nights, the model picking trades left 279 more empty-station minutes per night. So the model's roles run reliably at scale, but their effect on outcomes is not measurable yet.
 \end{decision}
 
-\begin{decision}{Test on event days, not only ordinary mornings}
-  \item[Chosen.] Future work: replay summer evenings with a known event or holiday.
-  \item[Alternative.] Test only ordinary weekday mornings, as so far.
-  \item[Why not the alternative.] On an ordinary morning the forecast is close to right, so a fixed rule does well, and that is where a simple rule should win. On an unusual day the forecast still expects a normal day. That is where a fixed rule should do worst, and where reading context could pay off.
-  \item[What it takes.] \leavevmode
-    \begin{itemize}[itemsep=0.1em]
-      \item The trip data covers January to August 2026, so a summer event can be replayed by changing the dates and hours in \sref{scripts/eval/eval.env}.
-      \item The forecast must not have seen the event. The model trains up to 31 July by default (\sref{forecasting/src/bixi_forecasting/settings.py:108}), and the evaluation script forecasts whatever days it replays with that model. So an event in August needs nothing more, but an event before August needs the model retrained with \code{FORECAST\_TEST\_START} set before it. Otherwise it was trained on that very day, and the forecast already knows about the event. The averages behind \code{REPLAY\_ALLOW\_AVERAGE\_FORECASTS} include that day too, so they leak the same way.
-      \item A fair test needs a small hand-written list of events, with place and time, given to the model. Without it the model would only see demand running away from the forecast. That is about a day of work, plus a rerun.
-      \item Multi-stop truck routes belong to the solver, as a routing change, not to the model.
-    \end{itemize}
+\begin{table}[!htbp]
+  \centering
+  \caption{Each model policy against the agents alone, on the same windows: mean per window of fewer failed trips and fewer empty-station minutes, with paired 95\% intervals. A negative value means the model policy had more. One sample per window.}
+  \label{tab:model-roles}
+  \small
+  \begin{tabular}{llrr}
+    \toprule
+    Group & Model policy & Fewer failed trips & Fewer empty station-min \\
+    \midrule
+    3 mornings & Reviews plans & $-9.3$ $[-32.9, 14.3]$ & 335.7 $[-411.4, 1082.8]$ \\
+     & Picks trades & 24.0 $[-15.0, 63.0]$ & 146.3 $[-144.7, 437.4]$ \\
+     & Orchestrates zones & $-4.3$ $[-13.7, 5.1]$ & $-10.0$ $[-34.8, 14.8]$ \\
+    \midrule
+    3 afternoons & Reviews plans & $-28.7$ $[-133.5, 76.2]$ & $-593.0$ $[-1733.8, 547.8]$ \\
+     & Picks trades & 21.3 $[-207.8, 250.5]$ & $-480.7$ $[-1197.1, 235.7]$ \\
+     & Orchestrates zones & $-42.3$ $[-267.2, 182.6]$ & $-1349.0$ $[-4691.2, 1993.2]$ \\
+    \midrule
+    4 nights & Reviews plans & $-5.0$ $[-66.0, 56.0]$ & 346.2 $[-605.8, 1298.3]$ \\
+     & Picks trades & $-7.0$ $[-99.9, 85.9]$ & $-279.0$ $[-518.9, -39.1]$ \\
+     & Orchestrates zones & $-30.2$ $[-186.7, 126.2]$ & $-864.0$ $[-2225.0, 497.0]$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{decision}{Events and surges are zone anomalies}
+  \item[Chosen.] A zone has an anomaly when a listed event is under way nearby, from an hour before it to an hour after, or when at least 3 of its stations are 5 or more bikes off the forecast over 10 minutes, a demand surge (\sref{dispatch-agents/src/bixi_dispatch_agents/services/zone_alerts.py}). Stations a truck touched in the last hour are left out, so the zone's own trucks never look like demand. The event list holds six 2026 events with place, radius, days and hours, each with its source (\sref{dispatch-agents/src/bixi_dispatch_agents/events/montreal-2026.json}). With no anomaly nothing is asked, so ordinary days run the solver alone. The model is asked at most once an hour per zone, off the planning loop, and until it answers the usual threshold stands.
+  \item[Alternative.] Let the model look at every zone every cycle, or hard-code a rule for each event.
+  \item[Why not the alternative.] Asking every cycle would cost tokens on ordinary days, when the solver already does well. A hard-coded rule per event cannot weigh how close an event is, or a surge with no event behind it.
+  \item[Evidence.] Measured: the model was asked about 8 zone anomalies over 3 mornings, 78 over 3 afternoons and 74 over 4 nights. Event windows raised more than the ordinary Thursday in the same group: 18 and 48 on the event afternoons against 12 on 13 August, and 22 to 25 on the fireworks nights against 5 on 13 August. The run's call metrics count 152 calls for this task, 8 fewer than these 160 asks, and the gap is not explained yet. Orchestrating zones did not change failed trips measurably (Table~\ref{tab:model-roles}).
+  \item[Not proven yet.] Whether acting earlier helps at all. Each window ran once, and one sample per window cannot separate a small effect from the model's run-to-run variation. The live agents have the same code, off by default (\code{AGENT\_ZONE\_ALERTS}), and it has not run on the ring.
+\end{decision}
+
+\begin{decision}{Trucks chain stops when that serves stations sooner}
+  \item[Chosen.] A shared router gives a zone's moves to its trucks, live and in the replay alike. With up to 3 moves per truck, each move goes, in priority order, to the truck and position that add the least to the total time until every station is served, within the truck's capacity and a 60-minute route (\sref{dispatch-agents/src/bixi_dispatch_agents/services/truck_router.py}). A free truck serves a move sooner than a detour on a busy one, so stops are chained only when every truck already has work or a pickup lies on the way.
+  \item[Alternatives.] One pickup and one drop per truck, or a full vehicle-routing solver.
+  \item[Why not the alternatives.] With single trips and 2 trucks per zone, a zone can start at most 2 moves per cycle, and a truck drives empty between every pair. A full vehicle-routing solver would add a heavier optimizer for 2 trucks and a few moves per cycle. Routing belongs with the solver, not the model, because capacity and time limits must hold by construction.
+  \item[Evidence.] Measured: the agents ran 301 chained routes over the 5 mornings, 419 over the afternoons and 758 over the nights, and every policy used the same router. The router's limits are checked in unit tests (\sref{dispatch-agents/tests/test_truck_router.py}).
+  \item[Not proven yet.] Chaining was not compared with single trips on the same windows. Even with chaining, most moves awarded between zones found no truck in their origin zone (Section~\ref{sec:sharding}).
 \end{decision}
 
 \section{How AI was used to build this}
@@ -450,6 +519,8 @@ The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simul
 \section{What would prove the rest}
 \label{sec:open}
 
+The final evaluation on 4 December ran the earlier checks for the model's plan review and trade picks, several days per group, and BIXI's priority rule as a published baseline (Sections~\ref{sec:eval} and~\ref{sec:flexibility}). These remain:
+
 \begin{table}[!htbp]
   \centering
   \small
@@ -457,14 +528,13 @@ The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simul
     \toprule
     \# & Check & What it shows & Effort \\
     \midrule
-    1 & Save \code{/api/ai} from one board after an hour of running & Real fallback rate, latency and cost per hour & 15 min \\
-    2 & Run the replay with \code{REPLAY\_PLAN\_REVIEW=true} & Solver alone against solver plus the model's review, on the same morning & A run \\
-    3 & Run the replay with the model picking trade winners (\code{agents-ai-trades}) & Model's pick against the nearest bid & A run \\
-    4 & Run the five weekday mornings in \sref{scripts/eval/eval.env} & Whether the result holds beyond one day, with paired 95\% intervals & A run \\
+    1 & Save \code{/api/ai} from one board after an hour on the five-node ring & Real fallback rate, latency and cost per hour, live rather than replayed & 15 min \\
+    2 & Run each model policy several times on the same windows & Separates a small effect of the model from its run-to-run variation & A run \\
+    3 & Replay the same windows with \code{EVAL\_MOVES\_PER\_TRUCK=1} & What chaining stops adds over single trips & A run \\
+    4 & Replay with more trucks per zone (\code{AGENT\_TRUCKS\_PER\_ZONE}) & Whether trades and the model's roles are held back by trucks & A run \\
     5 & Hand-check 20 to 30 anomaly verdicts & Precision with the model and with the rules alone & 1--2 h \\
     6 & Fix the comment at \sref{cassandra/schema.cql:80} & Corrects a line that misdescribes the model inputs & 5 min \\
     7 & Run \code{bixi-judge-anomalies} on the model comparison & Verdicts against what BIXI later reported, an outside answer key & A run \\
-    8 & Run the BIXI-style priority baseline (\code{bixi-priority}), after Silva et al.~\cite{silva2022} & A baseline from published work instead of our own & A run \\
     \bottomrule
   \end{tabularx}
 \end{table}
