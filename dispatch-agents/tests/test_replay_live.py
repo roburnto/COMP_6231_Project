@@ -83,3 +83,6 @@ def test_the_replay_runs_every_live_model_role_in_one_policy() -> None:
     assert "plan_review" in asker.tasks
     assert "loan" in asker.tasks
     assert live.decisions["loan"][0]["model"] == "hosted:test"
+    advice = report.to_dict()["live_advice"]
+    assert set(advice) == {"plan_review", "contract_net"}
+    assert "traded_moves" not in advice["contract_net"]

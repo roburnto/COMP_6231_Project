@@ -666,7 +666,7 @@ The replay scorer replays a window of real 2026 trips minute by minute and count
 |`agents-ai-orchestrated`|With `REPLAY_ZONE_ALERTS=true`: the agents with zone anomalies, as live with `AGENT_ZONE_ALERTS=true`. On a known event or a demand surge, the hosted model chooses how early the zone acts, answered in the same cycle. Each result counts the anomalies the model was asked about (`zone_alerts`)|
 |`agents-loans`|Off unless named in `REPLAY_POLICIES`. The agents with truck loans between zones chosen by the rules, as live with `AGENT_TRUCK_LOANS=rules`. A lent truck moves to the borrower's zone from the next cycle until the hour ends, so the fleet never grows. Each result counts the loans (`truck_loans`)|
 |`agents-ai-loans`|With `REPLAY_LOAN_ADVICE=true`: the same loans, with the hosted model choosing the lender or none. The summary compares it with `agents-loans`|
-|`agents-live`|With `REPLAY_LIVE=true`: every model role the live nodes run by default, together: the model's plan review, trade picks, zone anomalies and truck loans. The summary compares it with `agents`|
+|`agents-live`|With `REPLAY_LIVE=true`: every model role the live nodes run by default, together: the model's plan review, trade picks, zone anomalies and truck loans. The summary compares it with `agents`. Each report's `live_advice` counts its reviews and its awards by model and by rules, so a spent cost cap shows as answers falling back to the rules|
 
 Each agent policy's result also keeps up to 40 decisions of each kind with their reasons (`decisions`: `review`, `trade`, `alert` and `loan`), so a model's reason can be quoted from the report.
 
