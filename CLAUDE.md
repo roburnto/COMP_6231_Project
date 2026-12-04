@@ -458,6 +458,8 @@ On 2026-12-03 truck routes and zone anomalies were added, for the live agents an
 - The evaluation gained named groups of windows (`EVAL_WINDOWS`: mornings, event afternoons and fireworks nights), a forecast holdout (`EVAL_FORECAST_TEST_START`) and chaining for every policy (`EVAL_MOVES_PER_TRUCK`). No run has used them yet, and nothing is deployed to the nodes.
 - The demo console draws each truck route with more than two stops as a dashed line through them, lists such a move's truck and stops, and names a zone anomaly by its zone. Checked only in unit tests and with stub data in a browser.
 
+On 2026-12-04 the first final evaluation run on the PC failed while writing forecasts (#127). Training finished, but `run.sh` forecast every hour from the first replayed day to the last, 2,304 hours and about 2.5 million station-hours, and the write ran out of memory and timed out. Forecasting now takes `FORECAST_RANGES`, and `run.sh` passes only the replayed windows' hours, 100 hours and about 108,000 rows for the default groups (1,082 stations, as in `results/task-3/training-20261202T222735Z.json`), since the replay reads only the hours its window covers. Rows are written in batches of 2,000 with 16 in flight, and a batch's timed-out rows are retried up to 5 times with a doubling pause. `EVAL_FORECAST` (`--forecast`) trains and forecasts again while `--no-load` reuses the loaded trips and start state. Checked only in unit tests.
+
 The precision check is still to do.
 
 ### Shared by All Tasks

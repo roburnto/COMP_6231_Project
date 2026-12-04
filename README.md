@@ -293,6 +293,8 @@ Each run writes a report to `results/task-3/training-<time>.json`. Pass settings
 |-|-|-|
 |`FORECAST_WINDOW_START`|Now|First forecast hour, as Montréal local time|
 |`FORECAST_WINDOW_HOURS`|`24`|Hours forecast for each station|
+|`FORECAST_RANGES`|Empty|Montréal local ranges to forecast instead of the window, as `start/end` separated by commas, for example `2026-08-18T06:00/2026-08-18T10:00,2026-07-02T19:00/2026-07-02T23:59`. Every hour that starts before a range's end and ends after its start is forecast, each once. The evaluation passes its replayed windows here|
+|`FORECAST_WRITE_BATCH_ROWS`, `FORECAST_WRITE_CONCURRENCY`, `FORECAST_WRITE_RETRIES`|`2000`, `16`, `5`|Forecast rows sent before waiting for them, writes in flight, and times the rows of a batch that timed out are sent again, after 2 s, then 4 s and so on|
 |`FORECAST_TRAIN_WORKERS`|`4`|Ray workers that train the model|
 |`FORECAST_TEST_START`, `FORECAST_TEST_END`|`2026-08-01`, `2026-09-01`|Held-out month for accuracy|
 |`FORECAST_MAX_FAILURES`|`3`|Worker failures tolerated before training gives up|
@@ -672,7 +674,7 @@ Riders are simulated by trip, so no bike is created or lost by a failed trip. A 
 It reads everything from Cassandra, so it needs four things first:
 
 1. The full 2026 trip-row load, so `station_trips_by_day` holds every trip in the window.
-2. Forecasts for the window's hours, from a forecasting run with `FORECAST_WINDOW_START` set. Missing hours fall back to the weekday-and-hour averages.
+2. Forecasts for the window's hours, from a forecasting run with `FORECAST_WINDOW_START` or `FORECAST_RANGES` set. Missing hours fall back to the weekday-and-hour averages.
 3. A recorded snapshot in `station_status_history` for the starting counts, written by the snapshot replay. A station without one starts at half of its latest bikes plus docks.
 4. Then the scorer itself:
 
@@ -682,7 +684,7 @@ NODE_NUMBER=1 $NODE --profile tools run --rm -e REPLAY_START=2026-11-11T11:00:00
 NODE_NUMBER=1 $NODE --profile tools run --rm -e REPLAY_START=2026-08-27T06:00 -e REPLAY_END=2026-08-27T10:00 -e REPLAY_STATE_AT=2026-11-11T06:15 dispatch-replay-scorer
 ```
 
-To replay several mornings, set `REPLAY_DAYS` to a comma-separated list of dates. Each day is replayed over the same local hours as `REPLAY_START` to `REPLAY_END`, from the same start state, and needs its trips and the model's forecasts for its hours, so run forecasting with a window covering every day first, for example `-e FORECAST_WINDOW_START=2026-08-17T00:00 -e FORECAST_WINDOW_HOURS=288`. A day where any station-hour would fall back to the weekday-and-hour averages is skipped and listed under `excluded_days` in the summary, unless `REPLAY_ALLOW_AVERAGE_FORECASTS=true`. For the BIXI-style baseline's metro part, put the STM's GTFS zip in `data/raw/gtfs/` and set `REPLAY_METRO_GTFS=/data/raw/gtfs/<file>.zip`:
+To replay several mornings, set `REPLAY_DAYS` to a comma-separated list of dates. Each day is replayed over the same local hours as `REPLAY_START` to `REPLAY_END`, from the same start state, and needs its trips and the model's forecasts for its hours, so run forecasting for those hours first, for example `-e FORECAST_RANGES=2026-08-18T06:00/2026-08-18T10:00,2026-08-20T06:00/2026-08-20T10:00`. The replay reads only the forecasts of the hours its window covers, so no hours before it are needed. A day where any station-hour would fall back to the weekday-and-hour averages is skipped and listed under `excluded_days` in the summary, unless `REPLAY_ALLOW_AVERAGE_FORECASTS=true`. For the BIXI-style baseline's metro part, put the STM's GTFS zip in `data/raw/gtfs/` and set `REPLAY_METRO_GTFS=/data/raw/gtfs/<file>.zip`:
 
 ```bash
 NODE_NUMBER=1 $NODE --profile tools run --rm -e REPLAY_START=2026-08-18T06:00 -e REPLAY_END=2026-08-18T10:00 -e REPLAY_STATE_AT=2026-11-11T06:15 -e REPLAY_DAYS=2026-08-18,2026-08-19,2026-08-20,2026-08-25,2026-08-27 -e REPLAY_METRO_GTFS=/data/raw/gtfs/gtfs_stm.zip dispatch-replay-scorer
@@ -727,7 +729,7 @@ bash scripts/eval/run.sh judge model-compare-<UTC time>.json --enable   # a day 
 |`EVAL_STOP_DEMO`|`--stop-demo`|`false`|Lets `replay` stop the demo nodes running on this machine and restart them after. Without it, `replay` refuses while any run|
 |`EVAL_WINDOWS`|`--windows`|Three groups: five August mornings 06:00-10:00, the Grand Prix, Fete nationale and Canada Day afternoons 13:00-19:00 with August 13 and 20, and all eight fireworks nights 19:00-23:59 with August 13 and 20|Named groups to replay without the model (`REPLAY_WINDOWS`), each with its own summary. Empty uses `EVAL_DAYS`|
 |`EVAL_DAYS`, `EVAL_HOURS`|`--days`|Five August weekdays, `06:00-10:00`|Mornings to replay when `EVAL_WINDOWS` is empty, so pass `--windows ""` with `--days`|
-|`EVAL_FORECAST_TEST_START`|`--holdout`|`2026-05-01`|Trains the demand model only on days before it, so it has never seen the days replayed. Empty keeps forecasting's default, `2026-08-01`. Forecasts then cover every day from the first replayed to the last, about 2.5 million rows from May to August|
+|`EVAL_FORECAST_TEST_START`|`--holdout`|`2026-05-01`|Trains the demand model only on days before it, so it has never seen the days replayed. Empty keeps forecasting's default, `2026-08-01`|
 |`EVAL_MOVES_PER_TRUCK`|`--moves-per-truck`|`3`|Moves one truck may chain per cycle, for every policy alike (`AGENT_MOVES_PER_TRUCK`). `1` keeps single trips. The nodes default to `1`, so set `AGENT_MOVES_PER_TRUCK` to the same value when deploying what was evaluated|
 |`EVAL_POLICIES`|`--policies`|All but `central`|Policies without the model (`REPLAY_POLICIES`)|
 |`EVAL_AI`|`--ai`, `--no-ai`|`false`|Adds the model's policies|
@@ -735,7 +737,8 @@ bash scripts/eval/run.sh judge model-compare-<UTC time>.json --enable   # a day 
 |`EVAL_AI_DAYS`|`--ai-days`|Three of the mornings|Days with the model when `EVAL_WINDOWS` is empty|
 |`EVAL_COST_CAP_USD`|`--cost-cap`|`1`|Most the replay's model calls may spend|
 |`EVAL_NODES`|`--nodes`|`4`|Size of the eval cluster, at least 3|
-|`EVAL_LOAD`|`--no-load`|`true`|Loads trips, the start state and forecasts, or reuses the eval volumes of an earlier run|
+|`EVAL_LOAD`|`--no-load`|`true`|Loads trips and the start state, or reuses the eval volumes of an earlier run|
+|`EVAL_FORECAST`|`--forecast`, `--no-forecast`|Same as `EVAL_LOAD`|Trains the demand model and forecasts the replayed windows' hours (`FORECAST_RANGES`), 100 hours and about 108,000 rows for the default groups. `--no-load --forecast` reuses the loaded trips and start state of an earlier run but trains and forecasts again|
 |`EVAL_TESTS`|`--no-tests`|`true`|Runs the tests and Ruff first|
 |`EVAL_PUSH_BRANCH`|`--push`|Empty|Commits the new result files to that branch, or leaves them in `results/task-5`|
 

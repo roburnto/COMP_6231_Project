@@ -16,7 +16,8 @@
 # Flags: --enable, --stop-demo, --ai, --no-ai, --days D1,D2, --ai-days D1,D2,
 #        --windows GROUPS, --ai-windows GROUPS, --moves-per-truck N, --holdout DATE,
 #        --policies P1,P2, --ai-policies review,trades,orchestrated, --cost-cap USD,
-#        --nodes N, --no-load, --no-tests, --push BRANCH, --config FILE
+#        --nodes N, --no-load, --forecast, --no-forecast, --no-tests, --push BRANCH,
+#        --config FILE
 set -euo pipefail
 # Git Bash would otherwise rewrite container paths such as /data/raw/gtfs into Windows paths.
 export MSYS_NO_PATHCONV=1
@@ -47,6 +48,8 @@ while [ $# -gt 0 ]; do
     --cost-cap) FLAG[EVAL_COST_CAP_USD]=$2; shift ;;
     --nodes) FLAG[EVAL_NODES]=$2; shift ;;
     --no-load) FLAG[EVAL_LOAD]=false ;;
+    --forecast) FLAG[EVAL_FORECAST]=true ;;
+    --no-forecast) FLAG[EVAL_FORECAST]=false ;;
     --no-tests) FLAG[EVAL_TESTS]=false ;;
     --push) FLAG[EVAL_PUSH_BRANCH]=$2; shift ;;
     --config) CONFIG=$2; shift ;;
@@ -59,6 +62,9 @@ while IFS='=' read -r key value; do
   case $key in EVAL_*) [ -z "${!key+set}" ] && export "$key=${value%$'\r'}" ;; esac
 done < <(grep -E '^EVAL_[A-Z_]+=' "$CONFIG")
 for key in "${!FLAG[@]}"; do export "$key=${FLAG[$key]}"; done
+# Retraining and forecasting follow EVAL_LOAD unless set, so --no-load --forecast reuses the
+# loaded trips and start state but trains and forecasts again.
+export EVAL_FORECAST=${EVAL_FORECAST:-$EVAL_LOAD}
 
 is_true() { case ${1,,} in true|1|yes) return 0 ;; *) return 1 ;; esac; }
 has() { case ",$1," in *",$2,"*) return 0 ;; *) return 1 ;; esac; }
@@ -73,7 +79,7 @@ print_config() {
 case $CMD in
   config) print_config; exit 0 ;;
   replay|compare|judge) ;;
-  *) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
 print_config
 is_true "$EVAL_ENABLED" || {
@@ -156,20 +162,33 @@ fi
 EVAL_IDS=$(seq 1 "$EVAL_NODES")
 # Days of name@HH:MM-HH:MM@day,day groups separated by ";", one per line.
 window_days() { echo "$1" | tr ';' '\n' | sed -n 's/^[^@]*@[^@]*@//p' | tr ',' '\n' | tr -d ' \r'; }
+# The same groups as local day-start/day-end ranges, one per line, for FORECAST_RANGES.
+window_ranges() {
+  local name hours days day
+  echo "$1" | tr ';' '\n' | tr -d ' \r' | while IFS=@ read -r name hours days; do
+    for day in $(echo "$days" | tr ',' ' '); do echo "${day}T${hours%-*}/${day}T${hours#*-}"; done
+  done
+}
 # Named groups replace EVAL_DAYS and EVAL_HOURS, for the runs with and without the model.
 if [ -n "${EVAL_WINDOWS:-}" ]; then
   plain_days=$(window_days "$EVAL_WINDOWS" | sed '/^$/d' | sort -u | paste -sd, -)
   ai_source=${EVAL_AI_WINDOWS:-$EVAL_WINDOWS}
   ai_days=$(window_days "$ai_source" | sed '/^$/d' | sort -u | paste -sd, -)
+  plain_ranges=$(window_ranges "$EVAL_WINDOWS")
+  ai_ranges=$(window_ranges "$ai_source")
 else
   plain_days=$EVAL_DAYS
   ai_days=$EVAL_AI_DAYS
+  plain_ranges=$(window_ranges "days@$EVAL_HOURS@$EVAL_DAYS")
+  ai_ranges=$(window_ranges "days@$EVAL_HOURS@$EVAL_AI_DAYS")
 fi
 first_day=${plain_days%%,*}
 all_days=$(echo "$plain_days,$(is_true "$EVAL_AI" && echo "$ai_days")" | tr ',' '\n' | sed '/^$/d' | sort -u)
 window_first=$(echo "$all_days" | head -1)
-window_last=$(echo "$all_days" | tail -1)
-forecast_hours=$(( ( $(date -u -d "$window_last" +%s) - $(date -u -d "$window_first" +%s) ) / 3600 + 24 ))
+# Forecasts only for the hours the replays read: each window's own hours, with no lead-in, since
+# the replay reads the forecast of the hour each cycle falls in.
+forecast_ranges=$(printf '%s\n%s\n' "$plain_ranges" "$(is_true "$EVAL_AI" && echo "$ai_ranges")" \
+  | sed '/^$/d' | sort -u | paste -sd, -)
 start_time=${EVAL_HOURS%-*}
 end_time=${EVAL_HOURS#*-}
 snap_start=${EVAL_STATE_SNAPSHOT%/*}
@@ -367,9 +386,10 @@ if is_true "$EVAL_LOAD"; then
   GBFS_DATA_HOST_DIR=$(winpath "$REF") EVAL 1 --profile jobs run --rm -e PIPELINE_TRIP_WRITE_YEARS=2026 trip-data-pipeline
   say "Start state from $snap_start"
   EVAL 1 --profile tools run --rm -e REPLAY_START="$snap_start" -e REPLAY_END="$snap_end" gbfs-snapshot-replay
-  say "Forecasts from $window_first for $forecast_hours h, holdout from ${EVAL_FORECAST_TEST_START:-the default}"
-  EVAL 1 --profile jobs run --rm -e FORECAST_WINDOW_START="${window_first}T00:00" \
-    -e FORECAST_WINDOW_HOURS="$forecast_hours" "${HOLDOUT[@]}" demand-forecasting
+fi
+if is_true "$EVAL_FORECAST"; then
+  say "Training and forecasts for $(echo "$forecast_ranges" | tr ',' '\n' | wc -l) windows, holdout from ${EVAL_FORECAST_TEST_START:-the default}"
+  EVAL 1 --profile jobs run --rm -e FORECAST_RANGES="$forecast_ranges" "${HOLDOUT[@]}" demand-forecasting
 fi
 
 # Every policy, the baselines included, routes its moves through the same truck router, so

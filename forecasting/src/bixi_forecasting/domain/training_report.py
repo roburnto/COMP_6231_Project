@@ -28,7 +28,7 @@ class TrainingReport:
         targets: One result per target.
         read_seconds: Wall-clock time of the parallel reads.
         forecast_start: First forecast hour, in epoch seconds.
-        forecast_hours: Hours forecast for each station.
+        forecast_hours: Hours forecast for each station, which need not be consecutive.
         forecast_rows: Rows written to station_demand_forecast.
         elapsed_seconds: Wall-clock time of the whole run.
     """
