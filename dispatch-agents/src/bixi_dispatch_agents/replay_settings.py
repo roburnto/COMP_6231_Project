@@ -62,6 +62,9 @@ class ReplaySettings:
             to a zone short of trucks, as agents-ai-loans. It asks the hosted model, so it
             costs tokens. Compare it with agents-loans, where the rules choose, so a gain is not
             only from moving trucks.
+        live: Whether to add agents-live, the agents with every model role the live nodes run
+            by default (plan review, trade picks, zone anomalies and truck loans) together. It
+            asks the hosted model, so it costs tokens.
         days: Montreal days to replay, each over the same local hours as start_at and
             end_at, or empty for the one window from start_at to end_at.
         allow_average_forecasts: Whether to score a day where some station-hours fall back to
@@ -92,6 +95,7 @@ class ReplaySettings:
     plan_review: bool = False
     trade_advice: bool = False
     loan_advice: bool = False
+    live: bool = False
     days: tuple[date, ...] = ()
     metro_gtfs: Path | None = None
     allow_average_forecasts: bool = False
@@ -202,6 +206,7 @@ class ReplaySettings:
             plan_review=env.get("REPLAY_PLAN_REVIEW", "").strip().lower() in TRUE_VALUES,
             trade_advice=env.get("REPLAY_TRADE_ADVICE", "").strip().lower() in TRUE_VALUES,
             loan_advice=env.get("REPLAY_LOAN_ADVICE", "").strip().lower() in TRUE_VALUES,
+            live=env.get("REPLAY_LIVE", "").strip().lower() in TRUE_VALUES,
             days=_days(env),
             metro_gtfs=Path(env["REPLAY_METRO_GTFS"]) if env.get("REPLAY_METRO_GTFS") else None,
             allow_average_forecasts=env.get("REPLAY_ALLOW_AVERAGE_FORECASTS", "").strip().lower()
