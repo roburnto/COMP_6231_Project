@@ -85,8 +85,8 @@
           <ul class="bx-legend bx-legend-row mt-2">
             <li><span class="sw sw-bikes"></span>Out of bikes soon</li>
             <li><span class="sw sw-docks"></span>Out of docks soon</li>
-            <li><span class="sw sw-move"></span>Truck move, from spare bikes to the station short of them</li>
-            <li><span class="sw sw-route"></span>A truck's route through its stops, in its agent's colour</li>
+            <li><span class="sw sw-move"></span>Truck move</li>
+            <li><span class="sw sw-route"></span>Truck route</li>
           </ul>
           <div class="bx-label" id="map-note"></div>
           <div class="bx-label" id="map-basemap"></div>
@@ -995,7 +995,9 @@
         stopPoints.push({ type: "Feature", geometry: { type: "Point", coordinates: [stop.lon, stop.lat] },
           properties: { route: route.key, n: numbers.join(","), colour: colourOf } });
       }
-      if (route.path.length > 1) {
+      // A route of one pickup and one drop is the move itself, so only longer routes are drawn.
+      route.long = route.stops.filter(Boolean).length > 2 && route.path.length > 1;
+      if (route.long) {
         routeLines.push({ type: "Feature", geometry: { type: "LineString", coordinates: route.path },
           properties: { route: route.key, colour: colourOf } });
       }
@@ -1009,7 +1011,7 @@
         const key = `${move.zone}|${move.from}|${move.to}`;
         const review = reviewOf(move);
         const route = routes[`${move.zone}|${move.truck}`];
-        const routed = route && route.path.length > 1 ? {
+        const routed = route && route.long ? {
           route: route.key, truck: move.truck, routePath: route.path,
           pickup: move.pickup_stop + 1, drop: move.drop_stop + 1,
         } : {};
@@ -1068,10 +1070,10 @@
       bikes.title = `${move.bikes} bikes`;
       const route = el("span", null, "bx-move-route");
       route.append(el("span", move.from.name, "bx-move-from"), el("span", move.to.name, "bx-move-to"));
-      if (move.route) route.append(el("span", `Truck ${move.truck + 1}, stop ${move.pickup} to stop ${move.drop}`, "bx-move-truck"));
       const by = el("span", null, "bx-move-by");
       if (move.agent) by.append(nodeMark(move.agent));
       by.append(el("span", move.zone, "bx-label"));
+      if (move.route) by.append(el("span", `Truck ${move.truck + 1} · stops ${move.pickup}→${move.drop}`, "bx-label"));
       button.append(bikes, route, by);
       const who = move.ai ? "AI" : "Rule";
       if (move.dropped) { button.classList.add("dropped"); by.append(el("span", `Dropped by ${who}`, "bx-ai drop")); }

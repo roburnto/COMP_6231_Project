@@ -409,8 +409,6 @@ html.bx-fit .bx-stage .bx-live-work { flex: 1 1 0; overflow-y: auto; scrollbar-w
 .bx-stage .bx-move-route > span { white-space: normal; overflow: visible; }
 .bx-stage .bx-move-from::before { content: none; }
 .bx-stage .bx-move-to::before { content: " → "; color: var(--tblr-secondary-color); }
-.bx-move-route > .bx-move-truck, .bx-stage .bx-move-route > .bx-move-truck { display: block; font-weight: 400; font-size: .8rem;
-  color: var(--tblr-secondary-color); }
 .bx-stage .bx-move-bikes { grid-row: span 2; }
 html.bx-fit .bx-stage .bx-moves, html.bx-fit body.deck .bx-stage .bx-moves { flex: 0 0 auto; max-height: none; overflow: visible; }
 
