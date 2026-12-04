@@ -87,8 +87,9 @@ class AgentSettings:
         surge_minutes: Minutes over which bikes are compared with the forecast, whatever the
             cycle.
         truck_loans: Whether a zone with stations left unserved may borrow a truck from
-            another zone for the hour: "off" (the default), "rules" to choose the lender by
-            rule, or "model" to let the model choose, with the rules as its fallback.
+            another zone for the hour: "model" (the default) to let the model choose, with the
+            rules as its fallback and alone when no model is set, "rules" to choose the lender
+            by rule, or "off".
     """
 
     agent_id: str
@@ -145,7 +146,7 @@ class AgentSettings:
     surge_bikes: int = 5
     surge_stations: int = 3
     surge_minutes: int = 10
-    truck_loans: str = "off"
+    truck_loans: str = "model"
 
     @property
     def cassandra(self) -> CassandraConfig:
@@ -294,7 +295,7 @@ def _truck_loans(env: Mapping[str, str]) -> str:
     Raises:
         ValueError: If the value is not one of those.
     """
-    value = env.get("AGENT_TRUCK_LOANS", "off").strip().lower() or "off"
+    value = env.get("AGENT_TRUCK_LOANS", "model").strip().lower() or "model"
     if value not in TRUCK_LOAN_MODES:
         raise ValueError(f"AGENT_TRUCK_LOANS must be one of {', '.join(TRUCK_LOAN_MODES)}")
     return value
