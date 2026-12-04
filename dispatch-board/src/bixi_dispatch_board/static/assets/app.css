@@ -223,7 +223,7 @@ body.deck .bx-map { height: calc(100vh - 240px); }
 .bx-legend .sw-docks { background: var(--bx-a); }
 .bx-legend .sw-calm { background: var(--tblr-secondary-color); opacity: .5; width: 8px; height: 8px; margin: 0 11px 0 3px; vertical-align: 1px; }
 .bx-legend .sw-move { border-radius: 2px; height: 4px; width: 22px; background: var(--bx-warn); vertical-align: 3px; }
-.bx-legend .sw-route { border-radius: 0; height: 0; width: 22px; border-top: 2px dashed var(--tblr-secondary-color); vertical-align: 3px; }
+.bx-legend .sw-route { border-radius: 0; height: 0; width: 22px; border-top: 2px dashed var(--tblr-body-color); vertical-align: 3px; }
 .bx-strip .bx-armbar { padding: 2px 8px; border-radius: 6px; }
 
 /* Screen sizes: phones, laptops, a 1080p projector and ultrawide monitors. */

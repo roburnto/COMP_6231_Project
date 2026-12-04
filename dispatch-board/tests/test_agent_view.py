@@ -277,6 +277,35 @@ class NoRouteSession:
         return cql
 
 
+class NoReviewSession:
+    """Refuses statements that name the review columns, on a keyspace with routes but no reviews."""
+
+    def prepare(self, cql: str) -> str:
+        """Return the CQL, or fail on a review column.
+
+        Args:
+            cql: The statement.
+
+        Returns:
+            The statement.
+
+        Raises:
+            ValueError: If the statement reads a review column.
+        """
+        if "review_verdict" in cql:
+            raise ValueError("Undefined column name review_verdict")
+        return cql
+
+
+def test_plans_keep_their_routes_on_a_table_without_review_columns() -> None:
+    """With route columns but no review columns, plans show their trucks and no reviews."""
+    view = CassandraAgentSource(NoReviewSession(), FakeReader()).read("QUORUM", DAY, NOW).to_dict()
+
+    [plan] = view["plans"]
+    assert [m["review"] for m in plan["moves"]] == [None, None]
+    assert plan["moves"][0]["truck"] == 1
+
+
 def test_plans_still_show_on_a_table_without_review_columns() -> None:
     """Before the review and route columns are added, plans show with neither."""
     view = CassandraAgentSource(OldSchemaSession(), FakeReader()).read("QUORUM", DAY, NOW).to_dict()
