@@ -993,9 +993,16 @@
         stopPoints.push({ type: "Feature", geometry: { type: "Point", coordinates: [stop.lon, stop.lat] },
           properties: { route: route.key, colour: colourOf } });
       }
-      // Stops are numbered over the ones kept, so the numbers match the rings drawn.
+      // Stops are numbered over the ones kept, and two in a row at one station are one stop, as
+      // the truck handles them once, so the numbers match the rings drawn along the path.
       route.number = {};
-      route.stops.forEach((stop, at) => { if (stop) route.number[at] = Object.keys(route.number).length + 1; });
+      let count = 0, previous = null;
+      route.stops.forEach((stop, at) => {
+        if (!stop) return;
+        if (stop !== previous) count += 1;
+        route.number[at] = count;
+        previous = stop;
+      });
       // A route of one pickup and one drop is the move itself, so only longer routes are drawn.
       route.long = route.stops.filter(Boolean).length > 2 && route.path.length > 1;
       if (route.long) {
@@ -1097,15 +1104,14 @@
     if (row && !options.fly) row.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "auto" : "smooth" });
     if (!move || !mapView) return;
     if (options.fly) {
-      // Fits the move's whole route, with padding to suit the map's size, but never zooms out to
-      // the zone bubbles: a route too big for that keeps its centre at the lowest zoom above them.
+      // Fits the move's whole route, with padding to suit the map's size. The zone bubbles stay
+      // hidden while a move is picked, so a long route can zoom out past them.
       const bounds = area => {
         const lons = area.map(p => p[0]), lats = area.map(p => p[1]);
         return [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]];
       };
       const padding = Math.round(Math.min(90, mapView.getContainer().clientHeight / 6));
       let camera = mapView.cameraForBounds(bounds(move.route ? move.routePath : move.path), { padding, maxZoom: 15 });
-      if (camera) camera.zoom = Math.max(camera.zoom, MAP_ZONE_ZOOM + 0.5);
       if (!camera) return driveTruck(move);
       mapView.once("moveend", () => driveTruck(move));
       mapView.easeTo({ ...camera, duration: reducedMotion ? 0 : 900 });
@@ -1136,6 +1142,7 @@
       mapView.setPaintProperty("bx-moves" + suffix, "line-opacity", opacity);
       mapView.setPaintProperty("bx-heads" + suffix, "icon-opacity", opacity);
     }
+    showZones();
     if (!selectedMove) clearTruck();
   }
   function clearTruck() {
@@ -1228,9 +1235,11 @@
     mapView.getSource("bx-trades").setData({ type: "FeatureCollection", features: trades });
     showZones();
   }
+  // The bubbles and trades give way while a move is picked, so a long route can show whole.
   function showZones() {
-    const on = mapView.getZoom() < MAP_ZONE_ZOOM;
+    const on = mapView.getZoom() < MAP_ZONE_ZOOM && !selectedMove;
     document.getElementById("map").classList.toggle("bx-zones-on", on);
+    for (const id of ["bx-trades", "bx-trades-hit"]) mapView.setLayoutProperty(id, "visibility", selectedMove ? "none" : "visible");
   }
   function resizeMap() {
     if (mapView) requestAnimationFrame(() => mapView.resize());
