@@ -138,7 +138,7 @@
       <div class="bx-live-actions">
         <div class="bx-tray" data-tray="agents">
           <div class="bx-do"><span>Click:</span> nothing, or press a move to show it on the map. Read one move's AI reason aloud.</div>
-          <div class="bx-watch">Watch for: the truck moves on the map in each agent's colour, and each move's reason in the list.</div>
+          <div class="bx-watch">Watch for: the truck moves on the map, each truck's route as a dashed line in its agent's colour, and each move's reason in the list.</div>
         </div>
         <div class="bx-tray" data-tray="shard" hidden>
           <div class="bx-do"><span>Click:</span> Show where they're stored. Empty boxes use the suggested stations.</div>
@@ -771,7 +771,7 @@
     mapView.bxOpacity = { "": strong, "-minor": faint };
     const kept = ["!", ["get", "dropped"]];
     // Each truck's route through its stops in order, as a thin dashed line in the colour of the
-    // agent planning it. The picked move's route stands out, with its stops numbered.
+    // agent planning it. The picked move's route stands out, with its stops ringed.
     mapView.addLayer({ id: "bx-routes", type: "line", source: "bx-routes", layout: { "line-join": "round" },
       paint: { "line-color": ["get", "colour"], "line-width": 2.5, "line-opacity": 0.8, "line-dasharray": [1.5, 1.5] } });
     // Moves the AI review dropped stay as thin dashed lines, so the audience sees what it cut.
@@ -827,7 +827,7 @@
     mapView.addLayer({ id: "bx-risky-hit", type: "circle", source: "bx-stations", filter: ["get", "risky"],
       paint: { "circle-radius": 14, "circle-color": "#000", "circle-opacity": 0.01 } });
     // The picked route's stops ring their stations, so each station keeps its own colour. The
-    // moves list and the map note give each move's stop numbers.
+    // moves list and the move's hover note give each move's stop numbers.
     mapView.addLayer({ id: "bx-stops", type: "circle", source: "bx-stops", filter: ["==", ["get", "route"], ""],
       paint: { "circle-radius": 12, "circle-opacity": 0, "circle-stroke-width": 3,
         "circle-stroke-color": ["get", "colour"] } });
@@ -974,18 +974,17 @@
     for (const route of Object.values(routes)) {
       const colourOf = cssColour(App.colour(route.agent || route.key));
       route.path = [];
-      // Stops are numbered from 1 in route order. Two stops at one station share one mark.
-      const marks = {};
-      route.stops.forEach((stop, i) => {
-        if (!stop) return;
-        const mark = marks[stop.id] || (marks[stop.id] = { stop, numbers: [] });
-        mark.numbers.push(i + 1);
+      // The path follows the stops in route order. Two stops at one station share one ring.
+      const ringed = {};
+      for (const stop of route.stops) {
+        if (!stop) continue;
+        ringed[stop.id] = stop;
         const last = route.path[route.path.length - 1];
         if (!last || last[0] !== stop.lon || last[1] !== stop.lat) route.path.push([stop.lon, stop.lat]);
-      });
-      for (const { stop, numbers } of Object.values(marks)) {
+      }
+      for (const stop of Object.values(ringed)) {
         stopPoints.push({ type: "Feature", geometry: { type: "Point", coordinates: [stop.lon, stop.lat] },
-          properties: { route: route.key, n: numbers.join(","), colour: colourOf } });
+          properties: { route: route.key, colour: colourOf } });
       }
       // A route of one pickup and one drop is the move itself, so only longer routes are drawn.
       route.long = route.stops.filter(Boolean).length > 2 && route.path.length > 1;
