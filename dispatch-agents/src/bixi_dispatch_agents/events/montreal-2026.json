@@ -9,7 +9,7 @@
       "latitude": 45.5225,
       "longitude": -73.5345,
       "radius_m": 3000,
-      "source": "https://www.noovo.info/nouvelles/societe/article/voici-lhoraire-de-linternational-des-feux-loto-quebec-2026/"
+      "source": "https://laronde.com/en/linternational-des-feux/programmation/"
     },
     {
       "name": "Formula 1 Grand Prix du Canada at Circuit Gilles-Villeneuve (race Sunday 16:00)",
@@ -19,7 +19,7 @@
       "latitude": 45.5005,
       "longitude": -73.5228,
       "radius_m": 3000,
-      "source": "https://www.gpfans.com/en/f1-news/1083941/f1-canadian-grand-prix-2026-schedule-montreal-timetable-start-times/"
+      "source": "https://www.formula1.com/en/latest/article/what-time-is-the-formula-1-2026-canadian-grand-prix-and-how-can-i-watch-it.1n6eOmot6IDcyeqwwK60KA"
     },
     {
       "name": "Festival International de Jazz de Montreal, Quartier des spectacles",
@@ -32,14 +32,14 @@
       "source": "https://placedesarts.com/en/producer/festival-de-jazz-de-montr%C3%A9al"
     },
     {
-      "name": "Fete nationale eve show, Parc Maisonneuve",
-      "days": ["2026-06-23"],
-      "start": "19:00",
-      "end": "01:00",
+      "name": "Fete nationale parade (14:00) and Grand Show (19:30), Parc Maisonneuve",
+      "days": ["2026-06-24"],
+      "start": "12:00",
+      "end": "00:00",
       "latitude": 45.5578,
       "longitude": -73.5617,
       "radius_m": 3000,
-      "source": "Fete nationale du Quebec, June 24, a statutory holiday"
+      "source": "https://www.mtl.org/fr/experience/fete-nationale-montreal"
     },
     {
       "name": "Fete nationale (Saint-Jean-Baptiste), holiday across the city",

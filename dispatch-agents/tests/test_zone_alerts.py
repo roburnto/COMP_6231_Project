@@ -153,5 +153,5 @@ def test_the_built_in_list_holds_the_2026_fireworks_nights_in_utc() -> None:
     fireworks = [e for e in events if "Feux" in e.name]
     assert len(fireworks) == 8
     assert fireworks[0].starts_at == datetime(2026, 7, 3, 0, 0, tzinfo=UTC)
-    eve = next(e for e in events if e.name.startswith("Fete nationale eve"))
-    assert eve.ends_at - eve.starts_at == timedelta(hours=6)
+    show = next(e for e in events if e.name.startswith("Fete nationale parade"))
+    assert show.ends_at - show.starts_at == timedelta(hours=12)
