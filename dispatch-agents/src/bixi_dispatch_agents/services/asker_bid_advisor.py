@@ -11,7 +11,7 @@ from bixi_dispatch_agents.domain.station_balance import BIKES, StationBalance
 from bixi_dispatch_agents.services.model_asker import SCORING_GOALS, ModelAsker
 
 TASK = "bid"
-MAX_REASON_CHARS = 200
+MAX_REASON_CHARS = 120
 INSTRUCTIONS = (
     "You run the bidding side of a contract-net trade between dispatch zones of BIXI, the "
     "Montreal bike-share. Other zones have posted calls for stations about to run out of "
@@ -82,7 +82,7 @@ class AskerBidAdvisor:
             seen.add(number)
             spare = spares[number - 1]
             offer = max(0, min(int(item.get("offer", 0)), spare.bikes))
-            reason = " ".join(str(ModelAsker.unescape(item.get("reason", ""))).split())
+            reason = " ".join(str(item.get("reason", "")).split())
             limits.append(
                 SpareLimit(
                     spare.station_id, spare.kind, offer, reason[:MAX_REASON_CHARS], answer.model
@@ -113,7 +113,7 @@ class AskerBidAdvisor:
                         "properties": {
                             "station": {"type": "integer", "minimum": 1, "maximum": count},
                             "offer": {"type": "integer", "minimum": 0, "maximum": most},
-                            "reason": {"type": "string", "minLength": 1, "maxLength": 120},
+                            "reason": {"type": "string", "minLength": 1, "maxLength": MAX_REASON_CHARS},
                         },
                         "required": ["station", "offer", "reason"],
                     },
