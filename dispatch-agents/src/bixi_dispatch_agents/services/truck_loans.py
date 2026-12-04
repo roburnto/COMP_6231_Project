@@ -20,7 +20,9 @@ logger = logging.getLogger(__name__)
 TASK = "loan"
 RULES = "rules"
 NONE = "none"
-RULE_REASON = "Rule: zone {lender} is the nearest zone that serves all its own stations"
+RULE_REASON = (
+    "Rule: zone {lender} leaves fewest stations short ({unserved}) among zones within reach"
+)
 # Zones farther apart than this never lend to each other, since the drive would eat the hour.
 MAX_LEND_KM = 20.0
 # A zone with stations left short may lend to one with at least this many more left short.
@@ -309,7 +311,7 @@ class TruckLoans:
             lender, reason, model = by_zone[choice.option_id], choice.reason, choice.model
         else:
             lender = lenders[0]
-            reason = RULE_REASON.format(lender=lender.zone)
+            reason = RULE_REASON.format(lender=lender.zone, unserved=lender.unserved)
             model = RULES
         claimed = self._claim(borrower.zone, lender.zone, loans, reason, model, hour, now)
         self._record(borrower, lender.zone, reason, model, now, claimed)
