@@ -113,7 +113,11 @@ class AskerBidAdvisor:
                         "properties": {
                             "station": {"type": "integer", "minimum": 1, "maximum": count},
                             "offer": {"type": "integer", "minimum": 0, "maximum": most},
-                            "reason": {"type": "string", "minLength": 1, "maxLength": MAX_REASON_CHARS},
+                            "reason": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": MAX_REASON_CHARS,
+                            },
                         },
                         "required": ["station", "offer", "reason"],
                     },
