@@ -51,7 +51,7 @@ from bixi_dispatch_agents.ports.chat_model import ChatModel
 from bixi_dispatch_agents.ports.dispatch_policy import DispatchPolicy
 from bixi_dispatch_agents.replay_settings import ReplaySettings
 from bixi_dispatch_agents.services.agent_policy import AgentPolicy
-from bixi_dispatch_agents.services.ai_budget import AiBudget
+from bixi_dispatch_agents.services.ai_budget import AiBudget, montreal_today
 from bixi_dispatch_agents.services.ai_metrics import AiMetrics
 from bixi_dispatch_agents.services.ai_metrics_publisher import AiMetricsPublisher
 from bixi_dispatch_agents.services.ai_queue import AiQueue
@@ -542,14 +542,18 @@ def _replay_asker() -> tuple[ModelAsker, AiMetrics, AiBudget]:
             "Set HOSTED_LLM_MODEL and HOSTED_LLM_API_KEY in .env for a plan review, AI trades or "
             "zone alerts"
         )
-    metrics = AiMetrics("replay", hosted.label)
-    # A replay asks as fast as the model answers, so only the daily cost caps limit it.
+    # A replay counts and caps the whole run as one day, so a run that crosses Montreal
+    # midnight neither drops the calls made before it nor gets a second budget.
+    run_day = montreal_today()
+    metrics = AiMetrics("replay", hosted.label, today=lambda: run_day)
+    # A replay asks as fast as the model answers, so only the cost caps limit it.
     budget = AiBudget(
         REPLAY_TOKENS_PER_MINUTE,
         settings.ai_cost_cap_usd,
         settings.ai_cluster_cost_cap_usd,
         settings.ai_failures_to_trip,
         settings.ai_cooldown_seconds,
+        today=lambda: run_day,
     )
     return ModelAsker(_guarded_model(settings, budget, metrics), metrics), metrics, budget
 
@@ -565,7 +569,7 @@ def replay_score() -> None:
     settings = ReplaySettings.from_env(os.environ)
     metro = () if settings.metro_gtfs is None else GtfsMetroReader().read(settings.metro_gtfs)
     logger.info("BIXI-style priority uses %d metro stations", len(metro))
-    # One model client for the whole run, so the daily cost cap covers every day replayed.
+    # One model client for the whole run, so the cost cap covers every day replayed.
     asks = (
         settings.plan_review
         or settings.trade_advice
@@ -636,13 +640,13 @@ def _ai_usage(metrics: AiMetrics, budget: AiBudget) -> dict[str, Any]:
     """Say what a replay's model calls cost, and how often the rules answered instead.
 
     Args:
-        metrics: The replay client's counters.
+        metrics: The replay client's counters, which cover the whole run, every group alike.
         budget: The replay client's budget.
 
     Returns:
-        The counters, as the live agents publish them.
+        The counters, as the live agents publish them, with "scope" set to "run".
     """
-    return metrics.snapshot(budget.breaker_open).to_dict()
+    return {**metrics.snapshot(budget.breaker_open).to_dict(), "scope": "run"}
 
 
 def _replay_window(
