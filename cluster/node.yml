@@ -259,6 +259,7 @@ services:
       AGENT_TRUCK_SPEED_KMH: ${AGENT_TRUCK_SPEED_KMH:-20}
       AGENT_ZONE_ALERTS: ${AGENT_ZONE_ALERTS:-true}
       AGENT_TRUCK_LOANS: ${AGENT_TRUCK_LOANS:-model}
+      AGENT_LOAN_MIN_GAP: ${AGENT_LOAN_MIN_GAP:-3}
       # Who sets each zone's bid offers: model (rule as fallback), rules, or off (all spare).
       AGENT_BID_ADVICE: ${AGENT_BID_ADVICE:-model}
       AGENT_BID_HOLD_BACK_PERCENT: ${AGENT_BID_HOLD_BACK_PERCENT:-50}
@@ -528,6 +529,7 @@ services:
       AGENT_SURGE_BIKES: ${AGENT_SURGE_BIKES:-5}
       AGENT_SURGE_STATIONS: ${AGENT_SURGE_STATIONS:-3}
       AGENT_SURGE_MINUTES: ${AGENT_SURGE_MINUTES:-10}
+      AGENT_LOAN_MIN_GAP: ${AGENT_LOAN_MIN_GAP:-3}
       CASSANDRA_REQUEST_TIMEOUT_SECONDS: ${CASSANDRA_REQUEST_TIMEOUT_SECONDS:-10}
     volumes:
       - ../results/task-5:/results/task-5

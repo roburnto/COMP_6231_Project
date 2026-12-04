@@ -129,6 +129,51 @@ def test_the_rules_lend_from_the_nearest_zone_that_serves_its_own_stations() -> 
     assert service.decisions[0]["claimed"] is True
 
 
+def test_at_rush_hour_a_zone_clearly_less_short_lends() -> None:
+    """When every zone is short, one with at least the gap fewer stations left short lends."""
+    service = loans()
+    service.report("downtown", 2, 12, 8, NOW)
+    # Plateau is the nearest but only two fewer short, so the farther west lends.
+    service.report("plateau", 2, 9, 6, NOW)
+    service.report("west", 2, 7, 4, NOW)
+
+    service.consider("downtown", NOW)
+
+    assert [(loan.lender, loan.borrower) for loan in service.loans(NOW)] == [("west", "downtown")]
+
+
+def test_the_rules_prefer_the_lender_with_fewest_left_short() -> None:
+    """Among possible lenders, the one leaving fewest short wins before the nearest."""
+    service = loans()
+    service.report("downtown", 2, 12, 8, NOW)
+    service.report("plateau", 2, 6, 3, NOW)
+    service.report("west", 2, 3, 0, NOW)
+
+    service.consider("downtown", NOW)
+
+    assert [loan.lender for loan in service.loans(NOW)] == ["west"]
+    assert service.decisions[0]["reason"] == (
+        "Rule: zone west leaves fewest stations short (0) among zones within reach"
+    )
+
+
+def test_no_loan_when_every_zone_is_about_as_short() -> None:
+    """A zone fewer than the gap below the borrower never lends, and the gap can be set."""
+    service = loans()
+    service.report("downtown", 2, 9, 5, NOW)
+    service.report("plateau", 2, 8, 3, NOW)
+    service.report("west", 2, 8, 4, NOW)
+
+    service.consider("downtown", NOW)
+    assert service.loans(NOW) == []
+
+    wider = TruckLoans(MemoryLoanStore(), 2, InlineQueue(), None, CENTRES, min_gap=2)
+    wider.report("downtown", 2, 9, 5, NOW)
+    wider.report("plateau", 2, 8, 3, NOW)
+    wider.consider("downtown", NOW)
+    assert [loan.lender for loan in wider.loans(NOW)] == ["plateau"]
+
+
 def test_the_model_picks_the_lender_and_its_reason_is_kept() -> None:
     """The advisor sees every possible lender and the situation, and its pick is claimed."""
     advisor = FixedAdvisor("plateau")

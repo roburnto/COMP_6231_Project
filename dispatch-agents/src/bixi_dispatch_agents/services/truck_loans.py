@@ -20,9 +20,13 @@ logger = logging.getLogger(__name__)
 TASK = "loan"
 RULES = "rules"
 NONE = "none"
-RULE_REASON = "Rule: zone {lender} is the nearest zone that serves all its own stations"
+RULE_REASON = (
+    "Rule: zone {lender} leaves fewest stations short ({unserved}) among zones within reach"
+)
 # Zones farther apart than this never lend to each other, since the drive would eat the hour.
 MAX_LEND_KM = 20.0
+# A zone with stations left short may lend to one with at least this many more left short.
+MIN_GAP = 3
 # No zone asks with this little of the hour left, since the truck would barely arrive.
 MIN_LEFT = timedelta(minutes=10)
 # A need older than this is from an earlier plan of the zone and is not trusted.
@@ -33,10 +37,12 @@ class TruckLoans:
     """Lets a zone whose trucks cannot serve all its stations borrow a truck for the hour.
 
     Each zone's holder publishes its need after planning. A zone with stations left unserved
-    asks once an hour for a loan, among zones that serve all their own stations and would keep
-    at least one truck, within max_lend_km. An advisor, usually a model, picks the lender or
-    none, on the work queue, and the rules pick the nearest lender, then the one with fewest
-    stations at risk, when there is no advisor or it gives no answer. The loan is a
+    asks once an hour for a loan, among zones that would keep at least one truck, within
+    max_lend_km, and that either serve all their own stations or leave at least min_gap fewer
+    stations short than the borrower, since at rush hour every zone is short. An advisor,
+    usually a model, picks the lender or none, on the work queue, and the rules pick the lender
+    with fewest stations left short, then the nearest, then the one with fewest stations at
+    risk, when there is no advisor or it gives no answer. The loan is a
     lightweight transaction on the lender's next free slot for the hour, so two borrowers can
     never take one truck, and it expires when the hour ends. The same class runs live, on
     Cassandra and the model queue, and in the replay, in memory with the work done at once.
@@ -51,6 +57,7 @@ class TruckLoans:
         centres: Mapping[str, tuple[float, float]] | None = None,
         max_lend_km: float = MAX_LEND_KM,
         min_left: timedelta = MIN_LEFT,
+        min_gap: int = MIN_GAP,
     ) -> None:
         """Set the shared table, the fleet and who decides.
 
@@ -63,6 +70,8 @@ class TruckLoans:
             max_lend_km: Farthest apart, centre to centre, two zones may be to lend.
             min_left: Time left in the hour at or below which no zone asks for a loan, at least one
                 planning cycle, so every loan is used for at least one cycle.
+            min_gap: Fewest more stations left short the borrower must have than a lender that
+                has some of its own left short.
         """
         self._store = store
         self._trucks = trucks_per_zone
@@ -71,6 +80,7 @@ class TruckLoans:
         self._centres = dict(centres or {})
         self._max_lend_km = max_lend_km
         self._min_left = min_left
+        self._min_gap = min_gap
         self._lock = threading.Lock()
         self._asked: set[tuple[str, datetime]] = set()
         self._decisions: list[dict[str, Any]] = []
@@ -237,7 +247,7 @@ class TruckLoans:
         loans: Sequence[TruckLoan],
         borrower: ZoneNeed,
     ) -> list[ZoneNeed]:
-        """Zones that serve all their own stations and would keep at least one truck.
+        """Zones clearly less short than the borrower that would keep at least one truck.
 
         Args:
             zone: The borrower.
@@ -246,12 +256,15 @@ class TruckLoans:
             borrower: The borrower's need, for distances.
 
         Returns:
-            Possible lenders within reach, by nearest, then fewest stations at risk, then name.
-            A zone with no known centre counts as farthest.
+            Possible lenders within reach, that serve all their own stations or leave at least
+            min_gap fewer short than the borrower, by fewest left short, then nearest, then
+            fewest stations at risk, then name. A zone with no known centre counts as farthest.
         """
         lenders = []
         for need in needs.values():
-            if need.zone == zone or need.unserved > 0:
+            if need.zone == zone:
+                continue
+            if need.unserved > 0 and borrower.unserved - need.unserved < self._min_gap:
                 continue
             if any(loan.borrower == need.zone for loan in loans):
                 continue
@@ -262,7 +275,7 @@ class TruckLoans:
             if distance is not None and distance > self._max_lend_km:
                 continue
             lenders.append((float("inf") if distance is None else distance, need))
-        lenders.sort(key=lambda pair: (pair[0], pair[1].at_risk, pair[1].zone))
+        lenders.sort(key=lambda pair: (pair[1].unserved, pair[0], pair[1].at_risk, pair[1].zone))
         return [need for _, need in lenders]
 
     def _decide(
@@ -298,7 +311,7 @@ class TruckLoans:
             lender, reason, model = by_zone[choice.option_id], choice.reason, choice.model
         else:
             lender = lenders[0]
-            reason = RULE_REASON.format(lender=lender.zone)
+            reason = RULE_REASON.format(lender=lender.zone, unserved=lender.unserved)
             model = RULES
         claimed = self._claim(borrower.zone, lender.zone, loans, reason, model, hour, now)
         self._record(borrower, lender.zone, reason, model, now, claimed)
