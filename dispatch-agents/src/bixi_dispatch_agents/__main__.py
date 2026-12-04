@@ -58,8 +58,10 @@ from bixi_dispatch_agents.services.ai_queue import AiQueue
 from bixi_dispatch_agents.services.anomaly_agent import AnomalyAgent
 from bixi_dispatch_agents.services.anomaly_investigator import AnomalyInvestigator
 from bixi_dispatch_agents.services.anomaly_judge import AnomalyJudge
+from bixi_dispatch_agents.services.asker_bid_advisor import AskerBidAdvisor
 from bixi_dispatch_agents.services.asker_loan_advisor import AskerLoanAdvisor
 from bixi_dispatch_agents.services.asker_trade_advisor import AskerTradeAdvisor
+from bixi_dispatch_agents.services.bid_limits import BidLimits
 from bixi_dispatch_agents.services.central_policy import CentralPolicy
 from bixi_dispatch_agents.services.contract_net import ContractNet
 from bixi_dispatch_agents.services.greedy_policy import GreedyPolicy
@@ -245,6 +247,29 @@ def _zone_alerts(
     )
 
 
+def _bid_limits(settings: AgentSettings, asker: ModelAsker, queue: AiQueue) -> BidLimits | None:
+    """Build the limits on how much of each spare station a zone offers, per AGENT_BID_ADVICE.
+
+    Args:
+        settings: The agent's settings.
+        asker: The shared model client.
+        queue: Runs each question off the planning loop.
+
+    Returns:
+        The limits, or None when AGENT_BID_ADVICE is off, so every spare bike is offered.
+    """
+    if settings.bid_advice == "off":
+        return None
+    advisor = AskerBidAdvisor(asker) if settings.bid_advice == "model" and asker.enabled else None
+    return BidLimits(
+        queue,
+        settings.bid_hold_back_percent,
+        timedelta(minutes=settings.bid_advice_minutes),
+        advisor,
+        JsonEventList.load(),
+    )
+
+
 def _truck_loans(
     settings: AgentSettings,
     asker: ModelAsker,
@@ -345,6 +370,7 @@ def main() -> None:
         )
         if asker.enabled
         else None,
+        limits=_bid_limits(settings, asker, ai_queue),
     )
     zone_source = CassandraZoneSource(session, reader)
     agent = ZoneAgent(
@@ -566,7 +592,13 @@ def replay_score() -> None:
     metro = () if settings.metro_gtfs is None else GtfsMetroReader().read(settings.metro_gtfs)
     logger.info("BIXI-style priority uses %d metro stations", len(metro))
     # One model client for the whole run, so the daily cost cap covers every day replayed.
-    asks = settings.plan_review or settings.trade_advice or settings.zone_alerts
+    asks = (
+        settings.plan_review
+        or settings.trade_advice
+        or settings.zone_alerts
+        or settings.loan_advice
+        or settings.bid_advice
+    )
     ai = _replay_asker() if asks else None
     request_log = JsonlRequestLog(settings.results_dir / "replay-score.jsonl")
     connection = CassandraConnection(settings.cassandra)
@@ -693,6 +725,7 @@ def _replay_window(
         alerts: ZoneAlerts | None = None,
         name: str | None = None,
         loans: TruckLoans | None = None,
+        limits: BidLimits | None = None,
     ) -> AgentPolicy:
         """Build the agents' policy, with or without the model's review, trade picks or alerts.
 
@@ -703,6 +736,7 @@ def _replay_window(
             alerts: Lets the model set how early a zone with an anomaly acts, or None.
             name: Name in the report, or None for the default.
             loans: Lets zones lend trucks for an hour, or None for no loans.
+            limits: Sets how much of each spare station a zone offers, or None for all of it.
 
         Returns:
             The policy.
@@ -717,6 +751,7 @@ def _replay_window(
             bid_window_seconds=cycle_seconds,
             tender_ttl_seconds=3 * cycle_seconds,
             awards=awards,
+            limits=limits,
         )
         return AgentPolicy(
             zones,
@@ -755,6 +790,23 @@ def _replay_window(
             min_left=timedelta(minutes=settings.cycle_minutes),
         )
 
+    def bid_limits(advisor: AskerBidAdvisor | None = None) -> BidLimits:
+        """Build a policy's own limits on offers, decided at once, asked again each cycle.
+
+        Args:
+            advisor: Lets the model set the offers, or None for the hold-back rule.
+
+        Returns:
+            The limits.
+        """
+        return BidLimits(
+            InlineQueue(),
+            settings.bid_hold_back_percent,
+            timedelta(minutes=settings.cycle_minutes),
+            advisor,
+            JsonEventList.load(),
+        )
+
     every: list[DispatchPolicy] = [
         NoDispatchPolicy(),
         GreedyPolicy(zones, settings.truck_capacity, settings.risk_threshold, settings.max_move_m),
@@ -770,6 +822,7 @@ def _replay_window(
         ),
         agent_policy(),
         agent_policy(loans=truck_loans(), name="agents-loans"),
+        agent_policy(limits=bid_limits(), name="agents-holdback"),
     ]
     policies = [policy for policy in every if policy.name in settings.policies]
     review_report = trade_report = None
@@ -801,6 +854,18 @@ def _replay_window(
     if ai is not None and settings.loan_advice:
         policies.append(
             agent_policy(loans=truck_loans(AskerLoanAdvisor(ai[0])), name="agents-ai-loans")
+        )
+    if ai is not None and settings.bid_advice:
+        # Both sides of a trade ask the model: the bidder how much to offer, and the poster
+        # which bid wins, so agents-ai-trades isolates the bidder's part.
+        policies.append(
+            agent_policy(
+                awards=TradeAwards(
+                    AskerTradeAdvisor(ai[0]), InlineQueue(), timedelta(seconds=cycle_seconds)
+                ),
+                limits=bid_limits(AskerBidAdvisor(ai[0])),
+                name="agents-ai-bids",
+            )
         )
     results = []
     for policy in policies:
@@ -844,6 +909,8 @@ def _replay_window(
             "metro_stations": len(metro),
             "model": None if ai is None else ai[0].label,
             "loan_advice": settings.loan_advice,
+            "bid_advice": settings.bid_advice,
+            "bid_hold_back_percent": settings.bid_hold_back_percent,
         },
         stations=len(replay.stations),
         from_snapshot=len(replay.from_snapshot),

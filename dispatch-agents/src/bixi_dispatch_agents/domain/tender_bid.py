@@ -16,6 +16,9 @@ class TenderBid:
         source_bikes: Bikes at the bidding station when it bid, or None if not told.
         source_docks: Free docks there when it bid, or None if not told.
         source_net: Its forecast arrivals minus departures this hour, or None if not told.
+        reason: Why the bidder offers this much, for whoever awards the call, or None.
+        offered_by: Label of the model that set the offer, "rules", or None if no limit was
+            set.
     """
 
     bidder: str
@@ -26,3 +29,5 @@ class TenderBid:
     source_bikes: int | None = None
     source_docks: int | None = None
     source_net: float | None = None
+    reason: str | None = None
+    offered_by: str | None = None

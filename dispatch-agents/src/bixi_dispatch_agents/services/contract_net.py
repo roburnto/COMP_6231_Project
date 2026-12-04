@@ -5,6 +5,7 @@ import uuid
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from bixi_common.domain.station import Station
@@ -12,11 +13,13 @@ from bixi_common.domain.station import Station
 from bixi_dispatch_agents.domain.agent_run_report import AgentRunReport
 from bixi_dispatch_agents.domain.plan_result import PlanResult
 from bixi_dispatch_agents.domain.planned_move import PlannedMove
+from bixi_dispatch_agents.domain.spare_limit import SpareLimit
 from bixi_dispatch_agents.domain.station_balance import BIKES
 from bixi_dispatch_agents.domain.tender import Tender
 from bixi_dispatch_agents.domain.tender_bid import TenderBid
 from bixi_dispatch_agents.domain.zone_plan import ZonePlan
 from bixi_dispatch_agents.ports.tender_store import TenderStore
+from bixi_dispatch_agents.services.bid_limits import BidLimits
 from bixi_dispatch_agents.services.move_planner import MovePlanner
 from bixi_dispatch_agents.services.trade_awards import TradeAwards
 
@@ -35,7 +38,8 @@ class ContractNet:
     - awards each of its open calls whose bid window has passed, to the bid a model picks
       if one is set and answers in time, and otherwise to the lowest-cost bid
     - adds every awarded move it is part of, as poster or winner, to that zone's plan
-    - bids on other zones' open calls from its stations that can still spare bikes or docks
+    - bids on other zones' open calls from its stations that can still spare bikes or docks,
+      up to the share a model or the hold-back rule lets each station offer, if limits are set
     - posts a call for each station at risk that its own moves left short
 
     A station already named in a live call is not called again until that call expires, and
@@ -52,6 +56,7 @@ class ContractNet:
         bid_window_seconds: int,
         tender_ttl_seconds: int,
         awards: TradeAwards | None = None,
+        limits: BidLimits | None = None,
     ) -> None:
         """Initialize the protocol with nothing traded yet.
 
@@ -64,6 +69,8 @@ class ContractNet:
             bid_window_seconds: Time a call stays open for bids.
             tender_ttl_seconds: Lifetime of calls, bids and awards.
             awards: Lets a model choose each winner, or None to always use the rule.
+            limits: Lets a model, or the hold-back rule, set how much of each spare station
+                a zone offers, or None to offer every spare bike.
         """
         self._store = store
         self._report = report
@@ -74,6 +81,7 @@ class ContractNet:
         self._ttl = tender_ttl_seconds
         self._recorded: set[uuid.UUID] = set()
         self._awards = awards
+        self._limits = limits
 
     def cycle(
         self,
@@ -99,7 +107,7 @@ class ContractNet:
             return []
         tenders = [self._award(t, results, stations, now) for t in tenders]
         plans = self._awarded_plans(tenders, results, stations)
-        self._bid(tenders, results, stations)
+        self._bid(tenders, results, stations, now)
         self._post(tenders, results, stations, day, now)
         return plans
 
@@ -228,11 +236,17 @@ class ContractNet:
         """
         return uuid.uuid5(tender.tender_id, zone)
 
+    @property
+    def bid_decisions(self) -> list[dict[str, Any]]:
+        """The model's first offer limits, with their reasons, or none without limits."""
+        return [] if self._limits is None else self._limits.decisions
+
     def _bid(
         self,
         tenders: Sequence[Tender],
         results: Mapping[str, PlanResult],
         stations: Mapping[str, Station],
+        now: datetime,
     ) -> None:
         """Bid on other zones' open calls from stations that can still spare bikes or docks.
 
@@ -243,7 +257,9 @@ class ContractNet:
             tenders: Live calls.
             results: Plans of the zones this agent holds.
             stations: Every station by ID.
+            now: Time of the cycle.
         """
+        limits: dict[str, dict[tuple[str, str], SpareLimit]] = {}
         promised = Counter[tuple[str, str]]()
         for tender in tenders:
             for bid in tender.bids:
@@ -259,12 +275,19 @@ class ContractNet:
             for zone in sorted(results):
                 if zone == tender.posted_by or zone in bidders:
                     continue
-                bid = self._best_offer(zone, results[zone], tender, target, stations, promised)
+                if self._limits is not None and zone not in limits:
+                    # Asked only once the zone has a call it could answer, so a zone with no
+                    # spare or no open call costs no model question.
+                    if any(s.kind == tender.kind for s in results[zone].spares):
+                        limits[zone] = self._limits.limits(zone, results[zone], stations, now)
+                bid = self._best_offer(
+                    zone, results[zone], tender, target, stations, promised, limits.get(zone)
+                )
                 if bid is None:
                     continue
                 if self._store.bid(tender, bid, self._ttl):
                     promised[(bid.station_id, tender.kind)] += bid.bikes
-                    self._report.bids += 1
+                    self._report.add_bid(bid.offered_by)
 
     def _best_offer(
         self,
@@ -274,6 +297,7 @@ class ContractNet:
         target: Station,
         stations: Mapping[str, Station],
         promised: Counter[tuple[str, str]],
+        limits: Mapping[tuple[str, str], SpareLimit] | None = None,
     ) -> TenderBid | None:
         """Pick the zone's nearest station that can answer a call.
 
@@ -284,6 +308,8 @@ class ContractNet:
             target: The call's station.
             stations: Every station by ID.
             promised: Bikes already offered from each station, by station and kind.
+            limits: The most each spare station offers, by station and kind, or None to offer
+                every spare bike.
 
         Returns:
             The bid, or None if no station is within reach with anything to spare.
@@ -292,7 +318,9 @@ class ContractNet:
         for spare in result.spares:
             if spare.kind != tender.kind:
                 continue
-            left = spare.bikes - promised[(spare.station_id, spare.kind)]
+            limit = None if limits is None else limits.get((spare.station_id, spare.kind))
+            offerable = spare.bikes if limit is None else min(spare.bikes, limit.bikes)
+            left = offerable - promised[(spare.station_id, spare.kind)]
             station = stations.get(spare.station_id)
             if left <= 0 or station is None or station.latitude is None:
                 continue
@@ -311,6 +339,8 @@ class ContractNet:
                         spare.bikes_now,
                         spare.docks_now,
                         spare.net_hour,
+                        None if limit is None else limit.reason,
+                        None if limit is None else limit.model,
                     )
                 )
         return min(offers, key=lambda b: (b.cost, -b.bikes, b.station_id), default=None)

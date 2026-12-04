@@ -9,12 +9,24 @@ from zoneinfo import ZoneInfo
 from bixi_common.domain.cassandra_config import CassandraConfig
 from bixi_common.env_values import contact_points, deployment, positive_int
 
+from bixi_dispatch_agents.settings import percent
+
 TRUE_VALUES = ("1", "true", "yes")
 # The policies a replay can run without a model, in the order they run.
-BASE_POLICIES = ("nothing", "greedy", "bixi-priority", "central", "agents", "agents-loans")
-# Run when REPLAY_POLICIES is not set: the central planner and the rules' truck loans run only
-# when named.
-DEFAULT_POLICIES = tuple(name for name in BASE_POLICIES if name not in ("central", "agents-loans"))
+BASE_POLICIES = (
+    "nothing",
+    "greedy",
+    "bixi-priority",
+    "central",
+    "agents",
+    "agents-loans",
+    "agents-holdback",
+)
+# Run when REPLAY_POLICIES is not set: the central planner, the rules' truck loans and the
+# rules' hold-back on bids run only when named.
+DEFAULT_POLICIES = tuple(
+    name for name in BASE_POLICIES if name not in ("central", "agents-loans", "agents-holdback")
+)
 
 MONTREAL = ZoneInfo("America/Montreal")
 
@@ -62,6 +74,12 @@ class ReplaySettings:
             to a zone short of trucks, as agents-ai-loans. It asks the hosted model, so it
             costs tokens. Compare it with agents-loans, where the rules choose, so a gain is not
             only from moving trucks.
+        bid_advice: Whether to add the agents with a model setting how much of each spare
+            station a zone offers in its bids, and picking each call's winner, as
+            agents-ai-bids. It asks the hosted model, so it costs tokens. Compare it with
+            agents-ai-trades, where only the winner is the model's, and agents-holdback with
+            agents, where a fixed rule holds part of each spare back.
+        bid_hold_back_percent: Share of each spare the hold-back rule keeps back.
         days: Montreal days to replay, each over the same local hours as start_at and
             end_at, or empty for the one window from start_at to end_at.
         allow_average_forecasts: Whether to score a day where some station-hours fall back to
@@ -92,6 +110,8 @@ class ReplaySettings:
     plan_review: bool = False
     trade_advice: bool = False
     loan_advice: bool = False
+    bid_advice: bool = False
+    bid_hold_back_percent: int = 50
     days: tuple[date, ...] = ()
     metro_gtfs: Path | None = None
     allow_average_forecasts: bool = False
@@ -202,6 +222,8 @@ class ReplaySettings:
             plan_review=env.get("REPLAY_PLAN_REVIEW", "").strip().lower() in TRUE_VALUES,
             trade_advice=env.get("REPLAY_TRADE_ADVICE", "").strip().lower() in TRUE_VALUES,
             loan_advice=env.get("REPLAY_LOAN_ADVICE", "").strip().lower() in TRUE_VALUES,
+            bid_advice=env.get("REPLAY_BID_ADVICE", "").strip().lower() in TRUE_VALUES,
+            bid_hold_back_percent=percent(env, "AGENT_BID_HOLD_BACK_PERCENT", 50),
             days=_days(env),
             metro_gtfs=Path(env["REPLAY_METRO_GTFS"]) if env.get("REPLAY_METRO_GTFS") else None,
             allow_average_forecasts=env.get("REPLAY_ALLOW_AVERAGE_FORECASTS", "").strip().lower()

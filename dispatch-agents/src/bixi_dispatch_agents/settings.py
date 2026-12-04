@@ -18,6 +18,8 @@ DEFAULT_HOSTED_MODEL = "google/gemini-3.5-flash-lite"
 DEFAULT_ORDER = (HOSTED, LOCAL)
 # Who may choose a truck loan between zones, or "off" for no loans.
 TRUCK_LOAN_MODES = ("off", "rules", "model")
+# Who sets how much of each spare station a zone offers in its bids, or "off" for all of it.
+BID_ADVICE_MODES = ("off", "rules", "model")
 
 
 @dataclass(frozen=True)
@@ -90,6 +92,12 @@ class AgentSettings:
             another zone for the hour: "model" (the default) to let the model choose, with the
             rules as its fallback and alone when no model is set, "rules" to choose the lender
             by rule, or "off".
+        bid_advice: Who sets how much of each spare station a zone offers other zones:
+            "model" (the default) to let the model decide, with the hold-back rule as its
+            fallback and alone when no model is set, "rules" for the hold-back rule, or "off"
+            to offer every spare bike.
+        bid_hold_back_percent: Share of each spare the hold-back rule keeps back.
+        bid_advice_minutes: Shortest time between two model questions about one zone's offers.
     """
 
     agent_id: str
@@ -147,6 +155,9 @@ class AgentSettings:
     surge_stations: int = 3
     surge_minutes: int = 10
     truck_loans: str = "model"
+    bid_advice: str = "model"
+    bid_hold_back_percent: int = 50
+    bid_advice_minutes: int = 10
 
     @property
     def cassandra(self) -> CassandraConfig:
@@ -256,6 +267,9 @@ class AgentSettings:
             surge_stations=positive_int(env, "AGENT_SURGE_STATIONS", 3),
             surge_minutes=positive_int(env, "AGENT_SURGE_MINUTES", 10),
             truck_loans=_truck_loans(env),
+            bid_advice=_bid_advice(env),
+            bid_hold_back_percent=percent(env, "AGENT_BID_HOLD_BACK_PERCENT", 50),
+            bid_advice_minutes=positive_int(env, "AGENT_BID_ADVICE_MINUTES", 10),
         )
 
 
@@ -298,4 +312,46 @@ def _truck_loans(env: Mapping[str, str]) -> str:
     value = env.get("AGENT_TRUCK_LOANS", "model").strip().lower() or "model"
     if value not in TRUCK_LOAN_MODES:
         raise ValueError(f"AGENT_TRUCK_LOANS must be one of {', '.join(TRUCK_LOAN_MODES)}")
+    return value
+
+
+def _bid_advice(env: Mapping[str, str]) -> str:
+    """Read AGENT_BID_ADVICE.
+
+    Args:
+        env: Environment variables to read from.
+
+    Returns:
+        "off", "rules" or "model".
+
+    Raises:
+        ValueError: If the value is not one of those.
+    """
+    value = env.get("AGENT_BID_ADVICE", "model").strip().lower() or "model"
+    if value not in BID_ADVICE_MODES:
+        raise ValueError(f"AGENT_BID_ADVICE must be one of {', '.join(BID_ADVICE_MODES)}")
+    return value
+
+
+def percent(env: Mapping[str, str], name: str, default: int) -> int:
+    """Read a whole percentage from 0 to 100.
+
+    Args:
+        env: Environment variables to read from.
+        name: Name of the variable.
+        default: Value to use when the variable is not set.
+
+    Returns:
+        The parsed value.
+
+    Raises:
+        ValueError: If the value is not a whole number from 0 to 100.
+    """
+    raw = (env.get(name) or "").strip() or str(default)
+    try:
+        value = int(raw)
+    except ValueError as error:
+        raise ValueError(f"{name} must be a whole number, got {raw!r}") from error
+    if not 0 <= value <= 100:
+        raise ValueError(f"{name} must be from 0 to 100, got {value}")
     return value

@@ -195,3 +195,22 @@ def test_truck_loans_run_only_when_named_or_asked() -> None:
     )
     assert named.policies == ("agents", "agents-loans")
     assert named.loan_advice
+
+
+def test_hold_back_runs_only_when_named_and_the_model_bids_only_when_asked() -> None:
+    """agents-holdback runs only when named, and agents-ai-bids only with REPLAY_BID_ADVICE."""
+    settings = ReplaySettings.from_env(ENV)
+    assert "agents-holdback" not in settings.policies
+    assert not settings.bid_advice
+    assert settings.bid_hold_back_percent == 50
+    named = ReplaySettings.from_env(
+        ENV
+        | {
+            "REPLAY_POLICIES": "agents-holdback,agents",
+            "REPLAY_BID_ADVICE": "true",
+            "AGENT_BID_HOLD_BACK_PERCENT": "25",
+        }
+    )
+    assert named.policies == ("agents", "agents-holdback")
+    assert named.bid_advice
+    assert named.bid_hold_back_percent == 25

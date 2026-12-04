@@ -32,6 +32,11 @@ COMPARISONS = (
     # Against the rules' loans, so a gain shows the model chose better, not that it had more
     # trucks.
     ("agents-ai-loans", "agents-loans"),
+    ("agents-holdback", "agents"),
+    # Both sides of a trade ask the model, so against the model's winner picks alone this
+    # shows what the bidder's offers add.
+    ("agents-ai-bids", "agents-ai-trades"),
+    ("agents-ai-bids", "agents"),
 )
 
 METRICS = ("empty_minutes", "full_minutes", "failed_trips", "bikes_moved")
