@@ -249,9 +249,10 @@ services:
       AGENT_MAX_MOVE_M: ${AGENT_MAX_MOVE_M:-5000}
       AGENT_CALLS_PER_ZONE: ${AGENT_CALLS_PER_ZONE:-3}
       AGENT_TENDER_TTL_SECONDS: ${AGENT_TENDER_TTL_SECONDS:-600}
-      # Truck routes: 1 keeps one pickup and one drop per truck trip, more lets a truck chain
-      # stops when that serves stations sooner. Zone anomalies (known events and demand surges,
-      # where the hosted model chooses how early a zone acts) are off unless set to true.
+      # Truck routes: 1 keeps one pickup and one drop per truck trip, and more, 3 by default,
+      # lets a truck chain stops when that serves stations sooner. Zone anomalies (known events
+      # and demand surges, where the hosted model chooses how early a zone acts) are on unless
+      # set to false.
       AGENT_MOVES_PER_TRUCK: ${AGENT_MOVES_PER_TRUCK:-3}
       AGENT_ROUTE_MAX_MINUTES: ${AGENT_ROUTE_MAX_MINUTES:-60}
       AGENT_HANDLING_MINUTES: ${AGENT_HANDLING_MINUTES:-10}
