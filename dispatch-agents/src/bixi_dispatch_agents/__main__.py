@@ -28,17 +28,21 @@ from bixi_dispatch_agents.adapters.cassandra_review_sink import CassandraReviewS
 from bixi_dispatch_agents.adapters.cassandra_tender_store import CassandraTenderStore
 from bixi_dispatch_agents.adapters.cassandra_zone_source import CassandraZoneSource
 from bixi_dispatch_agents.adapters.gtfs_metro_reader import GtfsMetroReader
+from bixi_dispatch_agents.adapters.json_event_list import JsonEventList
 from bixi_dispatch_agents.adapters.memory_tender_store import MemoryTenderStore
 from bixi_dispatch_agents.adapters.ollama_chat_model import OllamaChatModel
 from bixi_dispatch_agents.adapters.openai_chat_model import OpenAiChatModel
 from bixi_dispatch_agents.domain.agent_run_report import AgentRunReport
 from bixi_dispatch_agents.domain.anomaly_judge_report import AnomalyJudgeReport
+from bixi_dispatch_agents.domain.anomaly_report import AnomalyReport
+from bixi_dispatch_agents.domain.model_choice import ModelChoice
 from bixi_dispatch_agents.domain.model_comparison_report import ModelComparisonReport
 from bixi_dispatch_agents.domain.model_offer import HOSTED, OPENAI_API, ModelOffer
 from bixi_dispatch_agents.domain.replay_clock import ReplayClock
 from bixi_dispatch_agents.domain.replay_input import ReplayInput
 from bixi_dispatch_agents.domain.replay_report import ReplayReport
 from bixi_dispatch_agents.domain.replay_summary import ReplaySummary
+from bixi_dispatch_agents.domain.zone_anomaly import ZoneAnomaly
 from bixi_dispatch_agents.domain.zone_map import ZoneMap
 from bixi_dispatch_agents.judge_settings import JudgeSettings
 from bixi_dispatch_agents.ports.chat_model import ChatModel
@@ -70,7 +74,9 @@ from bixi_dispatch_agents.services.replay_simulator import ReplaySimulator
 from bixi_dispatch_agents.services.suspect_claims import SuspectClaims
 from bixi_dispatch_agents.services.suspect_finder import SuspectFinder
 from bixi_dispatch_agents.services.trade_awards import TradeAwards
+from bixi_dispatch_agents.services.truck_router import TruckRouter
 from bixi_dispatch_agents.services.zone_agent import ZoneAgent
+from bixi_dispatch_agents.services.zone_alerts import ZoneAlerts
 from bixi_dispatch_agents.settings import AgentSettings
 
 logger = logging.getLogger(__name__)
@@ -187,6 +193,54 @@ def _hosted_offer(settings: AgentSettings) -> ModelOffer | None:
     return ModelOffer(HOSTED, host, OPENAI_API, settings.hosted_llm_url, settings.hosted_llm_model)
 
 
+def _zone_alerts(
+    settings: AgentSettings, asker: ModelAsker, queue: AiQueue, store: CassandraAnomalyStore
+) -> ZoneAlerts | None:
+    """Build the zone anomaly check, which records each anomaly the model was asked about.
+
+    Args:
+        settings: The agent's settings.
+        asker: The shared model client.
+        queue: Runs the model call off the planning loop.
+        store: Where anomalies are stored, beside broken stations.
+
+    Returns:
+        The check, or None when AGENT_ZONE_ALERTS is off.
+    """
+    if not settings.zone_alerts:
+        return None
+
+    def record(anomaly: ZoneAnomaly, choice: ModelChoice | None) -> None:
+        """Store the anomaly with the model's level and reason, or as seen by the rules."""
+        reason = (
+            anomaly.detail
+            if choice is None
+            else (f"{anomaly.detail}. Level {choice.option_id}: {choice.reason}")
+        )
+        report = AnomalyReport(
+            f"zone:{anomaly.zone}",
+            anomaly.kind,
+            reason,
+            choice is not None,
+            datetime.now(UTC),
+            None if choice is None else choice.model,
+        )
+        if not store.write(report, "QUORUM"):
+            logger.warning("Could not store the %s anomaly of %s", anomaly.kind, anomaly.zone)
+
+    return ZoneAlerts(
+        JsonEventList.load(),
+        asker if asker.enabled else None,
+        queue,
+        settings.risk_threshold,
+        settings.surge_bikes,
+        settings.surge_stations,
+        timedelta(minutes=settings.surge_minutes),
+        timedelta(minutes=settings.route_max_minutes),
+        on_decided=record,
+    )
+
+
 def main() -> None:
     """Plan the zones this agent leases until stopped, then write the run report."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -205,11 +259,19 @@ def main() -> None:
         zone_map.zone_names,
         settings.lease_ttl_seconds,
     )
+    # The planner may plan one move per truck trip, and the router chains them onto trucks.
     planner = MovePlanner(
         settings.truck_capacity,
-        settings.trucks_per_zone,
+        settings.trucks_per_zone * settings.moves_per_truck,
         settings.risk_threshold,
         settings.max_move_m,
+    )
+    router = TruckRouter(
+        settings.truck_capacity,
+        settings.moves_per_truck,
+        settings.route_max_minutes,
+        settings.handling_minutes,
+        settings.truck_speed_kmh,
     )
     report = AgentRunReport(settings.agent_id, settings.deployment, datetime.now(UTC))
     stop = threading.Event()
@@ -267,6 +329,9 @@ def main() -> None:
         settings.forecast_hour,
         reviewer=_plan_reviewer(settings, asker, session, reader, report),
         queue=ai_queue,
+        router=router,
+        trucks=settings.trucks_per_zone,
+        alerts=_zone_alerts(settings, asker, ai_queue, CassandraAnomalyStore(session, reader)),
     )
     roles = RoleSettings.from_env(os.environ)
     registry = CassandraNodeRegistry(session, reader)
@@ -443,7 +508,8 @@ def _replay_asker() -> tuple[ModelAsker, AiMetrics, AiBudget]:
     hosted = _hosted_offer(settings)
     if hosted is None:
         raise SystemExit(
-            "Set HOSTED_LLM_MODEL and HOSTED_LLM_API_KEY in .env for a plan review or AI trades"
+            "Set HOSTED_LLM_MODEL and HOSTED_LLM_API_KEY in .env for a plan review, AI trades or "
+            "zone alerts"
         )
     metrics = AiMetrics("replay", hosted.label)
     # A replay asks as fast as the model answers, so only the daily cost caps limit it.
@@ -469,17 +535,18 @@ def replay_score() -> None:
     metro = () if settings.metro_gtfs is None else GtfsMetroReader().read(settings.metro_gtfs)
     logger.info("BIXI-style priority uses %d metro stations", len(metro))
     # One model client for the whole run, so the daily cost cap covers every day replayed.
-    ai = _replay_asker() if settings.plan_review or settings.trade_advice else None
+    asks = settings.plan_review or settings.trade_advice or settings.zone_alerts
+    ai = _replay_asker() if asks else None
     request_log = JsonlRequestLog(settings.results_dir / "replay-score.jsonl")
     connection = CassandraConnection(settings.cassandra)
     session = connection.open()
-    reports: list[ReplayReport] = []
-    written: list[str] = []
-    excluded: list[dict[str, Any]] = []
+    reports: dict[str, list[ReplayReport]] = {}
+    written: dict[str, list[str]] = {}
+    excluded: dict[str, list[dict[str, Any]]] = {}
     try:
         reader = LoggedReader(session, request_log, settings.read_concurrency)
         source = CassandraReplaySource(session, reader)
-        for start_at, end_at in settings.windows():
+        for group, start_at, end_at in settings.windows():
             replay = source.read(start_at, end_at, settings.state_at)
             # Every day must use the model's forecasts, so days compare like for like.
             if not settings.accepts(replay.forecast_sources):
@@ -489,7 +556,7 @@ def replay_score() -> None:
                     start_at.isoformat(),
                     replay.forecast_sources.get("average", 0),
                 )
-                excluded.append(
+                excluded.setdefault(group, []).append(
                     {
                         "window_start": start_at.isoformat(),
                         "forecast_sources": dict(replay.forecast_sources),
@@ -497,27 +564,35 @@ def replay_score() -> None:
                     }
                 )
                 continue
-            report = _replay_window(settings, replay, start_at, end_at, metro, ai)
+            report = replace(
+                _replay_window(settings, replay, start_at, end_at, metro, ai), group=group
+            )
             path = report.write(settings.results_dir)
             logger.info("Wrote %s", path)
-            reports.append(report)
-            written.append(path.name)
+            reports.setdefault(group, []).append(report)
+            written.setdefault(group, []).append(path.name)
     finally:
         connection.close()
         request_log.close()
-    # A summary also records what the model calls cost, so a run with a model always gets one.
     if not reports:
         raise SystemExit("No day had model forecasts for every station-hour, so none was scored")
-    if len(reports) > 1 or ai is not None or excluded:
-        summary = ReplaySummary(
-            deployment=settings.deployment,
-            generated_at=datetime.now(UTC),
-            reports=reports,
-            reports_written=written,
-            ai=None if ai is None else _ai_usage(ai[1], ai[2]),
-            excluded_days=excluded,
-        )
-        logger.info("Wrote %s", summary.write(settings.results_dir))
+    # One summary per group of windows, since mornings and nights are not samples of one kind
+    # of day. A summary also records what the model calls cost, so a run with a model always
+    # gets one.
+    for group, group_reports in reports.items():
+        if len(group_reports) > 1 or ai is not None or group in excluded or group:
+            summary = ReplaySummary(
+                deployment=settings.deployment,
+                generated_at=datetime.now(UTC),
+                reports=group_reports,
+                reports_written=written[group],
+                ai=None if ai is None else _ai_usage(ai[1], ai[2]),
+                excluded_days=excluded.get(group, []),
+                group=group,
+            )
+            logger.info("Wrote %s", summary.write(settings.results_dir))
+    for group in excluded.keys() - reports.keys():
+        logger.warning("No day of group %r had model forecasts, so it has no summary", group)
 
 
 def _ai_usage(metrics: AiMetrics, budget: AiBudget) -> dict[str, Any]:
@@ -567,8 +642,14 @@ def _replay_window(
         zone_of,
         settings.trucks_per_zone,
         settings.cycle_minutes,
-        settings.handling_minutes,
-        settings.truck_speed_kmh,
+        TruckRouter(
+            settings.truck_capacity,
+            settings.moves_per_truck,
+            settings.route_max_minutes,
+            settings.handling_minutes,
+            settings.truck_speed_kmh,
+        ),
+        settings.truck_capacity,
     )
     # Each agent policy gets its own contract net, on the replay's clock with calls open for
     # one cycle, so one policy's tenders never reach the next.
@@ -578,13 +659,17 @@ def _replay_window(
         reviewer: PlanReviewer | None = None,
         report: AgentRunReport | None = None,
         awards: TradeAwards | None = None,
+        alerts: ZoneAlerts | None = None,
+        name: str | None = None,
     ) -> AgentPolicy:
-        """Build the agents' policy, with or without the model's review or trade picks.
+        """Build the agents' policy, with or without the model's review, trade picks or alerts.
 
         Args:
             reviewer: Reviews each zone's own moves, or None for the solver alone.
             report: Collects the contract-net counts, or None for a fresh one.
             awards: Lets the model pick each call's winner, or None for the nearest bid.
+            alerts: Lets the model set how early a zone with an anomaly acts, or None.
+            name: Name in the report, or None for the default.
 
         Returns:
             The policy.
@@ -609,7 +694,8 @@ def _replay_window(
             settings.risk_threshold,
             settings.max_move_m,
             reviewer=reviewer,
-            name=None if awards is None else "agents-ai-trades",
+            name=name,
+            alerts=alerts,
         )
 
     every: list[DispatchPolicy] = [
@@ -639,12 +725,28 @@ def _replay_window(
         awards = TradeAwards(
             AskerTradeAdvisor(ai[0]), InlineQueue(), timedelta(seconds=cycle_seconds)
         )
-        policies.append(agent_policy(report=trade_report, awards=awards))
+        policies.append(agent_policy(report=trade_report, awards=awards, name="agents-ai-trades"))
+    orchestrated = None
+    if ai is not None and settings.zone_alerts:
+        # The same zone anomalies as the live agents, with each answer used at once.
+        orchestrated = ZoneAlerts(
+            JsonEventList.load(),
+            ai[0],
+            InlineQueue(),
+            settings.risk_threshold,
+            settings.surge_bikes,
+            settings.surge_stations,
+            timedelta(minutes=settings.surge_minutes),
+            timedelta(minutes=settings.route_max_minutes),
+        )
+        policies.append(agent_policy(alerts=orchestrated, name="agents-ai-orchestrated"))
     results = []
     for policy in policies:
         result = simulator.run(replay, policy)
         if isinstance(policy, AgentPolicy):
             result = replace(result, stale_trades=policy.stale_trades)
+        if orchestrated is not None and result.policy == "agents-ai-orchestrated":
+            result = replace(result, zone_alerts=len(orchestrated.raised))
         logger.info(
             "%s: %d empty and %d full station-minutes, %d failed trips, %d bikes moved",
             result.policy,
@@ -670,6 +772,8 @@ def _replay_window(
             "risk_threshold": settings.risk_threshold,
             "max_move_m": settings.max_move_m,
             "calls_per_zone": settings.calls_per_zone,
+            "moves_per_truck": settings.moves_per_truck,
+            "route_max_minutes": settings.route_max_minutes,
             "metro_stations": len(metro),
             "model": None if ai is None else ai[0].label,
         },

@@ -27,6 +27,7 @@ COMPARISONS = (
     ("central", "agents"),
     ("agents-reviewed", "agents"),
     ("agents-ai-trades", "agents"),
+    ("agents-ai-orchestrated", "agents"),
 )
 
 METRICS = ("empty_minutes", "full_minutes", "failed_trips", "bikes_moved")
@@ -44,6 +45,7 @@ class ReplaySummary:
         ai: What the model calls cost and how often the rules answered instead, or None when
             no policy used a model.
         excluded_days: Days read but not scored, each with its forecast sources and why.
+        group: Name of the group of windows, such as "nights", or "" without groups.
     """
 
     deployment: str
@@ -52,6 +54,7 @@ class ReplaySummary:
     reports_written: Sequence[str]
     ai: Mapping[str, Any] | None = None
     excluded_days: Sequence[Mapping[str, Any]] = ()
+    group: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the summary to JSON-compatible values.
@@ -67,6 +70,7 @@ class ReplaySummary:
         return {
             "deployment": self.deployment,
             "generated_at": self.generated_at.isoformat(),
+            "group": self.group,
             "days": [
                 {
                     "window_start": report.window_start.isoformat(),
@@ -110,13 +114,14 @@ class ReplaySummary:
                 "minus the policy's on each day, so a positive mean means the policy had fewer, "
                 "with a 95% t interval over days and the days it did better and worse. With "
                 "few days the interval is wide, and the days are not independent samples of "
-                "every possible morning."
+                "every possible day of their kind. The model's cost covers the whole run, "
+                "every group included."
             ),
             "limitations": LIMITATIONS,
         }
 
     def write(self, results_dir: Path) -> Path:
-        """Write the summary as replay-summary-<UTC stamp>.json.
+        """Write the summary as replay-summary-<group>-<UTC stamp>.json, or without a group.
 
         Args:
             results_dir: Directory to write to.
@@ -126,7 +131,8 @@ class ReplaySummary:
         """
         results_dir.mkdir(parents=True, exist_ok=True)
         stamp = self.generated_at.strftime("%Y%m%dT%H%M%SZ")
-        path = results_dir / f"replay-summary-{stamp}.json"
+        prefix = f"replay-summary-{self.group}-" if self.group else "replay-summary-"
+        path = results_dir / f"{prefix}{stamp}.json"
         path.write_text(json.dumps(self.to_dict(), indent=2) + "\n", encoding="utf-8")
         return path
 

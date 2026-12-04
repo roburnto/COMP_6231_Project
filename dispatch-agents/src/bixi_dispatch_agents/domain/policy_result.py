@@ -31,6 +31,8 @@ class PolicyResult:
             zone, counted in dropped_moves too.
         stale_trades: Awarded moves the policy skipped because their call station was no
             longer short when the award came.
+        chained_routes: Routes with more than one move, so more than two stops.
+        zone_alerts: Zone anomalies, known events or demand surges, the model was asked about.
     """
 
     policy: str
@@ -52,6 +54,8 @@ class PolicyResult:
     traded_moves: int = 0
     dropped_trades: int = 0
     stale_trades: int = 0
+    chained_routes: int = 0
+    zone_alerts: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the result to JSON-compatible values.
@@ -77,6 +81,8 @@ class PolicyResult:
             "traded_moves": self.traded_moves,
             "dropped_trades": self.dropped_trades,
             "stale_trades": self.stale_trades,
+            "chained_routes": self.chained_routes,
+            "zone_alerts": self.zone_alerts,
             "empty_series": list(self.empty_series),
             "full_series": list(self.full_series),
         }

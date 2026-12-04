@@ -12,6 +12,7 @@ from bixi_dispatch_agents.domain.replay_input import ReplayInput
 from bixi_dispatch_agents.domain.station_event import ARRIVAL, DEPARTURE, StationEvent
 from bixi_dispatch_agents.services.no_dispatch_policy import NoDispatchPolicy
 from bixi_dispatch_agents.services.replay_simulator import ReplaySimulator
+from bixi_dispatch_agents.services.truck_router import TruckRouter
 
 START = datetime(2026, 8, 12, 10, tzinfo=UTC)
 STATIONS = (
@@ -86,17 +87,29 @@ def _replay(
     )
 
 
-def _simulator(trucks: int = 1, handling: int = 2) -> ReplaySimulator:
-    """Build a simulator with both stations in one zone and a slow truck.
+def _simulator(
+    trucks: int = 1,
+    handling: int = 2,
+    moves_per_truck: int = 1,
+    zone_of: dict[str, str] | None = None,
+    cycle: int = 5,
+    speed: int = 60,
+) -> ReplaySimulator:
+    """Build a simulator with every station in one zone and a slow truck.
 
     Args:
         trucks: Trucks in the zone.
         handling: Handling minutes per move.
+        moves_per_truck: Moves one truck may chain per cycle.
+        zone_of: Zone of each station, or None for stations a and b in zone z.
+        cycle: Minutes between two plans.
+        speed: Truck speed in km/h.
 
     Returns:
         The simulator.
     """
-    return ReplaySimulator({"a": "z", "b": "z"}, trucks, 5, handling, truck_speed_kmh=60)
+    router = TruckRouter(20, moves_per_truck, 60, handling, speed)
+    return ReplaySimulator(zone_of or {"a": "z", "b": "z"}, trucks, cycle, router, 20)
 
 
 def test_trips_fail_at_empty_or_full_stations_and_minutes_are_counted() -> None:
@@ -161,7 +174,7 @@ def test_policies_see_moves_on_their_way_and_landing_is_capped() -> None:
         minutes=6,
     )
 
-    result = ReplaySimulator({"a": "z", "b": "z"}, 1, 1, 3, 20).run(replay, policy)
+    result = _simulator(1, 3, cycle=1, speed=20).run(replay, policy)
 
     # One cycle later the truck has loaded the one bike left after a rental, so the policy
     # sees that bike as delivered, not the four planned.
@@ -336,3 +349,48 @@ def test_an_awarded_move_listed_first_gets_the_zones_only_truck() -> None:
     assert (first.traded_moves, first.dropped_trades, first.bikes_moved) == (1, 0, 3)
     assert (last.traded_moves, last.dropped_trades, last.bikes_moved) == (0, 1, 2)
     assert first.dropped_moves == last.dropped_moves == 1
+
+
+def test_a_chained_route_fills_up_then_serves_two_stations() -> None:
+    """One truck loads at two stations and unloads at two others within one route."""
+    stations = (
+        Station("a", "A", "Ville-Marie", 45.500, -73.57),
+        Station("b", "B", "Ville-Marie", 45.501, -73.57),
+        Station("c", "C", "Ville-Marie", 45.502, -73.57),
+        Station("d", "D", "Ville-Marie", 45.503, -73.57),
+    )
+    replay = ReplayInput(
+        start_at=START,
+        minutes=60,
+        stations=stations,
+        start={"a": (25, 5), "b": (10, 10), "c": (0, 20), "d": (0, 20)},
+        from_snapshot=frozenset("abcd"),
+        events=(),
+        skipped_events=0,
+        forecasts={},
+        forecast_sources={},
+    )
+    moves = [
+        PlannedMove("a", "c", 10, 222, "fill c"),
+        PlannedMove("a", "d", 10, 334, "fill d"),
+    ]
+    zone_of = {s.station_id: "z" for s in stations}
+
+    chained = _simulator(1, 2, moves_per_truck=3, zone_of=zone_of).run(
+        replay, ScriptedPolicy(moves)
+    )
+    single = _simulator(1, 2, zone_of=zone_of).run(replay, ScriptedPolicy(moves))
+
+    assert (chained.moves, chained.bikes_moved, chained.chained_routes) == (2, 20, 1)
+    assert chained.dropped_moves == 0
+    assert (single.moves, single.bikes_moved, single.dropped_moves) == (1, 10, 1)
+
+
+def test_policies_see_one_slot_per_move_a_truck_may_chain() -> None:
+    """Free trucks are offered as truck trips: trucks times the moves each may chain."""
+    policy = ScriptedPolicy([])
+    replay = _replay({"a": (10, 10), "b": (10, 10)}, [], 5)
+
+    _simulator(2, moves_per_truck=3).run(replay, policy)
+
+    assert policy.seen[0][1] == {"z": 6}
