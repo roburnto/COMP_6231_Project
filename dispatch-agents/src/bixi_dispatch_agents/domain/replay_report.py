@@ -44,6 +44,10 @@ class ReplayReport:
             result (traded_moves, dropped_trades, stale_trades).
         bid_advice: Contract-net counts for the "agents-ai-bids" policy, with bids limited by
             the model and by the hold-back rule, or None when it did not run.
+        live_advice: For the "agents-live" policy, its model reviews ("plan_review") and its
+            contract-net calls, bids and awards by model and by rule ("contract_net"), so a
+            spent cost cap shows as answers falling back to the rules, or None when it did not
+            run.
         group: Name of the group of windows the window belongs to, such as "nights", or ""
             without groups.
     """
@@ -63,6 +67,7 @@ class ReplayReport:
     plan_review: Mapping[str, int] | None = None
     trade_advice: Mapping[str, int] | None = None
     bid_advice: Mapping[str, int] | None = None
+    live_advice: Mapping[str, Mapping[str, int]] | None = None
     group: str = ""
 
     def to_dict(self) -> dict[str, Any]:
@@ -104,6 +109,9 @@ class ReplayReport:
             "plan_review": None if self.plan_review is None else dict(self.plan_review),
             "trade_advice": None if self.trade_advice is None else dict(self.trade_advice),
             "bid_advice": None if self.bid_advice is None else dict(self.bid_advice),
+            "live_advice": None
+            if self.live_advice is None
+            else {key: dict(value) for key, value in self.live_advice.items()},
             "limitations": LIMITATIONS,
         }
 

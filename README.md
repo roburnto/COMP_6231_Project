@@ -675,7 +675,7 @@ The replay scorer replays a window of real 2026 trips minute by minute and count
 |`agents-holdback`|Off unless named in `REPLAY_POLICIES`. The agents with each bidding zone offering only part of each spare station, by the hold-back rule (`AGENT_BID_HOLD_BACK_PERCENT`), as live with `AGENT_BID_ADVICE=rules`. The summary compares it with `agents`|
 |`agents-ai-trades-holdback`|With `REPLAY_BID_ADVICE=true`: the hold-back rule limits the offers and the hosted model picks each winner|
 |`agents-ai-bids`|With `REPLAY_BID_ADVICE=true`: both sides of a trade ask the hosted model, each bidding zone how much of each spare station to offer and the poster which bid wins, as live with the defaults. The summary compares it with `agents-ai-trades-holdback`, so a gain shows the model's offers beat the fixed rule, with `agents-ai-trades`, where every spare bike is offered, and with `agents`. Its counts of bids limited by the model and by the rule are in `bid_advice`|
-|`agents-live`|With `REPLAY_LIVE=true`: every model role the live nodes run by default, together: the model's plan review, trade picks, zone anomalies, truck loans and bid offers. The summary compares it with `agents`|
+|`agents-live`|With `REPLAY_LIVE=true`: every model role the live nodes run by default, together: the model's plan review, trade picks, zone anomalies, truck loans and bid offers. The summary compares it with `agents`. Each report's `live_advice` counts its reviews and its bids and awards by model and by rules, so a spent cost cap shows as answers falling back to the rules|
 
 Each agent policy's result also keeps up to 40 decisions of each kind with their reasons (`decisions`: `review`, `trade`, `alert`, `loan` and `bid`), so a model's reason can be quoted from the report.
 

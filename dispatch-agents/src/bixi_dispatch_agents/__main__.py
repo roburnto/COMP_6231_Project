@@ -830,7 +830,7 @@ def _replay_window(
         agent_policy(limits=bid_limits(), name="agents-holdback"),
     ]
     policies = [policy for policy in every if policy.name in settings.policies]
-    review_report = trade_report = None
+    review_report = trade_report = live_report = None
     if ai is not None and settings.plan_review:
         review_report = AgentRunReport("replay-review", settings.deployment, start_at)
         policies.append(agent_policy(PlanReviewer(ai[0], report=review_report)))
@@ -958,6 +958,7 @@ def _replay_window(
             "loan_advice": settings.loan_advice,
             "bid_advice": settings.bid_advice,
             "bid_hold_back_percent": settings.bid_hold_back_percent,
+            "live": settings.live,
         },
         stations=len(replay.stations),
         from_snapshot=len(replay.from_snapshot),
@@ -984,7 +985,29 @@ def _replay_window(
             for key, value in bid_report.to_dict(datetime.now(UTC))["contract_net"].items()
             if key not in ("traded_moves", "traded_bikes")
         },
+        live_advice=None if live_report is None else _live_advice(live_report),
     )
+
+
+def _live_advice(report: AgentRunReport) -> dict[str, dict[str, int]]:
+    """The agents-live policy's model reviews and contract-net counts, for its report.
+
+    Args:
+        report: The policy's run report.
+
+    Returns:
+        Its plan reviews, and its contract-net calls, bids and awards by model and by rule.
+        Trades that ran are counted in the policy's result, as for agents-ai-trades.
+    """
+    counts = report.to_dict(datetime.now(UTC))
+    return {
+        "plan_review": dict(counts["plan_review"]),
+        "contract_net": {
+            key: value
+            for key, value in counts["contract_net"].items()
+            if key not in ("traded_moves", "traded_bikes")
+        },
+    }
 
 
 def judge_anomalies() -> None:

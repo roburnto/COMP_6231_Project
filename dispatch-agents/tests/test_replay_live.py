@@ -83,6 +83,9 @@ def test_the_replay_runs_every_live_model_role_in_one_policy() -> None:
     assert "plan_review" in asker.tasks
     assert "loan" in asker.tasks
     assert live.decisions["loan"][0]["model"] == "hosted:test"
+    advice = report.to_dict()["live_advice"]
+    assert set(advice) == {"plan_review", "contract_net"}
+    assert "traded_moves" not in advice["contract_net"]
 
 
 def test_the_live_policy_asks_the_bidding_zone_for_its_offers() -> None:
@@ -113,7 +116,7 @@ def test_the_live_policy_asks_the_bidding_zone_for_its_offers() -> None:
     }
     asker = FirstOptionAsker()
 
-    _replay_window(
+    report = _replay_window(
         ReplaySettings.from_env(env),
         replay,
         NOW,
@@ -123,3 +126,7 @@ def test_the_live_policy_asks_the_bidding_zone_for_its_offers() -> None:
     )
 
     assert "bid" in asker.tasks
+    # The model declined every offer here, so the rule limited each bid, and the report says so.
+    bids = report.to_dict()["live_advice"]["contract_net"]
+    assert bids["bids_by_model"] == 0
+    assert bids["bids"] == bids["bids_by_rules"] > 0
