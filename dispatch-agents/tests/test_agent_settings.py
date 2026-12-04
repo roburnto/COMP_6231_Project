@@ -88,3 +88,13 @@ def test_ai_guardrails_have_defaults_and_reject_bad_numbers() -> None:
     for bad in ("0", "-1", "lots"):
         with pytest.raises(ValueError, match="AI_COST_CAP_USD"):
             AgentSettings.from_env({"CASSANDRA_CONTACT_POINTS": "a", "AI_COST_CAP_USD": bad})
+
+
+def test_truck_loans_are_off_unless_asked_and_must_name_a_mode() -> None:
+    """AGENT_TRUCK_LOANS defaults to off, takes rules or model, and refuses anything else."""
+    env = {"CASSANDRA_CONTACT_POINTS": "a"}
+
+    assert AgentSettings.from_env(env).truck_loans == "off"
+    assert AgentSettings.from_env(env | {"AGENT_TRUCK_LOANS": " Model "}).truck_loans == "model"
+    with pytest.raises(ValueError, match="AGENT_TRUCK_LOANS"):
+        AgentSettings.from_env(env | {"AGENT_TRUCK_LOANS": "yes"})

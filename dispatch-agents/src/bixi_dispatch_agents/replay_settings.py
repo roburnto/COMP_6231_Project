@@ -11,9 +11,10 @@ from bixi_common.env_values import contact_points, deployment, positive_int
 
 TRUE_VALUES = ("1", "true", "yes")
 # The policies a replay can run without a model, in the order they run.
-BASE_POLICIES = ("nothing", "greedy", "bixi-priority", "central", "agents")
-# Run when REPLAY_POLICIES is not set: the central planner runs only when named.
-DEFAULT_POLICIES = tuple(name for name in BASE_POLICIES if name != "central")
+BASE_POLICIES = ("nothing", "greedy", "bixi-priority", "central", "agents", "agents-loans")
+# Run when REPLAY_POLICIES is not set: the central planner and the rules' truck loans run only
+# when named.
+DEFAULT_POLICIES = tuple(name for name in BASE_POLICIES if name not in ("central", "agents-loans"))
 
 MONTREAL = ZoneInfo("America/Montreal")
 
@@ -57,6 +58,10 @@ class ReplaySettings:
             another policy. It asks the hosted model, so it costs tokens.
         trade_advice: Whether to add the agents with a model picking each contract-net
             winner as another policy. It asks the hosted model, so it costs tokens.
+        loan_advice: Whether to add the agents with a model choosing which zone lends a truck
+            to a zone short of trucks, as agents-ai-loans. It asks the hosted model, so it
+            costs tokens. Compare it with agents-loans, where the rules choose, so a gain is not
+            only from moving trucks.
         days: Montreal days to replay, each over the same local hours as start_at and
             end_at, or empty for the one window from start_at to end_at.
         allow_average_forecasts: Whether to score a day where some station-hours fall back to
@@ -86,6 +91,7 @@ class ReplaySettings:
     request_timeout_seconds: int
     plan_review: bool = False
     trade_advice: bool = False
+    loan_advice: bool = False
     days: tuple[date, ...] = ()
     metro_gtfs: Path | None = None
     allow_average_forecasts: bool = False
@@ -195,6 +201,7 @@ class ReplaySettings:
             request_timeout_seconds=positive_int(env, "CASSANDRA_REQUEST_TIMEOUT_SECONDS", 5),
             plan_review=env.get("REPLAY_PLAN_REVIEW", "").strip().lower() in TRUE_VALUES,
             trade_advice=env.get("REPLAY_TRADE_ADVICE", "").strip().lower() in TRUE_VALUES,
+            loan_advice=env.get("REPLAY_LOAN_ADVICE", "").strip().lower() in TRUE_VALUES,
             days=_days(env),
             metro_gtfs=Path(env["REPLAY_METRO_GTFS"]) if env.get("REPLAY_METRO_GTFS") else None,
             allow_average_forecasts=env.get("REPLAY_ALLOW_AVERAGE_FORECASTS", "").strip().lower()

@@ -155,3 +155,18 @@ def test_the_built_in_list_holds_the_2026_fireworks_nights_in_utc() -> None:
     assert fireworks[0].starts_at == datetime(2026, 7, 3, 0, 0, tzinfo=UTC)
     show = next(e for e in events if e.name.startswith("Fete nationale parade"))
     assert show.ends_at - show.starts_at == timedelta(hours=12)
+
+
+def test_the_model_sees_the_zones_trucks_and_which_stations_empty_or_fill() -> None:
+    """The question carries the trucks, the free trips and stations emptying or filling."""
+    asker = FixedAsker("early")
+    alerts = ZoneAlerts([FIREWORKS], asker, InlineQueue(), 3)
+    statuses = {"port": status(1, 19)}
+
+    anomaly = alerts.detect("downtown", STATIONS[:1], statuses, NOW)
+    alerts.threshold(anomaly, statuses, {}, NOW, trucks=2, trips=1, busy=1)
+
+    facts = asker.asked[0]
+    assert (facts["trucks"], facts["truck_trips_this_cycle"], facts["trucks_busy"]) == (2, 1, 1)
+    assert "stations_emptying_by_level" in facts
+    assert "stations_filling_by_level" in facts

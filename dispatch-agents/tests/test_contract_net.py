@@ -10,6 +10,7 @@ from bixi_dispatch_agents.domain.agent_run_report import AgentRunReport
 from bixi_dispatch_agents.domain.plan_result import PlanResult
 from bixi_dispatch_agents.domain.station_balance import BIKES, DOCKS, StationBalance
 from bixi_dispatch_agents.services.contract_net import ContractNet
+from bixi_dispatch_agents.services.trade_awards import TradeAwards
 
 NOW = datetime(2026, 11, 13, 20, 41, 0, tzinfo=UTC)
 STATIONS = {
@@ -150,3 +151,51 @@ def test_an_awarded_move_is_returned_until_it_is_stored() -> None:
     assert len(first) == len(again) == 1
     assert first[0].moves[0].move_id == again[0].moves[0].move_id
     assert after == []
+
+
+def test_bids_carry_their_stations_state_and_the_award_sees_the_callers_shortage() -> None:
+    """A bid stores its source's counts and spare trips, and the poster's shortage is passed on."""
+
+    class Recorder:
+        """Awards the nearest bid, and records what it was given."""
+
+        def __init__(self) -> None:
+            """Start with nothing recorded."""
+            self.seen: list = []
+
+        def decide(self, tender, stations, now, target=None):  # noqa: ANN001, ANN201
+            """Record the call and target, then award its nearest bid."""
+            self.seen.append((tender, target))
+            return TradeAwards.by_rule(tender)
+
+    store = MemoryTenderStore()
+    recorder = Recorder()
+    short = PlanResult(
+        (), 1, shortages=(StationBalance("empty", BIKES, 10, bikes_now=0, net_hour=-2.0),)
+    )
+    spare = PlanResult(
+        (),
+        0,
+        spares=(StationBalance("near", BIKES, 4, bikes_now=12, docks_now=8, net_hour=1.5),),
+        spare_trips=1,
+    )
+    poster = ContractNet(
+        store,
+        AgentRunReport("a", "one-device", NOW),
+        truck_capacity=20,
+        max_move_m=5000,
+        calls_per_zone=3,
+        bid_window_seconds=10,
+        tender_ttl_seconds=600,
+        awards=recorder,  # type: ignore[arg-type]
+    )
+    bidder = make_net(store, AgentRunReport("b", "one-device", NOW))
+
+    poster.cycle({"downtown": short}, STATIONS, NOW)
+    bidder.cycle({"plateau": spare}, STATIONS, NOW + timedelta(seconds=3))
+    poster.cycle({"downtown": short}, STATIONS, NOW + timedelta(seconds=10))
+
+    tender, target = recorder.seen[0]
+    bid = tender.bids[0]
+    assert (bid.spare_trips, bid.source_bikes, bid.source_docks, bid.source_net) == (1, 12, 8, 1.5)
+    assert target == short.shortages[0]

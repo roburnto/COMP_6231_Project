@@ -183,3 +183,15 @@ def test_zone_alerts_and_chaining_are_off_unless_asked() -> None:
     )
     assert chained.zone_alerts
     assert chained.moves_per_truck == 3
+
+
+def test_truck_loans_run_only_when_named_or_asked() -> None:
+    """The rules' loans run only when named, and the model's only with REPLAY_LOAN_ADVICE."""
+    settings = ReplaySettings.from_env(ENV)
+    assert "agents-loans" not in settings.policies
+    assert not settings.loan_advice
+    named = ReplaySettings.from_env(
+        ENV | {"REPLAY_POLICIES": "agents-loans,agents", "REPLAY_LOAN_ADVICE": "true"}
+    )
+    assert named.policies == ("agents", "agents-loans")
+    assert named.loan_advice

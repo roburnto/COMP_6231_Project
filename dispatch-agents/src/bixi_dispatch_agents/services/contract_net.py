@@ -131,7 +131,16 @@ class ContractNet:
         if self._awards is None:
             choice = TradeAwards.by_rule(tender)
         else:
-            choice = self._awards.decide(tender, stations, now)
+            poster = results[tender.posted_by]
+            target = next(
+                (
+                    s
+                    for s in poster.shortages
+                    if s.station_id == tender.station_id and s.kind == tender.kind
+                ),
+                None,
+            )
+            choice = self._awards.decide(tender, stations, now, target)
             # The model is still choosing, so the call stays open until a later cycle.
             if choice is None:
                 return tender
@@ -290,7 +299,20 @@ class ContractNet:
             distance = MovePlanner.distance_m(station, target)
             if distance <= self._max_move_m:
                 bikes = min(left, tender.bikes, self._truck_capacity)
-                offers.append(TenderBid(zone, spare.station_id, bikes, float(distance)))
+                # The bid carries its zone's spare trips and its station's state, so whoever
+                # awards the call can weigh them without reading the bidder's zone.
+                offers.append(
+                    TenderBid(
+                        zone,
+                        spare.station_id,
+                        bikes,
+                        float(distance),
+                        result.spare_trips,
+                        spare.bikes_now,
+                        spare.docks_now,
+                        spare.net_hour,
+                    )
+                )
         return min(offers, key=lambda b: (b.cost, -b.bikes, b.station_id), default=None)
 
     def _post(
