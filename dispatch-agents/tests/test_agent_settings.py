@@ -98,3 +98,16 @@ def test_truck_loans_default_to_model_and_must_name_a_mode() -> None:
     assert AgentSettings.from_env(env | {"AGENT_TRUCK_LOANS": " Off "}).truck_loans == "off"
     with pytest.raises(ValueError, match="AGENT_TRUCK_LOANS"):
         AgentSettings.from_env(env | {"AGENT_TRUCK_LOANS": "yes"})
+
+
+def test_zone_alerts_and_chained_routes_are_on_unless_turned_off() -> None:
+    """What was evaluated runs live by default: zone anomalies on, three moves per truck."""
+    env = {"CASSANDRA_CONTACT_POINTS": "a"}
+    settings = AgentSettings.from_env(env)
+    assert settings.zone_alerts
+    assert settings.moves_per_truck == 3
+    off = AgentSettings.from_env(
+        env | {"AGENT_ZONE_ALERTS": " False ", "AGENT_MOVES_PER_TRUCK": "1"}
+    )
+    assert not off.zone_alerts
+    assert off.moves_per_truck == 1

@@ -40,8 +40,8 @@ class ReplaySettings:
         risk_threshold: Bikes or docks below which a station is at risk.
         max_move_m: Longest move allowed, in metres.
         calls_per_zone: Contract-net calls a zone may post each cycle.
-        moves_per_truck: Moves one truck may chain in a cycle, as for the live agents. 1 keeps
-            single trips.
+        moves_per_truck: Moves one truck may chain in a cycle, as for the live agents, 3 by
+            default. 1 keeps single trips.
         route_max_minutes: Longest a chained route may take.
         zone_alerts: Whether to add the agents with zone anomalies (known events and demand
             surges) and the model setting how early a zone acts, as the live agents do with
@@ -212,7 +212,7 @@ class ReplaySettings:
             allow_average_forecasts=env.get("REPLAY_ALLOW_AVERAGE_FORECASTS", "").strip().lower()
             in TRUE_VALUES,
             policies=_policies(env),
-            moves_per_truck=positive_int(env, "AGENT_MOVES_PER_TRUCK", 1),
+            moves_per_truck=positive_int(env, "AGENT_MOVES_PER_TRUCK", 3),
             route_max_minutes=positive_int(env, "AGENT_ROUTE_MAX_MINUTES", 60),
             zone_alerts=env.get("REPLAY_ZONE_ALERTS", "").strip().lower() in TRUE_VALUES,
             surge_bikes=positive_int(env, "AGENT_SURGE_BIKES", 5),

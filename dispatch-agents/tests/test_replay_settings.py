@@ -173,16 +173,16 @@ def test_window_groups_replay_their_own_hours_on_their_own_days() -> None:
         )
 
 
-def test_zone_alerts_and_chaining_are_off_unless_asked() -> None:
-    """The orchestrated agents cost tokens and chaining changes trucks, so both default off."""
+def test_zone_alerts_are_off_unless_asked_and_chaining_matches_live() -> None:
+    """The orchestrated agents cost tokens, so they wait to be asked, and trucks chain as live."""
     settings = ReplaySettings.from_env(ENV)
     assert not settings.zone_alerts
-    assert settings.moves_per_truck == 1
-    chained = ReplaySettings.from_env(
-        ENV | {"REPLAY_ZONE_ALERTS": "true", "AGENT_MOVES_PER_TRUCK": "3"}
+    assert settings.moves_per_truck == 3
+    single = ReplaySettings.from_env(
+        ENV | {"REPLAY_ZONE_ALERTS": "true", "AGENT_MOVES_PER_TRUCK": "1"}
     )
-    assert chained.zone_alerts
-    assert chained.moves_per_truck == 3
+    assert single.zone_alerts
+    assert single.moves_per_truck == 1
 
 
 def test_truck_loans_run_only_when_named_or_asked() -> None:
