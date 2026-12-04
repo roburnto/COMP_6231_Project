@@ -6,16 +6,20 @@ from datetime import UTC, date, datetime
 from bixi_common.domain.station import Station
 from bixi_common.domain.station_status import StationStatus
 
+from bixi_dispatch_agents.adapters.memory_loan_store import MemoryLoanStore
 from bixi_dispatch_agents.domain.agent_run_report import AgentRunReport
 from bixi_dispatch_agents.domain.plan_review import PlanReview
 from bixi_dispatch_agents.domain.tender import Tender
+from bixi_dispatch_agents.domain.truck_loan import TruckLoan
 from bixi_dispatch_agents.domain.zone_map import ZoneMap
 from bixi_dispatch_agents.domain.zone_plan import ZonePlan
 from bixi_dispatch_agents.domain.zone_reading import ZoneReading
 from bixi_dispatch_agents.ports.zone_read_error import ZoneReadError
 from bixi_dispatch_agents.services.contract_net import ContractNet
+from bixi_dispatch_agents.services.inline_queue import InlineQueue as RunNow
 from bixi_dispatch_agents.services.move_planner import MovePlanner
 from bixi_dispatch_agents.services.plan_reviewer import PlanReviewer
+from bixi_dispatch_agents.services.truck_loans import TruckLoans
 from bixi_dispatch_agents.services.truck_router import TruckRouter
 from bixi_dispatch_agents.services.zone_agent import ZoneAgent
 from scripted_asker import ScriptedAsker
@@ -165,6 +169,7 @@ def make_agent(
     tenders: RecordingTenders | None = None,
     timer: Callable[[], float] = lambda: 0.0,
     router: TruckRouter | None = None,
+    loans: TruckLoans | None = None,
 ) -> ZoneAgent:
     """Wire an agent with fakes.
 
@@ -175,6 +180,7 @@ def make_agent(
         tenders: The fake tender table, or None for a new one.
         timer: Monotonic clock in seconds.
         router: The truck router, or None to store the planner's moves as they are.
+        loans: Truck loans between zones, or None.
 
     Returns:
         The agent.
@@ -203,6 +209,7 @@ def make_agent(
         timer=timer,
         router=router,
         trucks=1,
+        loans=loans,
     )
 
 
@@ -358,3 +365,41 @@ def test_the_shared_router_marks_each_stored_move_with_its_truck_and_stops() -> 
     move = plans[0].moves[0]
     assert (move.truck, move.pickup_stop, move.drop_stop) == (0, 0, 1)
     assert sink.plans[0].moves[0].truck == 0
+
+
+def test_a_zone_read_at_quorum_publishes_its_need_and_one_at_one_does_not() -> None:
+    """Only a zone read at QUORUM takes part in loans, as only those trade."""
+    hour = NOW.replace(minute=0, second=0, microsecond=0)
+    healthy, degraded = MemoryLoanStore(), MemoryLoanStore()
+    make_agent(
+        FakeSource(), ListSink(), AgentRunReport("a", "one-device", NOW),
+        loans=TruckLoans(healthy, 1, RunNow()),
+    ).run_once()  # fmt: skip
+    source = FakeSource()
+    source.failing = {"QUORUM"}
+    make_agent(
+        source, ListSink(), AgentRunReport("a", "one-device", NOW),
+        loans=TruckLoans(degraded, 1, RunNow()),
+    ).run_once()  # fmt: skip
+
+    assert [need.zone for need in healthy.needs(hour)] == ["downtown"]
+    assert degraded.needs(hour) == []
+
+
+def test_a_borrowed_truck_is_planned_and_routed_live() -> None:
+    """With one truck borrowed, the zone plans and routes with two trucks."""
+    hour = NOW.replace(minute=0, second=0, microsecond=0)
+    store = MemoryLoanStore()
+    store.claim(TruckLoan(hour, "west", 0, "downtown", "", "rules", NOW))
+    agent = make_agent(
+        FakeSource(),
+        ListSink(),
+        AgentRunReport("a", "one-device", NOW),
+        router=TruckRouter(20, 1, 60, 10, 20),
+        loans=TruckLoans(store, 1, RunNow()),
+    )
+
+    [plan] = agent.run_once()
+
+    assert store.needs(hour)[0].trucks == 2
+    assert [move.truck for move in plan.moves] == [0]

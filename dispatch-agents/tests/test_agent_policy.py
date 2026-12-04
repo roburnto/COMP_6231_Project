@@ -129,6 +129,10 @@ def test_the_reviewed_policy_runs_only_the_moves_the_model_keeps() -> None:
     assert policy.name == "agents-reviewed"
     assert policy.plan(START + timedelta(minutes=20), statuses, {"z": 2}) == []
     assert len(asker.asked) == 1
+    assert asker.asked[0][1]["truck_trips_this_cycle"] == 2
+    decision = policy.decisions()["review"][0]
+    assert (decision["verdict"], decision["reason"]) == ("drop", "Busy is fine.")
+    assert decision["model"] == "gemini via openrouter.ai"
 
 
 def test_awarded_moves_come_before_the_zones_own_moves() -> None:
@@ -211,3 +215,11 @@ def test_an_event_lets_the_model_make_the_zone_act_earlier() -> None:
     assert usual == []
     assert [(m.from_station_id, m.to_station_id) for m in early] == [("spare", "port")]
     assert [a.kind for a in alerts.raised] == ["event"]
+
+
+def test_a_traded_move_names_who_chose_its_winner() -> None:
+    """The decision's model is the label contract net wrote before "chose it", else rules."""
+    reason = "Contract net: plateau fills Empty. hosted:openrouter.ai chose it: Closest."
+
+    assert AgentPolicy._chooser(reason) == "hosted:openrouter.ai"
+    assert AgentPolicy._chooser("Contract net: plateau fills Empty") == "rules"

@@ -16,9 +16,11 @@ class PlanResult:
         shortages: Stations at risk that the zone's own moves could not bring to target.
         spares: Stations not at risk that can still give bikes ("bikes") or take them
             ("docks") after the zone's own moves.
+        spare_trips: Truck trips the zone had this cycle that its own moves did not use.
     """
 
     moves: tuple[PlannedMove, ...]
     at_risk: int
     shortages: tuple[StationBalance, ...] = ()
     spares: tuple[StationBalance, ...] = ()
+    spare_trips: int = 0

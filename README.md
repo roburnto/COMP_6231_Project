@@ -449,6 +449,12 @@ On an ordinary cycle nothing is asked and the solver plans alone. On an anomaly,
 
 Why the model decides this and not a fixed rule: the solver and the greedy rules act on the forecast, which comes from ordinary days, so on a fireworks night or a holiday they see crowds only once stations are already emptying or filling. A fixed rule such as "always act earlier near events" would spend trucks on events that draw few riders. The model reads what is happening (which event, how far, how many stations are already off the forecast, and how many would be at risk at each level) and weighs acting early against wasting trucks, case by case, while the solver still plans every move and the rules take over whenever the model is slow or unsure. The evaluation's `agents-ai-orchestrated` policy measures whether this pays off on event days.
 
+#### Truck loans between zones
+
+With `AGENT_TRUCK_LOANS=model` (the default) or `rules`, a zone whose trucks cannot serve every station at risk may borrow a truck from another zone for the rest of the hour. After planning a zone read at `QUORUM`, its holder writes the zone's need to `zone_needs`: trucks, stations at risk and stations its own moves left short. A zone with stations left short asks once an hour, unless 10 minutes or less are left in the hour (one planning cycle in the replay), on the same background queue as the model's other jobs. The possible lenders are zones whose own trucks serve all their stations at risk, that are not borrowing, that keep at least one truck, and whose centre is within 20 km. With `model`, the hosted model picks one of them, or none, with a one-line reason. It sees the borrower's need, any event or surge in its zone, and each lender's trucks, stations at risk and distance. With `rules`, or when the model gives no answer, the nearest lender wins, then the one with fewest stations at risk. Zones whose centres are more than 20 km apart never lend to each other. The loan is a lightweight transaction (`INSERT ... IF NOT EXISTS`) on the lender's next free slot in `truck_loans` for that hour, so two borrowers can never take one truck. It expires with the hour. From the agents' next plan after the claim, the lender plans with one truck fewer and the borrower with one more: in the replay that is the next cycle, and live, where the claim runs on the background queue, it can come within the same cycle for a zone planned later or a cycle or more later when the model takes a while. In the replay, a loan claimed in the last cycle of a window that ends mid-hour is counted but never used; the default evaluation windows end on the hour or at 23:59. The same class runs in the replay, in memory, as `agents-loans` (rules) and `agents-ai-loans` (model), so the model's choice is compared with the rules' loans and not only with more trucks. On a keyspace created before these tables, run `cassandra-init` again.
+
+The model's context for its other dispatch decisions also now carries the counts they are judged on: every plan review, trade pick, zone anomaly and loan question states that fewer empty minutes, full minutes and failed trips is better, and that a truck is busy for its whole route. A trade pick also sees the call station's bikes, docks and expected change this hour, and each bid's source station and its zone's spare truck trips. A plan review sees the zone's truck trips this cycle, and a zone anomaly sees the trucks, the trips and the stations emptying or filling at each level. In the replay, where trucks are tracked, a zone anomaly also sees how many of the zone's trucks are busy on a route. The anomaly agent's station investigations are unchanged.
+
 Each cycle, for each zone it holds, an agent plans with the solver first and only then asks the model, so a slow or failed model never holds up a truck:
 
 ```mermaid
@@ -474,7 +480,7 @@ Stations a zone cannot fix by itself are traded with other zones by contract net
 
 - **Call:** a zone posts a call for each station at risk that its own moves left short of bikes or docks, up to `AGENT_CALLS_PER_ZONE` each cycle.
 - **Bid:** holders of other zones bid from their nearest station that can spare bikes or docks within `AGENT_MAX_MOVE_M`. The cost is the distance in metres, and bikes already offered in live bids are not offered again.
-- **Award:** after one cycle, the posting zone sends the bids to the hosted model on a background job and keeps the call open. The model can only pick a zone that bid, and gives a one-line reason. If it declines, fails, or has not answered within `AI_TIMEOUT_SECONDS` plus one cycle, or the job queue is full, the nearest bid wins. Either way the award is a lightweight transaction (`IF posted_by = ? AND awarded_to = null`), so a call is awarded once even if two agents briefly hold the zone, and it stores `award_reason` and `award_model` (the model's name, or `rules`).
+- **Award:** after one cycle, the posting zone sends the bids to the hosted model on a background job and keeps the call open. The model can only pick a zone that bid, and gives a one-line reason. If it declines, fails, or has not answered within `AI_TIMEOUT_SECONDS` plus one cycle, or the job queue is full, the nearest bid wins. Either way the award is a lightweight transaction (`IF posted_by = ? AND awarded_to = null`), so a call is awarded once even if two agents briefly hold the zone, and it stores `award_reason` and `award_model` (the model's name, or `rules`). Bids also store their source station's state and their zone's spare truck trips (`bid_spare_trips`, `bid_source_bikes`, `bid_source_docks`, `bid_source_net`), which every agent reads and writes whatever its settings, so on a keyspace created before these columns, run `cassandra-init` before starting agents on an image with them.
 - **Plans:** the poster and the winner both store the awarded move in their own zone's `dispatch_plans`, under an ID fixed by the tender, so an agent taking over a zone rewrites the same row.
 
 Tenders expire after `AGENT_TENDER_TTL_SECONDS`, and a station is not called for again while a call for it is live.
@@ -576,6 +582,7 @@ On a keyspace made before these columns were added, run `ALTER TABLE bixi.statio
 |`AGENT_ROUTE_MAX_MINUTES`|`60`|Longest a chained route may take. A single trip is always allowed|
 |`AGENT_HANDLING_MINUTES`, `AGENT_TRUCK_SPEED_KMH`|`10`, `20`|Handling time per move and driving speed, for timing routes|
 |`AGENT_ZONE_ALERTS`|`false`|Whether known events and demand surges let the hosted model choose how early a zone acts|
+|`AGENT_TRUCK_LOANS`|`model`|Whether a zone short of trucks may borrow one from another zone for the hour: `model` (the hosted model chooses the lender, with the rules as fallback, and the rules alone with no model key), `rules`, or `off`|
 |`AGENT_SURGE_BIKES`, `AGENT_SURGE_STATIONS`, `AGENT_SURGE_MINUTES`|`5`, `3`, `10`|Bikes off the forecast, stations that far off, and the minutes compared over, for a demand surge|
 |`AGENT_RISK_THRESHOLD`|`3`|Projected bikes or docks below which a station is at risk|
 |`AGENT_MAX_MOVE_M`|`5000`|Longest move, in metres|
@@ -657,6 +664,10 @@ The replay scorer replays a window of real 2026 trips minute by minute and count
 |`agents-reviewed`|With `REPLAY_PLAN_REVIEW=true`: the hosted model reviews each zone's moves before they run|
 |`agents-ai-trades`|With `REPLAY_TRADE_ADVICE=true`: the hosted model picks each contract-net winner, in the same cycle, instead of the nearest bid|
 |`agents-ai-orchestrated`|With `REPLAY_ZONE_ALERTS=true`: the agents with zone anomalies, as live with `AGENT_ZONE_ALERTS=true`. On a known event or a demand surge, the hosted model chooses how early the zone acts, answered in the same cycle. Each result counts the anomalies the model was asked about (`zone_alerts`)|
+|`agents-loans`|Off unless named in `REPLAY_POLICIES`. The agents with truck loans between zones chosen by the rules, as live with `AGENT_TRUCK_LOANS=rules`. A lent truck moves to the borrower's zone from the next cycle until the hour ends, so the fleet never grows. Each result counts the loans (`truck_loans`)|
+|`agents-ai-loans`|With `REPLAY_LOAN_ADVICE=true`: the same loans, with the hosted model choosing the lender or none. The summary compares it with `agents-loans`|
+
+Each agent policy's result also keeps up to 40 decisions of each kind with their reasons (`decisions`: `review`, `trade`, `alert` and `loan`), so a model's reason can be quoted from the report.
 
 Every policy gets the same trucks:
 
@@ -704,9 +715,10 @@ The report is written to `results/task-5/replay-score-<UTC time>.json`, one per 
 |`REPLAY_PLAN_REVIEW`|`false`|Adds `agents-reviewed`, where the hosted model reviews each zone's moves. Needs `HOSTED_LLM_MODEL` and `HOSTED_LLM_API_KEY`, and costs tokens|
 |`REPLAY_TRADE_ADVICE`|`false`|Adds `agents-ai-trades`, where the hosted model picks each contract-net winner. Needs the same keys, and costs tokens|
 |`REPLAY_ZONE_ALERTS`|`false`|Adds `agents-ai-orchestrated`, where the hosted model chooses how early a zone with a known event or a demand surge acts. Needs the same keys, and costs tokens|
+|`REPLAY_LOAN_ADVICE`|`false`|Adds `agents-ai-loans`, where the hosted model chooses which zone lends a truck to a zone short of trucks. Needs the same keys, and costs tokens|
 |`REPLAY_DAYS`|Empty|Dates to replay, each over the local hours of `REPLAY_START` to `REPLAY_END`|
 |`REPLAY_WINDOWS`|Empty|Named groups of days, each over its own local hours, replacing `REPLAY_DAYS`|
-|`REPLAY_POLICIES`|All but `central`|Comma-separated policies to run without the model, of `nothing`, `greedy`, `bixi-priority`, `central` and `agents`|
+|`REPLAY_POLICIES`|All but `central` and `agents-loans`|Comma-separated policies to run without the model, of `nothing`, `greedy`, `bixi-priority`, `central`, `agents` and `agents-loans`|
 |`REPLAY_ALLOW_AVERAGE_FORECASTS`|`false`|Scores days whose forecasts partly fall back to the weekday-and-hour averages|
 |`REPLAY_METRO_GTFS`|Empty|A GTFS zip with the metro, inside `data/raw/gtfs/` (or `GTFS_DATA_HOST_DIR`), for `bixi-priority`|
 |`AGENT_TRUCK_CAPACITY`, `AGENT_TRUCKS_PER_ZONE`, `AGENT_MOVES_PER_TRUCK`, `AGENT_ROUTE_MAX_MINUTES`, `AGENT_RISK_THRESHOLD`, `AGENT_MAX_MOVE_M`, `AGENT_CALLS_PER_ZONE`, `AGENT_SURGE_BIKES`, `AGENT_SURGE_STATIONS`, `AGENT_SURGE_MINUTES`|As for the agents|The same dispatch settings as the live agents. The replay times routes with `REPLAY_HANDLING_MINUTES` and `REPLAY_TRUCK_SPEED_KMH`|
@@ -731,9 +743,9 @@ bash scripts/eval/run.sh judge model-compare-<UTC time>.json --enable   # a day 
 |`EVAL_DAYS`, `EVAL_HOURS`|`--days`|Five August weekdays, `06:00-10:00`|Mornings to replay when `EVAL_WINDOWS` is empty, so pass `--windows ""` with `--days`|
 |`EVAL_FORECAST_TEST_START`|`--holdout`|`2026-05-01`|Trains the demand model only on days before it, so it has never seen the days replayed. Empty keeps forecasting's default, `2026-08-01`|
 |`EVAL_MOVES_PER_TRUCK`|`--moves-per-truck`|`3`|Moves one truck may chain per cycle, for every policy alike (`AGENT_MOVES_PER_TRUCK`). `1` keeps single trips. The nodes default to `1`, so set `AGENT_MOVES_PER_TRUCK` to the same value when deploying what was evaluated|
-|`EVAL_POLICIES`|`--policies`|All but `central`|Policies without the model (`REPLAY_POLICIES`)|
+|`EVAL_POLICIES`|`--policies`|All but `central`, with `agents-loans`|Policies without the model (`REPLAY_POLICIES`)|
 |`EVAL_AI`|`--ai`, `--no-ai`|`false`|Adds the model's policies|
-|`EVAL_AI_WINDOWS`, `EVAL_AI_POLICIES`|`--ai-windows`, `--ai-policies`|Three or four days of each group, `review,trades,orchestrated`|Days and policies with the model, each run beside the agents alone. Empty uses all of `EVAL_WINDOWS`|
+|`EVAL_AI_WINDOWS`, `EVAL_AI_POLICIES`|`--ai-windows`, `--ai-policies`|Three or four days of each group, `review,trades,orchestrated,loans`|Days and policies with the model, each run beside the agents alone, and `loans` also beside `agents-loans`. Empty uses all of `EVAL_WINDOWS`|
 |`EVAL_AI_DAYS`|`--ai-days`|Three of the mornings|Days with the model when `EVAL_WINDOWS` is empty|
 |`EVAL_COST_CAP_USD`|`--cost-cap`|`1`|Most the replay's model calls may spend|
 |`EVAL_NODES`|`--nodes`|`4`|Size of the eval cluster, at least 3|

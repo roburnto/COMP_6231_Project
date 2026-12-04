@@ -21,6 +21,7 @@ from bixi_common.services.role_runner import RoleRunner
 
 from bixi_dispatch_agents.adapters.cassandra_ai_metrics_store import CassandraAiMetricsStore
 from bixi_dispatch_agents.adapters.cassandra_anomaly_store import CassandraAnomalyStore
+from bixi_dispatch_agents.adapters.cassandra_loan_store import CassandraLoanStore
 from bixi_dispatch_agents.adapters.cassandra_outcome_source import CassandraOutcomeSource
 from bixi_dispatch_agents.adapters.cassandra_plan_sink import CassandraPlanSink
 from bixi_dispatch_agents.adapters.cassandra_replay_source import CassandraReplaySource
@@ -29,6 +30,7 @@ from bixi_dispatch_agents.adapters.cassandra_tender_store import CassandraTender
 from bixi_dispatch_agents.adapters.cassandra_zone_source import CassandraZoneSource
 from bixi_dispatch_agents.adapters.gtfs_metro_reader import GtfsMetroReader
 from bixi_dispatch_agents.adapters.json_event_list import JsonEventList
+from bixi_dispatch_agents.adapters.memory_loan_store import MemoryLoanStore
 from bixi_dispatch_agents.adapters.memory_tender_store import MemoryTenderStore
 from bixi_dispatch_agents.adapters.ollama_chat_model import OllamaChatModel
 from bixi_dispatch_agents.adapters.openai_chat_model import OpenAiChatModel
@@ -56,6 +58,7 @@ from bixi_dispatch_agents.services.ai_queue import AiQueue
 from bixi_dispatch_agents.services.anomaly_agent import AnomalyAgent
 from bixi_dispatch_agents.services.anomaly_investigator import AnomalyInvestigator
 from bixi_dispatch_agents.services.anomaly_judge import AnomalyJudge
+from bixi_dispatch_agents.services.asker_loan_advisor import AskerLoanAdvisor
 from bixi_dispatch_agents.services.asker_trade_advisor import AskerTradeAdvisor
 from bixi_dispatch_agents.services.central_policy import CentralPolicy
 from bixi_dispatch_agents.services.contract_net import ContractNet
@@ -74,6 +77,7 @@ from bixi_dispatch_agents.services.replay_simulator import ReplaySimulator
 from bixi_dispatch_agents.services.suspect_claims import SuspectClaims
 from bixi_dispatch_agents.services.suspect_finder import SuspectFinder
 from bixi_dispatch_agents.services.trade_awards import TradeAwards
+from bixi_dispatch_agents.services.truck_loans import TruckLoans
 from bixi_dispatch_agents.services.truck_router import TruckRouter
 from bixi_dispatch_agents.services.zone_agent import ZoneAgent
 from bixi_dispatch_agents.services.zone_alerts import ZoneAlerts
@@ -241,6 +245,32 @@ def _zone_alerts(
     )
 
 
+def _truck_loans(
+    settings: AgentSettings,
+    asker: ModelAsker,
+    queue: AiQueue,
+    session: Any,
+    reader: LoggedReader,
+) -> TruckLoans | None:
+    """Build truck loans between zones, when AGENT_TRUCK_LOANS turns them on.
+
+    Args:
+        settings: The agent's settings.
+        asker: The shared model client.
+        queue: Runs each decision and claim off the planning loop.
+        session: An open Cassandra session.
+        reader: Sends and logs each request.
+
+    Returns:
+        The loans, or None when AGENT_TRUCK_LOANS is off. The agent sets each zone's centre
+        once it has read the stations.
+    """
+    if settings.truck_loans == "off":
+        return None
+    advisor = AskerLoanAdvisor(asker) if settings.truck_loans == "model" and asker.enabled else None
+    return TruckLoans(CassandraLoanStore(session, reader), settings.trucks_per_zone, queue, advisor)
+
+
 def main() -> None:
     """Plan the zones this agent leases until stopped, then write the run report."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -332,6 +362,7 @@ def main() -> None:
         router=router,
         trucks=settings.trucks_per_zone,
         alerts=_zone_alerts(settings, asker, ai_queue, CassandraAnomalyStore(session, reader)),
+        loans=_truck_loans(settings, asker, ai_queue, session, reader),
     )
     roles = RoleSettings.from_env(os.environ)
     registry = CassandraNodeRegistry(session, reader)
@@ -661,6 +692,7 @@ def _replay_window(
         awards: TradeAwards | None = None,
         alerts: ZoneAlerts | None = None,
         name: str | None = None,
+        loans: TruckLoans | None = None,
     ) -> AgentPolicy:
         """Build the agents' policy, with or without the model's review, trade picks or alerts.
 
@@ -670,6 +702,7 @@ def _replay_window(
             awards: Lets the model pick each call's winner, or None for the nearest bid.
             alerts: Lets the model set how early a zone with an anomaly acts, or None.
             name: Name in the report, or None for the default.
+            loans: Lets zones lend trucks for an hour, or None for no loans.
 
         Returns:
             The policy.
@@ -696,6 +729,30 @@ def _replay_window(
             reviewer=reviewer,
             name=name,
             alerts=alerts,
+            loans=loans,
+            moves_per_truck=settings.moves_per_truck,
+            trucks_per_zone=settings.trucks_per_zone,
+        )
+
+    centres = TruckLoans.centres_of(zones)
+
+    def truck_loans(advisor: AskerLoanAdvisor | None = None) -> TruckLoans:
+        """Build a policy's own truck loans, in memory, decided at once.
+
+        Args:
+            advisor: Lets the model choose the lender, or None for the rules.
+
+        Returns:
+            The loans.
+        """
+        return TruckLoans(
+            MemoryLoanStore(),
+            settings.trucks_per_zone,
+            InlineQueue(),
+            advisor,
+            centres,
+            # A loan must be usable for at least one planning cycle.
+            min_left=timedelta(minutes=settings.cycle_minutes),
         )
 
     every: list[DispatchPolicy] = [
@@ -712,6 +769,7 @@ def _replay_window(
             settings.max_move_m,
         ),
         agent_policy(),
+        agent_policy(loans=truck_loans(), name="agents-loans"),
     ]
     policies = [policy for policy in every if policy.name in settings.policies]
     review_report = trade_report = None
@@ -740,11 +798,20 @@ def _replay_window(
             timedelta(minutes=settings.route_max_minutes),
         )
         policies.append(agent_policy(alerts=orchestrated, name="agents-ai-orchestrated"))
+    if ai is not None and settings.loan_advice:
+        policies.append(
+            agent_policy(loans=truck_loans(AskerLoanAdvisor(ai[0])), name="agents-ai-loans")
+        )
     results = []
     for policy in policies:
         result = simulator.run(replay, policy)
         if isinstance(policy, AgentPolicy):
-            result = replace(result, stale_trades=policy.stale_trades)
+            result = replace(
+                result,
+                stale_trades=policy.stale_trades,
+                truck_loans=policy.truck_loans,
+                decisions=policy.decisions(),
+            )
         if orchestrated is not None and result.policy == "agents-ai-orchestrated":
             result = replace(result, zone_alerts=len(orchestrated.raised))
         logger.info(
@@ -776,6 +843,7 @@ def _replay_window(
             "route_max_minutes": settings.route_max_minutes,
             "metro_stations": len(metro),
             "model": None if ai is None else ai[0].label,
+            "loan_advice": settings.loan_advice,
         },
         stations=len(replay.stations),
         from_snapshot=len(replay.from_snapshot),

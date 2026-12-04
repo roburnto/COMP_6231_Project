@@ -175,3 +175,14 @@ def test_the_sink_falls_back_to_one_and_stores_the_level() -> None:
         "downtown",
     )
     assert move_id == MOVES[1].move_id
+
+
+def test_the_model_sees_the_zones_truck_trips_and_the_scoring_goals() -> None:
+    """The trips the zone can start this cycle go with the moves, and none are sent unknown."""
+    asker = ScriptedAsker(answer((1, True), (2, True)), answer((1, True), (2, True)))
+
+    PlanReviewer(asker).review("downtown", MOVES, STATIONS, STATUSES, FORECASTS, trips=2)
+    PlanReviewer(asker).review("downtown", MOVES, STATIONS, STATUSES, FORECASTS)
+
+    assert asker.asked[0][1]["truck_trips_this_cycle"] == 2
+    assert "truck_trips_this_cycle" not in asker.asked[1][1]

@@ -88,7 +88,8 @@ def row(**values: Any) -> SimpleNamespace:
     """
     columns = (
         "tender_id bidder posted_by kind station_id bikes posted_at bid_station_id bid_bikes "
-        "bid_cost awarded_to awarded_at award_reason award_model"
+        "bid_cost bid_spare_trips bid_source_bikes bid_source_docks bid_source_net awarded_to "
+        "awarded_at award_reason award_model"
     ).split()
     return SimpleNamespace(**({column: None for column in columns} | values))
 

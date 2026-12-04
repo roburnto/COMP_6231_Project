@@ -16,6 +16,7 @@ from bixi_dispatch_agents.domain.planned_move import PlannedMove
 from bixi_dispatch_agents.domain.zone_plan import ZonePlan
 from bixi_dispatch_agents.ports.answer_asker import AnswerAsker
 from bixi_dispatch_agents.ports.review_sink import ReviewSink
+from bixi_dispatch_agents.services.model_asker import SCORING_GOALS
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +33,9 @@ INSTRUCTIONS = (
     "add a move or change one. Drop a move only when the facts show it will not help, for "
     "example when the station it serves is not really at risk, or when its origin is about "
     "to need its own bikes. Answer with every move exactly once, kept moves first in the "
-    "order to do them, each with one short plain-language sentence a dispatcher can read."
+    "order to do them, each with one short plain-language sentence a dispatcher can read. "
+    "The zone's truck trips this cycle bound how many moves start now, in the order you give."
+    + SCORING_GOALS
 )
 
 
@@ -104,6 +107,7 @@ class PlanReviewer:
         stations: Mapping[str, Station],
         statuses: Mapping[str, StationStatus],
         forecasts: Mapping[str, DemandForecast],
+        trips: int | None = None,
     ) -> PlanReview | None:
         """Review one zone's moves.
 
@@ -113,6 +117,7 @@ class PlanReviewer:
             stations: Stations by ID, for their names.
             statuses: Each station's state when the plan was made.
             forecasts: Each station's forecast for the hour.
+            trips: Truck trips the zone can start this cycle, or None if unknown.
 
         Returns:
             The review, or None when there are no moves. When no model gives a valid answer,
@@ -128,6 +133,8 @@ class PlanReviewer:
             self._count("reviews_reused")
             return PlanReview(last[1].moves, last[1].model, reused=True)
         facts = self._facts(zone, moves, stations, statuses, forecasts)
+        if trips is not None:
+            facts["truck_trips_this_cycle"] = trips
         answer = self._asker.ask(TASK, INSTRUCTIONS, facts, answer_schema(len(moves)))
         if answer is None:
             self._count("reviews_failed")
@@ -149,6 +156,7 @@ class PlanReviewer:
         stations: Mapping[str, Station],
         statuses: Mapping[str, StationStatus],
         forecasts: Mapping[str, DemandForecast],
+        trips: int | None = None,
     ) -> PlanReview | None:
         """Review a stored plan and add the verdicts to its rows.
 
@@ -157,11 +165,12 @@ class PlanReviewer:
             stations: Stations by ID.
             statuses: Each station's state when the plan was made.
             forecasts: Each station's forecast for the hour.
+            trips: Truck trips the zone can start this cycle, or None if unknown.
 
         Returns:
             The review, or None if the plan has no moves.
         """
-        review = self.review(plan.zone, plan.moves, stations, statuses, forecasts)
+        review = self.review(plan.zone, plan.moves, stations, statuses, forecasts, trips)
         if review is None:
             return None
         if self._report is not None:

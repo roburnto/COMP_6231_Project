@@ -39,7 +39,8 @@ class CassandraTenderStore:
         self._ttl = ttl_seconds
         self._read = session.prepare(
             "SELECT tender_id, bidder, posted_by, kind, station_id, bikes, posted_at, "
-            "bid_station_id, bid_bikes, bid_cost, awarded_to, awarded_at, award_reason, "
+            "bid_station_id, bid_bikes, bid_cost, bid_spare_trips, bid_source_bikes, "
+            "bid_source_docks, bid_source_net, awarded_to, awarded_at, award_reason, "
             "award_model FROM dispatch_tenders WHERE day = ? AND bucket = ?"
         )
         self._post = session.prepare(
@@ -48,7 +49,8 @@ class CassandraTenderStore:
         )
         self._bid = session.prepare(
             "INSERT INTO dispatch_tenders (day, bucket, tender_id, bidder, bid_station_id, "
-            "bid_bikes, bid_cost) VALUES (?, ?, ?, ?, ?, ?, ?) USING TTL ?"
+            "bid_bikes, bid_cost, bid_spare_trips, bid_source_bikes, bid_source_docks, "
+            "bid_source_net) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) USING TTL ?"
         )
         self._award = session.prepare(
             "UPDATE dispatch_tenders USING TTL ? SET awarded_to = ?, awarded_at = ?, "
@@ -75,7 +77,16 @@ class CassandraTenderStore:
         for row in (row for rows in results for row in rows):
             if row.bidder != CALL_ROW and row.bid_bikes is not None:
                 bids[row.tender_id].append(
-                    TenderBid(row.bidder, row.bid_station_id, row.bid_bikes, row.bid_cost or 0.0)
+                    TenderBid(
+                        row.bidder,
+                        row.bid_station_id,
+                        row.bid_bikes,
+                        row.bid_cost or 0.0,
+                        row.bid_spare_trips,
+                        row.bid_source_bikes,
+                        row.bid_source_docks,
+                        row.bid_source_net,
+                    )
                 )
             # An award can outlive its call by up to one TTL, so a row with no poster is skipped.
             elif row.bidder == CALL_ROW and row.posted_by is not None:
@@ -139,6 +150,10 @@ class CassandraTenderStore:
             bid.station_id,
             bid.bikes,
             bid.cost,
+            bid.spare_trips,
+            bid.source_bikes,
+            bid.source_docks,
+            bid.source_net,
             ttl_seconds,
         )
         return self._reader.run(self._bid, values, "bid_tender", LEVEL) is not None
