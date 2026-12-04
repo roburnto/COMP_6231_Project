@@ -400,7 +400,7 @@ fi
 # Every policy, the baselines included, routes its moves through the same truck router, so
 # chaining stops changes every policy alike.
 REPLAY=(-e REPLAY_START="${first_day}T$start_time" -e REPLAY_END="${first_day}T$end_time"
-        -e REPLAY_STATE_AT="$EVAL_STATE_AT" -e AGENT_MOVES_PER_TRUCK="${EVAL_MOVES_PER_TRUCK:-1}")
+        -e REPLAY_STATE_AT="$EVAL_STATE_AT" -e AGENT_MOVES_PER_TRUCK="${EVAL_MOVES_PER_TRUCK:-3}")
 has "$EVAL_POLICIES" bixi-priority && REPLAY+=(-e REPLAY_METRO_GTFS=/data/raw/gtfs/gtfs_stm.zip)
 if [ -n "$EVAL_POLICIES" ]; then
   say "4. Replay of ${EVAL_WINDOWS:-$EVAL_DAYS} without a model: $EVAL_POLICIES"
