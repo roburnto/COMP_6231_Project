@@ -4,6 +4,9 @@ data/raw/gbfs/*
 data/raw/trip_history/*
 !data/raw/trip_history/.gitkeep
 
+# A fixed full station_information snapshot, kept locally for a future data reload
+data/station-reference-*/
+
 # Storage keys
 .env
 
