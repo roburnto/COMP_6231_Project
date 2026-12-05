@@ -3,6 +3,8 @@ data/raw/gbfs/*
 !data/raw/gbfs/.gitkeep
 data/raw/trip_history/*
 !data/raw/trip_history/.gitkeep
+# Fixed station lists for trip loads (such as data/station-reference-2026-11-13/), kept locally.
+data/station-reference-*/
 
 # Storage keys
 .env
