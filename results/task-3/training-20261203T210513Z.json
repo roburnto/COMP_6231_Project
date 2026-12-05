@@ -1,0 +1,68 @@
+{
+  "experiment": "training",
+  "started_at": "2026-12-03T21:05:13+00:00",
+  "deployment": "one-device",
+  "ray_nodes": 4,
+  "train_workers": 4,
+  "cpus_per_worker": 1,
+  "stations": 1082,
+  "rows_read": {
+    "station_hourly_counts": 5890053,
+    "station_hourly_demand": 181776
+  },
+  "train_rows": 8989020,
+  "test_rows": 775992,
+  "split": {
+    "train_start": "2025-01-01T05:00:00+00:00",
+    "test_start": "2026-08-01T04:00:00+00:00",
+    "test_end": "2026-09-01T04:00:00+00:00"
+  },
+  "targets": {
+    "departures": {
+      "lightgbm": {
+        "mae": 1.4657,
+        "rmse": 2.7463
+      },
+      "weekday_hour_average": {
+        "mae": 1.5501,
+        "rmse": 3.1294
+      },
+      "stored_demand_average_informational": {
+        "mae": 1.7981,
+        "rmse": 3.6643,
+        "note": "station_hourly_demand window not verified against the test period"
+      },
+      "winner": "lightgbm",
+      "training_seconds": 55.6,
+      "attempts": 1,
+      "boost_rounds": 200
+    },
+    "arrivals": {
+      "lightgbm": {
+        "mae": 1.4413,
+        "rmse": 2.6977
+      },
+      "weekday_hour_average": {
+        "mae": 1.5356,
+        "rmse": 3.1175
+      },
+      "stored_demand_average_informational": {
+        "mae": 1.7851,
+        "rmse": 3.6444,
+        "note": "station_hourly_demand window not verified against the test period"
+      },
+      "winner": "lightgbm",
+      "training_seconds": 52.2,
+      "attempts": 1,
+      "boost_rounds": 200
+    }
+  },
+  "read_seconds": 13.7,
+  "training_seconds": 107.8,
+  "forecast": {
+    "start": "2026-08-18T04:00:00+00:00",
+    "hours": 240,
+    "rows_written": 259680
+  },
+  "elapsed_seconds": 191.9
+}

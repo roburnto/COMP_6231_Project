@@ -1,0 +1,443 @@
+{
+  "deployment": "one-device",
+  "generated_at": "2026-12-03T22:47:34.160977+00:00",
+  "days": [
+    {
+      "window_start": "2026-08-18T10:00:00+00:00",
+      "window_end": "2026-08-18T14:00:00+00:00",
+      "events": 25589,
+      "forecast_sources": {
+        "model": 4324
+      },
+      "report": "replay-score-20261203T224634Z.json",
+      "policies": {
+        "nothing": {
+          "empty_minutes": 36014,
+          "full_minutes": 5045,
+          "failed_trips": 3113,
+          "bikes_moved": 0
+        },
+        "greedy": {
+          "empty_minutes": 31068,
+          "full_minutes": 4646,
+          "failed_trips": 3010,
+          "bikes_moved": 513
+        },
+        "bixi-priority": {
+          "empty_minutes": 33239,
+          "full_minutes": 4814,
+          "failed_trips": 3065,
+          "bikes_moved": 347
+        },
+        "agents": {
+          "empty_minutes": 33833,
+          "full_minutes": 4587,
+          "failed_trips": 2980,
+          "bikes_moved": 429
+        }
+      }
+    },
+    {
+      "window_start": "2026-08-20T10:00:00+00:00",
+      "window_end": "2026-08-20T14:00:00+00:00",
+      "events": 24277,
+      "forecast_sources": {
+        "model": 4324
+      },
+      "report": "replay-score-20261203T224650Z.json",
+      "policies": {
+        "nothing": {
+          "empty_minutes": 34834,
+          "full_minutes": 4175,
+          "failed_trips": 2781,
+          "bikes_moved": 0
+        },
+        "greedy": {
+          "empty_minutes": 29846,
+          "full_minutes": 3757,
+          "failed_trips": 2593,
+          "bikes_moved": 506
+        },
+        "bixi-priority": {
+          "empty_minutes": 31322,
+          "full_minutes": 3918,
+          "failed_trips": 2726,
+          "bikes_moved": 390
+        },
+        "agents": {
+          "empty_minutes": 32281,
+          "full_minutes": 3621,
+          "failed_trips": 2651,
+          "bikes_moved": 436
+        }
+      }
+    },
+    {
+      "window_start": "2026-08-24T10:00:00+00:00",
+      "window_end": "2026-08-24T14:00:00+00:00",
+      "events": 22796,
+      "forecast_sources": {
+        "model": 4324
+      },
+      "report": "replay-score-20261203T224704Z.json",
+      "policies": {
+        "nothing": {
+          "empty_minutes": 31812,
+          "full_minutes": 3735,
+          "failed_trips": 2348,
+          "bikes_moved": 0
+        },
+        "greedy": {
+          "empty_minutes": 26642,
+          "full_minutes": 3210,
+          "failed_trips": 2179,
+          "bikes_moved": 482
+        },
+        "bixi-priority": {
+          "empty_minutes": 28458,
+          "full_minutes": 3149,
+          "failed_trips": 2253,
+          "bikes_moved": 407
+        },
+        "agents": {
+          "empty_minutes": 29703,
+          "full_minutes": 3300,
+          "failed_trips": 2252,
+          "bikes_moved": 444
+        }
+      }
+    },
+    {
+      "window_start": "2026-08-26T10:00:00+00:00",
+      "window_end": "2026-08-26T14:00:00+00:00",
+      "events": 26421,
+      "forecast_sources": {
+        "model": 4324
+      },
+      "report": "replay-score-20261203T224719Z.json",
+      "policies": {
+        "nothing": {
+          "empty_minutes": 37125,
+          "full_minutes": 4466,
+          "failed_trips": 3138,
+          "bikes_moved": 0
+        },
+        "greedy": {
+          "empty_minutes": 32362,
+          "full_minutes": 4318,
+          "failed_trips": 3070,
+          "bikes_moved": 473
+        },
+        "bixi-priority": {
+          "empty_minutes": 34075,
+          "full_minutes": 4191,
+          "failed_trips": 3151,
+          "bikes_moved": 342
+        },
+        "agents": {
+          "empty_minutes": 34669,
+          "full_minutes": 4271,
+          "failed_trips": 3023,
+          "bikes_moved": 466
+        }
+      }
+    },
+    {
+      "window_start": "2026-08-27T10:00:00+00:00",
+      "window_end": "2026-08-27T14:00:00+00:00",
+      "events": 27265,
+      "forecast_sources": {
+        "model": 4324
+      },
+      "report": "replay-score-20261203T224734Z.json",
+      "policies": {
+        "nothing": {
+          "empty_minutes": 35613,
+          "full_minutes": 4462,
+          "failed_trips": 3075,
+          "bikes_moved": 0
+        },
+        "greedy": {
+          "empty_minutes": 30647,
+          "full_minutes": 3952,
+          "failed_trips": 2964,
+          "bikes_moved": 477
+        },
+        "bixi-priority": {
+          "empty_minutes": 32816,
+          "full_minutes": 4186,
+          "failed_trips": 3012,
+          "bikes_moved": 357
+        },
+        "agents": {
+          "empty_minutes": 33462,
+          "full_minutes": 4316,
+          "failed_trips": 2972,
+          "bikes_moved": 408
+        }
+      }
+    }
+  ],
+  "excluded_days": [],
+  "state_at": "2026-11-11T11:15:00+00:00",
+  "settings": {
+    "cycle_minutes": 10,
+    "handling_minutes": 10,
+    "truck_speed_kmh": 20,
+    "truck_capacity": 20,
+    "trucks_per_zone": 2,
+    "zones": 9,
+    "risk_threshold": 3,
+    "max_move_m": 5000,
+    "calls_per_zone": 3,
+    "metro_stations": 68,
+    "model": null
+  },
+  "policies": {
+    "nothing": {
+      "empty_minutes": {
+        "days": 5,
+        "mean": 35079.6,
+        "sd": 2004.9,
+        "min": 31812,
+        "max": 37125
+      },
+      "full_minutes": {
+        "days": 5,
+        "mean": 4376.6,
+        "sd": 478.1,
+        "min": 3735,
+        "max": 5045
+      },
+      "failed_trips": {
+        "days": 5,
+        "mean": 2891.0,
+        "sd": 335.8,
+        "min": 2348,
+        "max": 3138
+      },
+      "bikes_moved": {
+        "days": 5,
+        "mean": 0.0,
+        "sd": 0.0,
+        "min": 0,
+        "max": 0
+      }
+    },
+    "greedy": {
+      "empty_minutes": {
+        "days": 5,
+        "mean": 30113.0,
+        "sd": 2143.3,
+        "min": 26642,
+        "max": 32362
+      },
+      "full_minutes": {
+        "days": 5,
+        "mean": 3976.6,
+        "sd": 548.0,
+        "min": 3210,
+        "max": 4646
+      },
+      "failed_trips": {
+        "days": 5,
+        "mean": 2763.2,
+        "sd": 376.0,
+        "min": 2179,
+        "max": 3070
+      },
+      "bikes_moved": {
+        "days": 5,
+        "mean": 490.2,
+        "sd": 18.1,
+        "min": 473,
+        "max": 513
+      }
+    },
+    "bixi-priority": {
+      "empty_minutes": {
+        "days": 5,
+        "mean": 31982.0,
+        "sd": 2208.5,
+        "min": 28458,
+        "max": 34075
+      },
+      "full_minutes": {
+        "days": 5,
+        "mean": 4051.6,
+        "sd": 602.3,
+        "min": 3149,
+        "max": 4814
+      },
+      "failed_trips": {
+        "days": 5,
+        "mean": 2841.4,
+        "sd": 365.5,
+        "min": 2253,
+        "max": 3151
+      },
+      "bikes_moved": {
+        "days": 5,
+        "mean": 368.6,
+        "sd": 28.5,
+        "min": 342,
+        "max": 407
+      }
+    },
+    "agents": {
+      "empty_minutes": {
+        "days": 5,
+        "mean": 32789.6,
+        "sd": 1927.4,
+        "min": 29703,
+        "max": 34669
+      },
+      "full_minutes": {
+        "days": 5,
+        "mean": 4019.0,
+        "sd": 536.1,
+        "min": 3300,
+        "max": 4587
+      },
+      "failed_trips": {
+        "days": 5,
+        "mean": 2775.6,
+        "sd": 328.3,
+        "min": 2252,
+        "max": 3023
+      },
+      "bikes_moved": {
+        "days": 5,
+        "mean": 436.6,
+        "sd": 21.2,
+        "min": 408,
+        "max": 466
+      }
+    }
+  },
+  "comparisons": [
+    {
+      "policy": "agents",
+      "reference": "greedy",
+      "empty_minutes": {
+        "days": 5,
+        "mean_fewer": -2676.6,
+        "ci95": [
+          -3054.0,
+          -2299.2
+        ],
+        "mean_share_fewer": -0.0897,
+        "better_days": 0,
+        "same_days": 0,
+        "worse_days": 5
+      },
+      "full_minutes": {
+        "days": 5,
+        "mean_fewer": -42.4,
+        "ci95": [
+          -287.4,
+          202.6
+        ],
+        "mean_share_fewer": -0.0121,
+        "better_days": 3,
+        "same_days": 0,
+        "worse_days": 2
+      },
+      "failed_trips": {
+        "days": 5,
+        "mean_fewer": -12.4,
+        "ci95": [
+          -77.8,
+          53.0
+        ],
+        "mean_share_fewer": -0.0067,
+        "better_days": 2,
+        "same_days": 0,
+        "worse_days": 3
+      }
+    },
+    {
+      "policy": "agents",
+      "reference": "bixi-priority",
+      "empty_minutes": {
+        "days": 5,
+        "mean_fewer": -807.6,
+        "ci95": [
+          -1165.0,
+          -450.2
+        ],
+        "mean_share_fewer": -0.0259,
+        "better_days": 0,
+        "same_days": 0,
+        "worse_days": 5
+      },
+      "full_minutes": {
+        "days": 5,
+        "mean_fewer": 32.6,
+        "ci95": [
+          -231.1,
+          296.3
+        ],
+        "mean_share_fewer": 0.005,
+        "better_days": 2,
+        "same_days": 0,
+        "worse_days": 3
+      },
+      "failed_trips": {
+        "days": 5,
+        "mean_fewer": 65.8,
+        "ci95": [
+          6.3,
+          125.3
+        ],
+        "mean_share_fewer": 0.0219,
+        "better_days": 5,
+        "same_days": 0,
+        "worse_days": 0
+      }
+    },
+    {
+      "policy": "greedy",
+      "reference": "bixi-priority",
+      "empty_minutes": {
+        "days": 5,
+        "mean_fewer": 1869.0,
+        "ci95": [
+          1495.1,
+          2242.9
+        ],
+        "mean_share_fewer": 0.0585,
+        "better_days": 5,
+        "same_days": 0,
+        "worse_days": 0
+      },
+      "full_minutes": {
+        "days": 5,
+        "mean_fewer": 75.0,
+        "ci95": [
+          -121.9,
+          271.9
+        ],
+        "mean_share_fewer": 0.0164,
+        "better_days": 3,
+        "same_days": 0,
+        "worse_days": 2
+      },
+      "failed_trips": {
+        "days": 5,
+        "mean_fewer": 78.2,
+        "ci95": [
+          36.7,
+          119.7
+        ],
+        "mean_share_fewer": 0.0282,
+        "better_days": 5,
+        "same_days": 0,
+        "worse_days": 0
+      }
+    }
+  ],
+  "ai": null,
+  "method": "Every policy replays the same days from the same start state. Means and standard deviations are over days. A comparison gives the reference's count minus the policy's on each day, so a positive mean means the policy had fewer, with a 95% t interval over days and the days it did better and worse. With few days the interval is wide, and the days are not independent samples of every possible morning.",
+  "limitations": "Trips do not record starting counts or truck moves, so every station starts from a snapshot recorded on another day, or at half capacity where the snapshot has none, and the replayed counts drift from what riders saw. Moves land all at once after a fixed handling time plus straight-line distance at truck speed. Riders who find a station empty or full are counted once and not sent elsewhere."
+}
