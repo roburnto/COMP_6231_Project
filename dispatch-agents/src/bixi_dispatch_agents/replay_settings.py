@@ -9,12 +9,23 @@ from zoneinfo import ZoneInfo
 from bixi_common.domain.cassandra_config import CassandraConfig
 from bixi_common.env_values import contact_points, deployment, positive_int
 
+from bixi_dispatch_agents.settings import percent
+
 TRUE_VALUES = ("1", "true", "yes")
 # The policies a replay can run without a model, in the order they run.
-BASE_POLICIES = ("nothing", "greedy", "bixi-priority", "central", "agents", "agents-loans")
-# Run when REPLAY_POLICIES is not set: the central planner and the rules' truck loans run only
-# when named.
-DEFAULT_POLICIES = tuple(name for name in BASE_POLICIES if name not in ("central", "agents-loans"))
+BASE_POLICIES = (
+    "nothing",
+    "greedy",
+    "bixi-priority",
+    "central",
+    "agents",
+    "agents-loans",
+    "agents-holdback",
+)
+# Run when REPLAY_POLICIES is not set: all but central, agents-loans and agents-holdback.
+DEFAULT_POLICIES = tuple(
+    name for name in BASE_POLICIES if name not in ("central", "agents-loans", "agents-holdback")
+)
 
 MONTREAL = ZoneInfo("America/Montreal")
 
@@ -40,8 +51,8 @@ class ReplaySettings:
         risk_threshold: Bikes or docks below which a station is at risk.
         max_move_m: Longest move allowed, in metres.
         calls_per_zone: Contract-net calls a zone may post each cycle.
-        moves_per_truck: Moves one truck may chain in a cycle, as for the live agents. 1 keeps
-            single trips.
+        moves_per_truck: Moves one truck may chain in a cycle, as for the live agents, 3 by
+            default. 1 keeps single trips.
         route_max_minutes: Longest a chained route may take.
         zone_alerts: Whether to add the agents with zone anomalies (known events and demand
             surges) and the model setting how early a zone acts, as the live agents do with
@@ -50,6 +61,8 @@ class ReplaySettings:
         surge_stations: Stations that must be that far off for a demand surge.
         surge_minutes: Minutes over which bikes are compared with the forecast, whatever the
             cycle.
+        loan_min_gap: Fewest more stations left short a borrower must have than a lender that
+            has some of its own left short, as for the live agents.
         groups: Named groups of days, each over its own local hours, such as mornings and
             fireworks nights, or empty to use days with start_at and end_at.
         read_concurrency: Reads allowed in flight.
@@ -62,6 +75,15 @@ class ReplaySettings:
             to a zone short of trucks, as agents-ai-loans. It asks the hosted model, so it
             costs tokens. Compare it with agents-loans, where the rules choose, so a gain is not
             only from moving trucks.
+        bid_advice: Whether to add the agents with a model setting how much of each spare
+            station a zone offers in its bids, and picking each call's winner, as
+            agents-ai-bids. It asks the hosted model, so it costs tokens. Compare it with
+            agents-ai-trades, where only the winner is the model's, and agents-holdback with
+            agents, where a fixed rule holds part of each spare back.
+        bid_hold_back_percent: Share of each spare the hold-back rule keeps back.
+        live: Whether to add agents-live, the agents with every model role the live nodes run
+            by default (plan review, trade picks, zone anomalies, truck loans and bid offers)
+            together. It asks the hosted model, so it costs tokens.
         days: Montreal days to replay, each over the same local hours as start_at and
             end_at, or empty for the one window from start_at to end_at.
         allow_average_forecasts: Whether to score a day where some station-hours fall back to
@@ -92,6 +114,9 @@ class ReplaySettings:
     plan_review: bool = False
     trade_advice: bool = False
     loan_advice: bool = False
+    bid_advice: bool = False
+    bid_hold_back_percent: int = 50
+    live: bool = False
     days: tuple[date, ...] = ()
     metro_gtfs: Path | None = None
     allow_average_forecasts: bool = False
@@ -102,6 +127,7 @@ class ReplaySettings:
     surge_bikes: int = 5
     surge_stations: int = 3
     surge_minutes: int = 10
+    loan_min_gap: int = 3
     groups: tuple[tuple[str, tuple[date, ...], time, time], ...] = ()
 
     def accepts(self, forecast_sources: Mapping[str, int]) -> bool:
@@ -202,17 +228,21 @@ class ReplaySettings:
             plan_review=env.get("REPLAY_PLAN_REVIEW", "").strip().lower() in TRUE_VALUES,
             trade_advice=env.get("REPLAY_TRADE_ADVICE", "").strip().lower() in TRUE_VALUES,
             loan_advice=env.get("REPLAY_LOAN_ADVICE", "").strip().lower() in TRUE_VALUES,
+            bid_advice=env.get("REPLAY_BID_ADVICE", "").strip().lower() in TRUE_VALUES,
+            bid_hold_back_percent=percent(env, "AGENT_BID_HOLD_BACK_PERCENT", 50),
+            live=env.get("REPLAY_LIVE", "").strip().lower() in TRUE_VALUES,
             days=_days(env),
             metro_gtfs=Path(env["REPLAY_METRO_GTFS"]) if env.get("REPLAY_METRO_GTFS") else None,
             allow_average_forecasts=env.get("REPLAY_ALLOW_AVERAGE_FORECASTS", "").strip().lower()
             in TRUE_VALUES,
             policies=_policies(env),
-            moves_per_truck=positive_int(env, "AGENT_MOVES_PER_TRUCK", 1),
+            moves_per_truck=positive_int(env, "AGENT_MOVES_PER_TRUCK", 3),
             route_max_minutes=positive_int(env, "AGENT_ROUTE_MAX_MINUTES", 60),
             zone_alerts=env.get("REPLAY_ZONE_ALERTS", "").strip().lower() in TRUE_VALUES,
             surge_bikes=positive_int(env, "AGENT_SURGE_BIKES", 5),
             surge_stations=positive_int(env, "AGENT_SURGE_STATIONS", 3),
             surge_minutes=positive_int(env, "AGENT_SURGE_MINUTES", 10),
+            loan_min_gap=positive_int(env, "AGENT_LOAN_MIN_GAP", 3),
             groups=_groups(env),
         )
 

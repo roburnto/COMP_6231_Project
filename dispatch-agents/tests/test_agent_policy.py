@@ -12,6 +12,8 @@ from bixi_dispatch_agents.domain.city_event import CityEvent
 from bixi_dispatch_agents.domain.model_choice import ModelChoice
 from bixi_dispatch_agents.domain.replay_clock import ReplayClock
 from bixi_dispatch_agents.services.agent_policy import AgentPolicy
+from bixi_dispatch_agents.services.asker_bid_advisor import AskerBidAdvisor
+from bixi_dispatch_agents.services.bid_limits import BidLimits
 from bixi_dispatch_agents.services.contract_net import ContractNet
 from bixi_dispatch_agents.services.inline_queue import InlineQueue
 from bixi_dispatch_agents.services.plan_reviewer import PlanReviewer
@@ -223,3 +225,39 @@ def test_a_traded_move_names_who_chose_its_winner() -> None:
 
     assert AgentPolicy._chooser(reason) == "hosted:openrouter.ai"
     assert AgentPolicy._chooser("Contract net: plateau fills Empty") == "rules"
+
+
+def test_a_bidder_holding_back_moves_fewer_bikes_and_keeps_its_reason() -> None:
+    """With bid limits the traded move carries only the offer, and the decision is reported."""
+    zones = {
+        "downtown": (Station("empty", "Empty", "Ville-Marie", 45.500, -73.57),),
+        "plateau": (
+            Station("rich", "Rich", "Le Plateau-Mont-Royal", 45.505, -73.57),
+            Station("half", "Half", "Le Plateau-Mont-Royal", 45.510, -73.57),
+        ),
+    }
+    statuses = {"empty": status(0, 20), "rich": status(15, 5), "half": status(10, 10)}
+    asker = ScriptedAsker(
+        {"offers": [{"station": 1, "offer": 2, "reason": "Fireworks at 21:00 nearby."}]}
+    )
+    clock = ReplayClock(START)
+    limits = BidLimits(InlineQueue(), 50, CYCLE, AskerBidAdvisor(asker))  # type: ignore[arg-type]
+    net = ContractNet(
+        MemoryTenderStore(clock),
+        AgentRunReport("replay", "one-device", START),
+        truck_capacity=20,
+        max_move_m=5000,
+        calls_per_zone=3,
+        bid_window_seconds=600,
+        tender_ttl_seconds=1800,
+        limits=limits,
+    )
+    policy = AgentPolicy(zones, {}, net, clock, 20, risk_threshold=3, max_move_m=5000)
+    free = {"downtown": 2, "plateau": 2}
+
+    plans = [policy.plan(START + cycle * CYCLE, statuses, free) for cycle in range(3)]
+
+    assert [(m.from_station_id, m.to_station_id, m.bikes) for m in plans[2]] == [
+        ("rich", "empty", 2)
+    ]
+    assert policy.decisions()["bid"][0]["reason"] == "Fireworks at 21:00 nearby."

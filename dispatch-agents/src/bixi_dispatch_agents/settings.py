@@ -18,6 +18,8 @@ DEFAULT_HOSTED_MODEL = "google/gemini-3.5-flash-lite"
 DEFAULT_ORDER = (HOSTED, LOCAL)
 # Who may choose a truck loan between zones, or "off" for no loans.
 TRUCK_LOAN_MODES = ("off", "rules", "model")
+# Who sets how much of each spare station a zone offers in its bids, or "off" for all of it.
+BID_ADVICE_MODES = ("off", "rules", "model")
 
 
 @dataclass(frozen=True)
@@ -76,12 +78,12 @@ class AgentSettings:
         plan_review: Whether a model reviews each zone's stored plan, when a hosted model
             is set.
         moves_per_truck: Moves one truck may chain in a cycle, through the router shared
-            with the replay. 1, the default, keeps single trips.
+            with the replay, 3 by default. 1 keeps single trips.
         route_max_minutes: Longest a chained route may take.
         handling_minutes: Minutes to load and unload one move, for timing routes.
         truck_speed_kmh: Average driving speed, for timing routes.
         zone_alerts: Whether known events and demand surges let the model set how early a
-            zone acts. Off by default.
+            zone acts. On by default.
         surge_bikes: Bikes a station must be off the forecast over one surge window to count.
         surge_stations: Stations that must be that far off for a demand surge.
         surge_minutes: Minutes over which bikes are compared with the forecast, whatever the
@@ -90,6 +92,14 @@ class AgentSettings:
             another zone for the hour: "model" (the default) to let the model choose, with the
             rules as its fallback and alone when no model is set, "rules" to choose the lender
             by rule, or "off".
+        loan_min_gap: Fewest more stations left short a borrower must have than a lender that
+            has some of its own left short.
+        bid_advice: Who sets how much of each spare station a zone offers other zones:
+            "model" (the default) to let the model decide, with the hold-back rule as its
+            fallback and alone when no model is set, "rules" for the hold-back rule, or "off"
+            to offer every spare bike.
+        bid_hold_back_percent: Share of each spare the hold-back rule keeps back.
+        bid_advice_minutes: Shortest time between two model questions about one zone's offers.
     """
 
     agent_id: str
@@ -138,15 +148,19 @@ class AgentSettings:
     ai_queue_size: int = 32
     ai_metrics_seconds: int = 10
     plan_review: bool = True
-    moves_per_truck: int = 1
+    moves_per_truck: int = 3
     route_max_minutes: int = 60
     handling_minutes: int = 10
     truck_speed_kmh: int = 20
-    zone_alerts: bool = False
+    zone_alerts: bool = True
     surge_bikes: int = 5
     surge_stations: int = 3
     surge_minutes: int = 10
     truck_loans: str = "model"
+    loan_min_gap: int = 3
+    bid_advice: str = "model"
+    bid_hold_back_percent: int = 50
+    bid_advice_minutes: int = 10
 
     @property
     def cassandra(self) -> CassandraConfig:
@@ -247,15 +261,20 @@ class AgentSettings:
             ai_queue_size=positive_int(env, "AI_QUEUE_SIZE", 32),
             ai_metrics_seconds=positive_int(env, "AI_METRICS_SECONDS", 10),
             plan_review=env.get("PLAN_REVIEW", "true").strip().lower() not in ("0", "false", "no"),
-            moves_per_truck=positive_int(env, "AGENT_MOVES_PER_TRUCK", 1),
+            moves_per_truck=positive_int(env, "AGENT_MOVES_PER_TRUCK", 3),
             route_max_minutes=positive_int(env, "AGENT_ROUTE_MAX_MINUTES", 60),
             handling_minutes=positive_int(env, "AGENT_HANDLING_MINUTES", 10),
             truck_speed_kmh=positive_int(env, "AGENT_TRUCK_SPEED_KMH", 20),
-            zone_alerts=env.get("AGENT_ZONE_ALERTS", "").strip().lower() in ("1", "true", "yes"),
+            zone_alerts=env.get("AGENT_ZONE_ALERTS", "true").strip().lower()
+            not in ("0", "false", "no"),
             surge_bikes=positive_int(env, "AGENT_SURGE_BIKES", 5),
             surge_stations=positive_int(env, "AGENT_SURGE_STATIONS", 3),
             surge_minutes=positive_int(env, "AGENT_SURGE_MINUTES", 10),
             truck_loans=_truck_loans(env),
+            loan_min_gap=positive_int(env, "AGENT_LOAN_MIN_GAP", 3),
+            bid_advice=_bid_advice(env),
+            bid_hold_back_percent=percent(env, "AGENT_BID_HOLD_BACK_PERCENT", 50),
+            bid_advice_minutes=positive_int(env, "AGENT_BID_ADVICE_MINUTES", 10),
         )
 
 
@@ -298,4 +317,46 @@ def _truck_loans(env: Mapping[str, str]) -> str:
     value = env.get("AGENT_TRUCK_LOANS", "model").strip().lower() or "model"
     if value not in TRUCK_LOAN_MODES:
         raise ValueError(f"AGENT_TRUCK_LOANS must be one of {', '.join(TRUCK_LOAN_MODES)}")
+    return value
+
+
+def _bid_advice(env: Mapping[str, str]) -> str:
+    """Read AGENT_BID_ADVICE.
+
+    Args:
+        env: Environment variables to read from.
+
+    Returns:
+        "off", "rules" or "model".
+
+    Raises:
+        ValueError: If the value is not one of those.
+    """
+    value = env.get("AGENT_BID_ADVICE", "model").strip().lower() or "model"
+    if value not in BID_ADVICE_MODES:
+        raise ValueError(f"AGENT_BID_ADVICE must be one of {', '.join(BID_ADVICE_MODES)}")
+    return value
+
+
+def percent(env: Mapping[str, str], name: str, default: int) -> int:
+    """Read a whole percentage from 0 to 100.
+
+    Args:
+        env: Environment variables to read from.
+        name: Name of the variable.
+        default: Value to use when the variable is not set.
+
+    Returns:
+        The parsed value.
+
+    Raises:
+        ValueError: If the value is not a whole number from 0 to 100.
+    """
+    raw = (env.get(name) or "").strip() or str(default)
+    try:
+        value = int(raw)
+    except ValueError as error:
+        raise ValueError(f"{name} must be a whole number, got {raw!r}") from error
+    if not 0 <= value <= 100:
+        raise ValueError(f"{name} must be from 0 to 100, got {value}")
     return value

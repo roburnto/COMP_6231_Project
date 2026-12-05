@@ -51,15 +51,17 @@ from bixi_dispatch_agents.ports.chat_model import ChatModel
 from bixi_dispatch_agents.ports.dispatch_policy import DispatchPolicy
 from bixi_dispatch_agents.replay_settings import ReplaySettings
 from bixi_dispatch_agents.services.agent_policy import AgentPolicy
-from bixi_dispatch_agents.services.ai_budget import AiBudget
+from bixi_dispatch_agents.services.ai_budget import AiBudget, montreal_today
 from bixi_dispatch_agents.services.ai_metrics import AiMetrics
 from bixi_dispatch_agents.services.ai_metrics_publisher import AiMetricsPublisher
 from bixi_dispatch_agents.services.ai_queue import AiQueue
 from bixi_dispatch_agents.services.anomaly_agent import AnomalyAgent
 from bixi_dispatch_agents.services.anomaly_investigator import AnomalyInvestigator
 from bixi_dispatch_agents.services.anomaly_judge import AnomalyJudge
+from bixi_dispatch_agents.services.asker_bid_advisor import AskerBidAdvisor
 from bixi_dispatch_agents.services.asker_loan_advisor import AskerLoanAdvisor
 from bixi_dispatch_agents.services.asker_trade_advisor import AskerTradeAdvisor
+from bixi_dispatch_agents.services.bid_limits import BidLimits
 from bixi_dispatch_agents.services.central_policy import CentralPolicy
 from bixi_dispatch_agents.services.contract_net import ContractNet
 from bixi_dispatch_agents.services.greedy_policy import GreedyPolicy
@@ -245,6 +247,29 @@ def _zone_alerts(
     )
 
 
+def _bid_limits(settings: AgentSettings, asker: ModelAsker, queue: AiQueue) -> BidLimits | None:
+    """Build the limits on how much of each spare station a zone offers, per AGENT_BID_ADVICE.
+
+    Args:
+        settings: The agent's settings.
+        asker: The shared model client.
+        queue: Runs each question off the planning loop.
+
+    Returns:
+        The limits, or None when AGENT_BID_ADVICE is off, so every spare bike is offered.
+    """
+    if settings.bid_advice == "off":
+        return None
+    advisor = AskerBidAdvisor(asker) if settings.bid_advice == "model" and asker.enabled else None
+    return BidLimits(
+        queue,
+        settings.bid_hold_back_percent,
+        timedelta(minutes=settings.bid_advice_minutes),
+        advisor,
+        JsonEventList.load(),
+    )
+
+
 def _truck_loans(
     settings: AgentSettings,
     asker: ModelAsker,
@@ -268,7 +293,13 @@ def _truck_loans(
     if settings.truck_loans == "off":
         return None
     advisor = AskerLoanAdvisor(asker) if settings.truck_loans == "model" and asker.enabled else None
-    return TruckLoans(CassandraLoanStore(session, reader), settings.trucks_per_zone, queue, advisor)
+    return TruckLoans(
+        CassandraLoanStore(session, reader),
+        settings.trucks_per_zone,
+        queue,
+        advisor,
+        min_gap=settings.loan_min_gap,
+    )
 
 
 def main() -> None:
@@ -345,6 +376,7 @@ def main() -> None:
         )
         if asker.enabled
         else None,
+        limits=_bid_limits(settings, asker, ai_queue),
     )
     zone_source = CassandraZoneSource(session, reader)
     agent = ZoneAgent(
@@ -539,17 +571,21 @@ def _replay_asker() -> tuple[ModelAsker, AiMetrics, AiBudget]:
     hosted = _hosted_offer(settings)
     if hosted is None:
         raise SystemExit(
-            "Set HOSTED_LLM_MODEL and HOSTED_LLM_API_KEY in .env for a plan review, AI trades or "
-            "zone alerts"
+            "Set HOSTED_LLM_MODEL and HOSTED_LLM_API_KEY in .env for a plan review, AI trades, "
+            "zone alerts, truck loans or bid offers"
         )
-    metrics = AiMetrics("replay", hosted.label)
-    # A replay asks as fast as the model answers, so only the daily cost caps limit it.
+    # A replay counts and caps the whole run as one day, so a run that crosses Montreal
+    # midnight neither drops the calls made before it nor gets a second budget.
+    run_day = montreal_today()
+    metrics = AiMetrics("replay", hosted.label, today=lambda: run_day)
+    # A replay asks as fast as the model answers, so only the cost caps limit it.
     budget = AiBudget(
         REPLAY_TOKENS_PER_MINUTE,
         settings.ai_cost_cap_usd,
         settings.ai_cluster_cost_cap_usd,
         settings.ai_failures_to_trip,
         settings.ai_cooldown_seconds,
+        today=lambda: run_day,
     )
     return ModelAsker(_guarded_model(settings, budget, metrics), metrics), metrics, budget
 
@@ -565,8 +601,15 @@ def replay_score() -> None:
     settings = ReplaySettings.from_env(os.environ)
     metro = () if settings.metro_gtfs is None else GtfsMetroReader().read(settings.metro_gtfs)
     logger.info("BIXI-style priority uses %d metro stations", len(metro))
-    # One model client for the whole run, so the daily cost cap covers every day replayed.
-    asks = settings.plan_review or settings.trade_advice or settings.zone_alerts
+    # One model client for the whole run, so the cost cap covers every day replayed.
+    asks = (
+        settings.plan_review
+        or settings.trade_advice
+        or settings.zone_alerts
+        or settings.loan_advice
+        or settings.bid_advice
+        or settings.live
+    )
     ai = _replay_asker() if asks else None
     request_log = JsonlRequestLog(settings.results_dir / "replay-score.jsonl")
     connection = CassandraConnection(settings.cassandra)
@@ -630,13 +673,13 @@ def _ai_usage(metrics: AiMetrics, budget: AiBudget) -> dict[str, Any]:
     """Say what a replay's model calls cost, and how often the rules answered instead.
 
     Args:
-        metrics: The replay client's counters.
+        metrics: The replay client's counters, which cover the whole run, every group alike.
         budget: The replay client's budget.
 
     Returns:
-        The counters, as the live agents publish them.
+        The counters, as the live agents publish them, with "scope" set to "run".
     """
-    return metrics.snapshot(budget.breaker_open).to_dict()
+    return {**metrics.snapshot(budget.breaker_open).to_dict(), "scope": "run"}
 
 
 def _replay_window(
@@ -693,6 +736,7 @@ def _replay_window(
         alerts: ZoneAlerts | None = None,
         name: str | None = None,
         loans: TruckLoans | None = None,
+        limits: BidLimits | None = None,
     ) -> AgentPolicy:
         """Build the agents' policy, with or without the model's review, trade picks or alerts.
 
@@ -703,6 +747,7 @@ def _replay_window(
             alerts: Lets the model set how early a zone with an anomaly acts, or None.
             name: Name in the report, or None for the default.
             loans: Lets zones lend trucks for an hour, or None for no loans.
+            limits: Sets how much of each spare station a zone offers, or None for all of it.
 
         Returns:
             The policy.
@@ -717,6 +762,7 @@ def _replay_window(
             bid_window_seconds=cycle_seconds,
             tender_ttl_seconds=3 * cycle_seconds,
             awards=awards,
+            limits=limits,
         )
         return AgentPolicy(
             zones,
@@ -753,6 +799,24 @@ def _replay_window(
             centres,
             # A loan must be usable for at least one planning cycle.
             min_left=timedelta(minutes=settings.cycle_minutes),
+            min_gap=settings.loan_min_gap,
+        )
+
+    def bid_limits(advisor: AskerBidAdvisor | None = None) -> BidLimits:
+        """Build a policy's own limits on offers, decided at once, asked again each cycle.
+
+        Args:
+            advisor: Lets the model set the offers, or None for the hold-back rule.
+
+        Returns:
+            The limits.
+        """
+        return BidLimits(
+            InlineQueue(),
+            settings.bid_hold_back_percent,
+            timedelta(minutes=settings.cycle_minutes),
+            advisor,
+            JsonEventList.load(),
         )
 
     every: list[DispatchPolicy] = [
@@ -770,9 +834,10 @@ def _replay_window(
         ),
         agent_policy(),
         agent_policy(loans=truck_loans(), name="agents-loans"),
+        agent_policy(limits=bid_limits(), name="agents-holdback"),
     ]
     policies = [policy for policy in every if policy.name in settings.policies]
-    review_report = trade_report = None
+    review_report = trade_report = live_report = None
     if ai is not None and settings.plan_review:
         review_report = AgentRunReport("replay-review", settings.deployment, start_at)
         policies.append(agent_policy(PlanReviewer(ai[0], report=review_report)))
@@ -784,12 +849,19 @@ def _replay_window(
             AskerTradeAdvisor(ai[0]), InlineQueue(), timedelta(seconds=cycle_seconds)
         )
         policies.append(agent_policy(report=trade_report, awards=awards, name="agents-ai-trades"))
-    orchestrated = None
-    if ai is not None and settings.zone_alerts:
-        # The same zone anomalies as the live agents, with each answer used at once.
-        orchestrated = ZoneAlerts(
+
+    def zone_alerts(asker: ModelAsker) -> ZoneAlerts:
+        """Build a policy's own zone anomalies, as live, with each answer used at once.
+
+        Args:
+            asker: The shared model client.
+
+        Returns:
+            The zone anomaly check.
+        """
+        return ZoneAlerts(
             JsonEventList.load(),
-            ai[0],
+            asker,
             InlineQueue(),
             settings.risk_threshold,
             settings.surge_bikes,
@@ -797,10 +869,57 @@ def _replay_window(
             timedelta(minutes=settings.surge_minutes),
             timedelta(minutes=settings.route_max_minutes),
         )
-        policies.append(agent_policy(alerts=orchestrated, name="agents-ai-orchestrated"))
+
+    alerts_of: dict[str, ZoneAlerts] = {}
+    if ai is not None and settings.zone_alerts:
+        alerts_of["agents-ai-orchestrated"] = zone_alerts(ai[0])
+        policies.append(
+            agent_policy(alerts=alerts_of["agents-ai-orchestrated"], name="agents-ai-orchestrated")
+        )
     if ai is not None and settings.loan_advice:
         policies.append(
             agent_policy(loans=truck_loans(AskerLoanAdvisor(ai[0])), name="agents-ai-loans")
+        )
+    bid_report = None
+    if ai is not None and settings.bid_advice:
+        # Both use the model's winner picks, so the pair compares only who limits the offers.
+        policies.append(
+            agent_policy(
+                awards=TradeAwards(
+                    AskerTradeAdvisor(ai[0]), InlineQueue(), timedelta(seconds=cycle_seconds)
+                ),
+                limits=bid_limits(),
+                name="agents-ai-trades-holdback",
+            )
+        )
+        bid_report = AgentRunReport("replay-bids", settings.deployment, start_at)
+        policies.append(
+            agent_policy(
+                report=bid_report,
+                awards=TradeAwards(
+                    AskerTradeAdvisor(ai[0]), InlineQueue(), timedelta(seconds=cycle_seconds)
+                ),
+                limits=bid_limits(AskerBidAdvisor(ai[0])),
+                name="agents-ai-bids",
+            )
+        )
+    if ai is not None and settings.live:
+        # Every model role the live nodes run by default, together, so the replay scores what
+        # runs live and not only each role alone, bid offers included.
+        live_report = AgentRunReport("replay-live", settings.deployment, start_at)
+        alerts_of["agents-live"] = zone_alerts(ai[0])
+        policies.append(
+            agent_policy(
+                PlanReviewer(ai[0], report=live_report),
+                report=live_report,
+                awards=TradeAwards(
+                    AskerTradeAdvisor(ai[0]), InlineQueue(), timedelta(seconds=cycle_seconds)
+                ),
+                alerts=alerts_of["agents-live"],
+                name="agents-live",
+                loans=truck_loans(AskerLoanAdvisor(ai[0])),
+                limits=bid_limits(AskerBidAdvisor(ai[0])),
+            )
         )
     results = []
     for policy in policies:
@@ -812,8 +931,8 @@ def _replay_window(
                 truck_loans=policy.truck_loans,
                 decisions=policy.decisions(),
             )
-        if orchestrated is not None and result.policy == "agents-ai-orchestrated":
-            result = replace(result, zone_alerts=len(orchestrated.raised))
+        if result.policy in alerts_of:
+            result = replace(result, zone_alerts=len(alerts_of[result.policy].raised))
         logger.info(
             "%s: %d empty and %d full station-minutes, %d failed trips, %d bikes moved",
             result.policy,
@@ -844,6 +963,9 @@ def _replay_window(
             "metro_stations": len(metro),
             "model": None if ai is None else ai[0].label,
             "loan_advice": settings.loan_advice,
+            "bid_advice": settings.bid_advice,
+            "bid_hold_back_percent": settings.bid_hold_back_percent,
+            "live": settings.live,
         },
         stations=len(replay.stations),
         from_snapshot=len(replay.from_snapshot),
@@ -863,7 +985,36 @@ def _replay_window(
             for key, value in trade_report.to_dict(datetime.now(UTC))["contract_net"].items()
             if key not in ("traded_moves", "traded_bikes")
         },
+        bid_advice=None
+        if bid_report is None
+        else {
+            key: value
+            for key, value in bid_report.to_dict(datetime.now(UTC))["contract_net"].items()
+            if key not in ("traded_moves", "traded_bikes")
+        },
+        live_advice=None if live_report is None else _live_advice(live_report),
     )
+
+
+def _live_advice(report: AgentRunReport) -> dict[str, dict[str, int]]:
+    """The agents-live policy's model reviews and contract-net counts, for its report.
+
+    Args:
+        report: The policy's run report.
+
+    Returns:
+        Its plan reviews, and its contract-net calls, bids and awards by model and by rule.
+        Trades that ran are counted in the policy's result, as for agents-ai-trades.
+    """
+    counts = report.to_dict(datetime.now(UTC))
+    return {
+        "plan_review": dict(counts["plan_review"]),
+        "contract_net": {
+            key: value
+            for key, value in counts["contract_net"].items()
+            if key not in ("traded_moves", "traded_bikes")
+        },
+    }
 
 
 def judge_anomalies() -> None:
