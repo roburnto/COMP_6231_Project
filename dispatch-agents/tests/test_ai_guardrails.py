@@ -281,3 +281,20 @@ def test_accents_reach_the_model_as_text_and_escapes_in_answers_are_decoded() ->
         "moves": [{"reason": "Mont-Royal à pied"}],
         "keep": True,
     }
+
+
+def test_a_guardrail_logs_once_when_it_starts_and_stops_blocking(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The rules taking over at a cap is logged once, and again when requests resume."""
+    budget = AiBudget(10**6, 5.0, 2.0, 3, 60, Clock(), lambda: DAY)
+    budget.set_others_cost(2.5)
+    with caplog.at_level("INFO", logger="bixi_dispatch_agents.services.ai_budget"):
+        assert budget.blocked() == "cluster_cost_cap"
+        assert budget.blocked() == "cluster_cost_cap"
+        budget.set_others_cost(0.0)
+        assert budget.blocked() is None
+    messages = [record.getMessage() for record in caplog.records]
+    assert len(messages) == 2
+    assert messages[0].startswith("Model requests blocked by cluster_cost_cap")
+    assert messages[1] == "Model requests allowed again after cluster_cost_cap"
