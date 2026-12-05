@@ -421,7 +421,8 @@ if [ "$review" = true ] || [ "$trades" = true ] || [ "$orchestrated" = true ] ||
     -e REPLAY_POLICIES="$ai_base" -e REPLAY_PLAN_REVIEW="$review" -e REPLAY_TRADE_ADVICE="$trades" \
     -e REPLAY_ZONE_ALERTS="$orchestrated" -e REPLAY_LOAN_ADVICE="$loans" \
     -e REPLAY_BID_ADVICE="$bids" -e REPLAY_LIVE="$live" \
-    -e AI_COST_CAP_USD="$EVAL_COST_CAP_USD" dispatch-replay-scorer
+    -e AI_COST_CAP_USD="$EVAL_COST_CAP_USD" -e AI_CLUSTER_COST_CAP_USD="$EVAL_COST_CAP_USD" \
+    dispatch-replay-scorer
   # Any summary of the model's run holds the whole run's spend in its "ai" part.
   summary=$(grep -l '"ai": {' $(find results/task-5 -maxdepth 1 -name 'replay-summary-*.json' -newer "$MARK") /dev/null 2>/dev/null | head -1 || true)
   if [ -n "$summary" ]; then
