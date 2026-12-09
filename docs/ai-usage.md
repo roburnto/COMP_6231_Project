@@ -10,7 +10,7 @@ One line, for a slide or footer:
 
 Three sentences, for the report or questions:
 
-> Claude Code and Codex drafted most of the code, tests, documents and figures. The team made the design decisions, recorded with a name and date in `CLAUDE.md`, and every change went through a pull request, an independent review and a team member's merge. The numbers we show come from runs recorded in the repository, and we say when a run was a replay or on one device.
+> Claude Code and Codex drafted most of the code, tests, documents and figures. The team made the design decisions, recorded in `CLAUDE.md` and the design decisions report, and every change went through a pull request, an independent review and a team member's merge. The numbers we show come from runs recorded in the repository, and we say when a run was a replay or on one device.
 
 The rules the tools work under are in `AGENTS.md`: no commit or push unless asked, no secrets in chat or git, a plan request gets a plan only, the session that builds a change never approves it, and nothing changes on the real machines without a go-ahead typed by a person.
 
@@ -26,14 +26,14 @@ For the talk:
 
 The results line, from the final evaluation in the report:
 
-> In replays of 20 real windows, the agents had 4% to 13% fewer failed trips than doing nothing: 4.1% on mornings, 13.3% on event afternoons and 11.3% on fireworks nights. That is not clearly different from a simple greedy rule, and the model's own effect is too small to measure with the windows we ran.
+> In replays of 20 real windows, the agents, without the model's roles, had 4% to 13% fewer failed trips than doing nothing: 4.1% on mornings, 13.3% on event afternoons and 11.3% on fireworks nights. That is not clearly different from a simple greedy rule, and the model's own effect is too small to measure with the windows we ran.
 
 Say aloud that the cost cap cut the later model windows, and that the numbers come from replays on a separate four-node evaluation cluster, not from the live five-node ring.
 
 ## Things not to say
 
-- That the AI beats the greedy rule or BIXI's own rule. It does not clearly on failed trips, and both leave fewer empty-station minutes.
-- The 6.8% figure from the 30 November run. It predates the truck and bike-count fixes and is replaced by the final evaluation.
+- That the AI beats the greedy rule or BIXI's own rule. It does not clearly beat greedy. It beats BIXI's rule on failed trips only on mornings and nights, not afternoons. Both baselines leave fewer empty-station minutes.
+- The 6.8% figure from the 30 November run. It predates the truck and bike-count fixes and is replaced by the final evaluation (20 windows, not one morning).
 - That the model plans the trucks or that anything waits for it. The solver's plan is always written first.
 - That the model ran in every evaluation window. The cluster's cost cap was reached partway through the fourth model window and later requests fell back to the rules.
 - That the results come from the live five-node ring.
