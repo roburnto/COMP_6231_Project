@@ -523,7 +523,7 @@ The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simul
 \section{How AI was used to build this}
 
 \begin{decision}{AI coding tools inside a fixed process}
-  \item[Chosen.] Claude Code and Codex drafted most of the code, tests, docs and figures. As of pull request 119 on 3 December, 84 of the 117 commits on \code{main} carried a Claude co-author line.
+  \item[Chosen.] Claude Code and Codex drafted most of the code, tests, docs and figures. The wording the team uses to say this is in \code{docs/ai-usage.md}.
   \item[Alternatives.] Write everything by hand, or let the tools ship changes on their own.
   \item[Why not the alternatives.] Writing by hand costs time the team spent on design and testing instead. Letting the tools ship alone would leave no one accountable for what merges or runs. So the tools work inside the rules in \code{AGENTS.md}:
     \begin{itemize}[itemsep=0.1em]
