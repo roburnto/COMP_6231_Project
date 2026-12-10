@@ -27,7 +27,7 @@ The figures are UML, written in PlantUML like `progress/diagrams/`. They come in
 |`uml/report/tender-lifecycle.puml`|State machine|A call between zones: open, deciding, awarded or expired|One column|
 |`uml/report/agent-cycle.puml`|Activity|One cycle of a dispatch agent: renew leases, read, plan, store, queue the review, then loans and trades for zones read at QUORUM|Two columns|
 |`uml/report/contract-net.puml`|Sequence|Call, bid, model pick or nearest bid, and a single award|One column|
-|`uml/slides/our-cluster.puml`|Deployment|Our five nodes: three in Docker Desktop on the PC (node 5 starts in the ring and leaves live), one in a Debian VM on the Proxmox server and one on the laptop, all on one Tailscale tailnet|Slides only|
+|`uml/slides/our-cluster.puml`|Deployment|Five identical nodes on three hosts, one of them in a VM, on one overlay network, drawn generically (node 5 starts in the ring and leaves live)|Slides only|
 
 All figures share `uml/style.iuml`: plain UML notation, size 13 text, no colour, and standard stereotypes (`<<device>>`, `<<executionEnvironment>>`, `<<container>>` artifacts). They are laid out by Graphviz, which ships in the renderer image, so render them through `report/docker-compose.yml` rather than a local PlantUML. Message labels sit next to their sender, so they stay off other lifelines. `check.sh` prints the size each report figure's text prints at in PVLDB's one-column (241 pt) and two-column (506 pt) widths. Every figure prints at 7.2 pt or more at its planned width.
 
@@ -54,24 +54,29 @@ PVLDB puts figure captions below the figure and table captions above the table.
 |Live feed|5 GBFS 2.2 feeds polled every 10 s. About 57 hours were recorded from 9 to 13 November 2026, stored gzipped with one file per feed and hour (about 285 files)|`data/README.md`, `CLAUDE.md`|
 |Preparation|Each CSV is split at line boundaries. Each row is cleaned and given a UUIDv5 ID and a duration. Trip endpoints are matched to stations by exact name, then normalized name, then nearest station within 100 m. Counts are written once per station and hour, so a rerun cannot double count|`pipeline/`|
 |Match rate|95.7% of 2026 endpoints and 90.9% of 2025 endpoints. All 23,753,414 input rows reconcile to loaded, skipped and unmatched counts|`results/task-1/trip-load-20261130T183107Z.json`|
-|Stored|1,113 stations, 5,890,271 hourly counts, 181,776 weekday-hour demand rows and 8,256,838 station-pair flows, with live status and forecasts. The per-trip table was emptied on 3 December 2026, so each node holds about 90 to 140 MiB|`results/task-1/`, `CLAUDE.md`|
+|Stored|1,113 stations, 5,890,271 hourly counts, 181,776 weekday-hour demand rows and 8,256,838 station-pair flows, with live status and forecasts. The per-trip table was emptied on 3 December 2026, so each node holds about 90 to 120 MiB|`results/task-1/`, `CLAUDE.md`|
 |Load time|966 s on one device with 2026 trip rows (30 Nov), and 1,307 s across the real devices, aggregates only (2 Dec)|`results/task-1/trip-load-20261130T183107Z.json`, `results/task-1/trip-load-20261202T215942Z.json`|
 
 ## Results
 
-Every value comes from a committed run report or from a result recorded in `CLAUDE.md`. "One device" is the single-host environment and "Tailnet" the multi-device one, as `tab:setup` in `tables.tex` describes them. `tables.tex` holds the same values for the report, with the labels `tab:dataset`, `tab:setup`, `tab:replay` and `tab:features`.
+Every value comes from a committed run report or from a result recorded in `CLAUDE.md`. "One device" is the single-host environment and "Multi-device" the one across several devices, as `tab:setup` in `tables.tex` describes them. `tables.tex` holds the same values for the report, with the labels `tab:dataset`, `tab:setup`, `tab:replay` and `tab:features`.
 
 ### Application: replayed rush hour
 
-06:00 to 10:00 on Thursday 27 August 2026: 29,401 trip events and 1,111 stations, 2 trucks of 20 bikes per zone, planning every 10 minutes. One device, 30 November (`results/task-5/replay-score-20261130T184134Z.json`).
+The final evaluation replays 20 windows of real 2026 trips on a separate four-node evaluation cluster on one PC (4 December): 5 August mornings (06:00 to 10:00), 5 afternoons (13:00 to 19:00, 3 of them event days) and 10 nights (19:00 to 23:59, 8 fireworks nights). Each zone has 2 trucks of 20 bikes, planning every 10 minutes, with routes of up to 3 moves. Sources: `results/task-5/replay-summary-mornings-20261204T180921Z.json` and its two siblings for the other groups. The single-morning table of 30 November is superseded and its numbers must not be used.
 
-|Policy|Empty station-minutes|Full station-minutes|Failed trips|Bikes moved|
-|-|-|-|-|-|
-|Doing nothing|32,882|4,610|3,772|0|
-|Greedy rules|26,829 (18.4% fewer)|3,879 (15.9% fewer)|3,579 (5.1% fewer)|604|
-|Agents|30,335 (7.7% fewer)|3,860 (16.3% fewer)|3,516 (6.8% fewer)|891|
+|Against doing nothing|Mornings|Afternoons|Nights|
+|-|-|-|-|
+|Fewer failed trips, greedy|2.4%|13.7%|10.6%|
+|Fewer failed trips, BIXI priority|1.6%|11.3%|9.2%|
+|Fewer failed trips, agents|4.1%|13.3%|11.3%|
+|Fewer failed trips, agents with truck loans|5.3%|14.4%|12.7%|
+|Fewer empty station-minutes, greedy|14.4%|21.9%|21.4%|
+|Fewer empty station-minutes, BIXI priority|9.2%|18.1%|18.7%|
+|Fewer empty station-minutes, agents|7.4%|14.8%|13.3%|
+|Fewer empty station-minutes, agents with truck loans|7.8%|14.4%|13.8%|
 
-Limit: the starting bike counts come from a November snapshot, so the counts drift over the replay.
+The agents are not clearly different from greedy on failed trips, and both baselines leave fewer empty minutes. Limit: the starting bike counts come from a November snapshot, so the counts drift over the replay.
 
 ### Distributed features
 
@@ -81,17 +86,16 @@ Limit: the starting bike counts come from a November snapshot, so the counts dri
 |Sharding|Anomaly suspects spread over agents, one lease each|8 suspects cleared in 54.4 s by 1 agent, 30.3 s by 2 and 7 in 5.0 s by 4, with none investigated twice|One device, 1 Dec|`results/task-5/sharding-20261201T143300Z.json`|
 |Scaling|Fifth node joins|About 108 s including Cassandra's fixed 30 s wait, streaming about 120 MiB in 19 s. Each node's share fell from about 75% to 60%|One device, 27 Nov|`CLAUDE.md` Task 4|
 |Scaling|Fifth node leaves (decommission)|72 s|One device, 27 Nov|`CLAUDE.md` Task 4|
-|Scaling|Node 2 joins over the tailnet|About 70 s|Tailnet, 2 Dec|`CLAUDE.md` Task 4|
-|Scaling|Node 5 leaves live|Measure at rehearsal|Tailnet|None yet|
+|Scaling|Node 2 joins over the overlay network|About 70 s|Multi-device, 2 Dec|`CLAUDE.md` Task 4|
+|Scaling|Node 5 leaves live|Measure at rehearsal|Multi-device|None yet|
 |Replication|Latency at 32 concurrent requests, p50 write and read|`ONE` 16.2 and 20.3 ms, `QUORUM` 17.3 and 21.9 ms, `ALL` 17.9 and 23.1 ms|One device, 13 Nov|`results/task-2/consistency-benchmark-20261113T202754Z.json`|
 |Replication|Replicas a `QUORUM` read contacts|2 of 3 (`TRACING ON`)|One device, 13 Nov|`CLAUDE.md` Task 2|
 |Replication|Live writer replay of one hour|About 1,600 writes/s with no failures. A second replay left row counts unchanged|One device, 13 Nov|`results/task-2/replay-20261113T202106Z.json`|
 |Fault tolerance|Board with 1, then 2 nodes down|1 down stayed at `QUORUM`. With 2 down, 1,117 of 2,227 `QUORUM` reads failed and it switched to `ONE` with the stale marker|One device, 17 Nov|`CLAUDE.md` Task 2|
 |Fault tolerance|Nodes back after restart|`UN` again about 18 s (capture) to 26 s (Cluster View) after restart|One device, 30 Nov|`results/task-4/capture-fault-20261130T171305Z/`|
 |Fault tolerance|Agent container killed|Its 3 zones taken 28.7 s after the kill, within the 30 s lease|One device, 26 Nov|`CLAUDE.md` Task 5|
-|Fault tolerance|Agent zone taken over the tailnet|17.3 s|Tailnet, 2 Dec|`CLAUDE.md` Task 4|
 |Fault tolerance|Collector role holder killed|Another node took the role 29 s later and resumed after the last stored snapshot|One device, 27 Nov|`CLAUDE.md` Task 4|
-|Fault tolerance|1 and 2 nodes down on the five-node tailnet ring, and recovery time|Measure at rehearsal|Tailnet|None yet|
+|Fault tolerance|1 and 2 nodes down on the five-node multi-device ring, and recovery time|Measure at rehearsal|Multi-device|None yet|
 
 ### AI cost
 
@@ -103,7 +107,7 @@ Limit: the starting bike counts come from a November snapshot, so the counts dri
 
 ## To Measure at Rehearsal
 
-On the tailnet cluster, with `cluster/capture.sh` running and a JSON report written to `results/`:
+On the multi-device cluster, with `cluster/capture.sh` running and a JSON report written to `results/`:
 
 1. Node 5's leave time and each node's share before and after.
 2. `QUORUM` reads succeeded and failed per minute with 1, then 2 nodes down, and the time back to `QUORUM` after restart.

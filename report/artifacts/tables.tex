@@ -13,7 +13,7 @@
     Live feed & 5 GBFS feeds every 10\,s; about 57 hours recorded, one file per feed and hour \\
     Preparation & Split at line boundaries, cleaned, given IDs and durations, matched to stations by name or within 100\,m \\
     Match rate & 95.7\% (2026) and 90.9\% (2025) of trip endpoints; all rows reconciled \\
-    Stored & 5.9\,M hourly counts, 182\,K demand rows, 8.3\,M station-pair flows; about 90 to 140\,MiB per node \\
+    Stored & 5.9\,M hourly counts, 182\,K demand rows, 8.3\,M station-pair flows; about 90 to 120\,MiB per node \\
     Load time & 966\,s single host; 1,307\,s multi-device (aggregates) \\
     \bottomrule
   \end{tabularx}
@@ -28,22 +28,23 @@
     Environment & Description \\
     \midrule
     Single host & 4 or 5 Cassandra nodes and Ray workers in Docker on one PC (Ryzen 7 5700X, 48\,GB, NVMe), with real replication \\
-    Multi-device & 5 nodes over a Tailscale overlay: 3 in Docker Desktop on the PC, 1 in a Debian VM on a Proxmox server (Ryzen 5 2400G, hard disks), 1 in Docker on a laptop (i5-13450HX, 14\,GiB) \\
+    Multi-device & 5 nodes over a private overlay network: 3 in Docker Desktop on the PC, 1 in a Debian VM on a Proxmox server (Ryzen 5 2400G, hard disks), 1 in Docker on a laptop (i5-13450HX, 14\,GiB) \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
 \begin{table}
-  \caption{Replayed rush hour, 06:00 to 10:00 on 27 August 2026 (29,401 trips)}
+  \caption{Replay of 20 windows. Each cell gives the cut in failed trips, then in empty station-minutes, against doing nothing}
   \label{tab:replay}
   \small
-  \begin{tabular}{@{}lrrrr@{}}
+  \begin{tabular}{@{}lrrr@{}}
     \toprule
-    Policy & Empty min & Full min & Failed trips & Bikes moved \\
+    Policy & 5 mornings & 5 afternoons & 10 nights \\
     \midrule
-    Doing nothing & 32,882 & 4,610 & 3,772 & 0 \\
-    Greedy rules & 26,829 & 3,879 & 3,579 & 604 \\
-    Agents & 30,335 & 3,860 & 3,516 & 891 \\
+    Greedy rules & 2.4\%, 14.4\% & 13.7\%, 21.9\% & 10.6\%, 21.4\% \\
+    BIXI priority rule & 1.6\%, 9.2\% & 11.3\%, 18.1\% & 9.2\%, 18.7\% \\
+    Agents & 4.1\%, 7.4\% & 13.3\%, 14.8\% & 11.3\%, 13.3\% \\
+    Agents, truck loans & 5.3\%, 7.8\% & 14.4\%, 14.4\% & 12.7\%, 13.8\% \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -65,7 +66,7 @@
     Replication & \texttt{QUORUM} read & Contacts 2 of 3 replicas & Single host \\
     Fault tolerance & 1, then 2 nodes down & 1 down: all \texttt{QUORUM}. 2 down: 1,117 of 2,227 reads failed, board switched to \texttt{ONE} & Single host \\
     Fault tolerance & Restart & Nodes \texttt{UN} again after 18 to 26\,s & Single host \\
-    Fault tolerance & Agent killed & Zones taken in 28.7\,s (single host), 17.3\,s (multi-device) & Both \\
+    Fault tolerance & Agent killed & Zones taken in 28.7\,s & Single host \\
     \bottomrule
   \end{tabularx}
 \end{table*}

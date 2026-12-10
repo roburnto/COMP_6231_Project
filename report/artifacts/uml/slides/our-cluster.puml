@@ -1,28 +1,28 @@
 @startuml our-cluster
-' UML deployment diagram of our demo cluster: five identical nodes on three devices, on one tailnet.
+' UML deployment diagram of our demo cluster: five identical nodes on three devices, on one overlay network.
 ' For the slides only; the report uses the generic report/deployment.puml and names this setup in text.
 !include ../style.iuml
 
-node "<<device>>\nPC at home" as pc {
-  node "<<executionEnvironment>>\nDocker Desktop" as dd {
+node "<<device>>\nHost A" as pc {
+  node "<<executionEnvironment>>\nContainer engine" as dd {
     node "Node 1\n{seed, Ray head}" as n1
     node "Node 2" as n2
     node "Node 5\n{leaves live}" as n5
   }
 }
-node "<<device>>\nLaptop at school" as lap {
-  node "<<executionEnvironment>>\nDocker Desktop" as dl {
+node "<<device>>\nHost B" as lap {
+  node "<<executionEnvironment>>\nContainer engine" as dl {
     node "Node 4\n{shows the demo}" as n4
   }
 }
-node "<<device>>\nProxmox server at home" as pve {
-  node "<<executionEnvironment>>\nDebian VM" as vm {
-    node "<<executionEnvironment>>\nDocker" as dvm {
+node "<<device>>\nHost C" as pve {
+  node "<<executionEnvironment>>\nVM" as vm {
+    node "<<executionEnvironment>>\nContainer engine" as dvm {
       node "Node 3" as n3
     }
   }
 }
-node "<<network>>\nTailscale tailnet\n{one address per node}" as net
+node "<<network>>\nOverlay network\n{one address per node}" as net
 
 n1 -[hidden]right- n2
 n2 -[hidden]right- n5
@@ -36,7 +36,7 @@ note bottom of net
   Every node runs the same containers:
   Cassandra (one ring, RF 3), dispatch agent,
   board, collector, Ray worker, node control,
-  Tailscale sidecar
+  overlay sidecar
 end note
 
 @enduml
