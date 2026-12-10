@@ -19,3 +19,20 @@ services:
     volumes:
       - ./artifacts:/report/artifacts
     entrypoint: ["sh", "slides.sh"]
+
+  # Compiles report.tex to build/report.pdf with the proposal's LaTeX image, after converting the report's UML figures to PDF.
+  # Run report-uml-renderer first if a figure source changed:
+  #   docker compose -f report/docker-compose.yml run --rm report-latex-builder
+  report-latex-builder:
+    image: comp6231-bixi/proposal-latex-builder:0.2
+    container_name: comp6231-bixi-report-latex-builder
+    build: ../proposal
+    working_dir: /report
+    volumes:
+      - .:/report
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        mkdir -p build/diagrams
+        && for f in artifacts/out/report/*.eps; do epstopdf "$$f" --outfile="build/diagrams/$$(basename "$$f" .eps).pdf"; done
+        && latexmk -pdf -interaction=nonstopmode -halt-on-error -output-directory=build report.tex
