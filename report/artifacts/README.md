@@ -48,7 +48,7 @@ PVLDB puts figure captions below the figure and table captions above the table.
 |Live feed|5 GBFS 2.2 feeds polled every 10 s. About 57 hours were recorded from 9 to 13 November 2026, stored gzipped with one file per feed and hour (about 285 files)|`data/README.md`, `CLAUDE.md`|
 |Preparation|Each CSV is split at line boundaries. Each row is cleaned and given a UUIDv5 ID and a duration. Trip endpoints are matched to stations by exact name, then normalized name, then nearest station within 100 m. Counts are written once per station and hour, so a rerun cannot double count|`pipeline/`|
 |Match rate|95.7% of 2026 endpoints and 90.9% of 2025 endpoints. All 23,753,414 input rows reconcile to loaded, skipped and unmatched counts|`results/task-1/trip-load-20261130T183107Z.json`|
-|Stored|1,113 stations, 5,890,271 hourly counts, 181,776 weekday-hour demand rows and 8,256,838 station-pair flows, with live status and forecasts. The per-trip table was emptied on 3 December 2026, so each node holds about 90 to 140 MiB|`results/task-1/`, `CLAUDE.md`|
+|Stored|1,113 stations, 5,890,271 hourly counts, 181,776 weekday-hour demand rows and 8,256,838 station-pair flows, with live status and forecasts. The per-trip table was emptied on 3 December 2026, so each node holds about 90 to 120 MiB|`results/task-1/`, `CLAUDE.md`|
 |Load time|966 s on one device with 2026 trip rows (30 Nov), and 1,307 s across the real devices, aggregates only (2 Dec)|`results/task-1/trip-load-20261130T183107Z.json`, `results/task-1/trip-load-20261202T215942Z.json`|
 
 ## Results
@@ -57,15 +57,20 @@ Every value comes from a committed run report or from a result recorded in `CLAU
 
 ### Application: replayed rush hour
 
-06:00 to 10:00 on Thursday 27 August 2026: 29,401 trip events and 1,111 stations, 2 trucks of 20 bikes per zone, planning every 10 minutes. One device, 30 November (`results/task-5/replay-score-20261130T184134Z.json`).
+The final evaluation replays 20 windows of real 2026 trips on a separate four-node evaluation cluster on one PC (4 December): 5 August mornings (06:00 to 10:00), 5 afternoons (13:00 to 19:00, 3 of them event days) and 10 nights (19:00 to 23:59, 8 fireworks nights). Each zone has 2 trucks of 20 bikes, planning every 10 minutes, with routes of up to 3 moves. Sources: `results/task-5/replay-summary-mornings-20261204T180921Z.json` and its two siblings for the other groups. The single-morning table of 30 November is superseded and its numbers must not be used.
 
-|Policy|Empty station-minutes|Full station-minutes|Failed trips|Bikes moved|
-|-|-|-|-|-|
-|Doing nothing|32,882|4,610|3,772|0|
-|Greedy rules|26,829 (18.4% fewer)|3,879 (15.9% fewer)|3,579 (5.1% fewer)|604|
-|Agents|30,335 (7.7% fewer)|3,860 (16.3% fewer)|3,516 (6.8% fewer)|891|
+|Against doing nothing|Mornings|Afternoons|Nights|
+|-|-|-|-|
+|Fewer failed trips, greedy|2.4%|13.7%|10.6%|
+|Fewer failed trips, BIXI priority|1.6%|11.3%|9.2%|
+|Fewer failed trips, agents|4.1%|13.3%|11.3%|
+|Fewer failed trips, agents with truck loans|5.3%|14.4%|12.7%|
+|Fewer empty station-minutes, greedy|14.4%|21.9%|21.4%|
+|Fewer empty station-minutes, BIXI priority|9.2%|18.1%|18.7%|
+|Fewer empty station-minutes, agents|7.4%|14.8%|13.3%|
+|Fewer empty station-minutes, agents with truck loans|7.8%|14.4%|13.8%|
 
-Limit: the starting bike counts come from a November snapshot, so the counts drift over the replay.
+The agents are not clearly different from greedy on failed trips, and both baselines leave fewer empty minutes. Limit: the starting bike counts come from a November snapshot, so the counts drift over the replay.
 
 ### Distributed features
 
@@ -83,7 +88,7 @@ Limit: the starting bike counts come from a November snapshot, so the counts dri
 |Fault tolerance|Board with 1, then 2 nodes down|1 down stayed at `QUORUM`. With 2 down, 1,117 of 2,227 `QUORUM` reads failed and it switched to `ONE` with the stale marker|One device, 17 Nov|`CLAUDE.md` Task 2|
 |Fault tolerance|Nodes back after restart|`UN` again about 18 s (capture) to 26 s (Cluster View) after restart|One device, 30 Nov|`results/task-4/capture-fault-20261130T171305Z/`|
 |Fault tolerance|Agent container killed|Its 3 zones taken 28.7 s after the kill, within the 30 s lease|One device, 26 Nov|`CLAUDE.md` Task 5|
-|Fault tolerance|Agent zone taken over the tailnet|17.3 s|Tailnet, 2 Dec|`CLAUDE.md` Task 4|
+|Fault tolerance|Zones taken over after an agent is killed|28.7 s|One device, 26 Nov|`CLAUDE.md` Task 5|
 |Fault tolerance|Collector role holder killed|Another node took the role 29 s later and resumed after the last stored snapshot|One device, 27 Nov|`CLAUDE.md` Task 4|
 |Fault tolerance|1 and 2 nodes down on the five-node tailnet ring, and recovery time|Measure at rehearsal|Tailnet|None yet|
 
