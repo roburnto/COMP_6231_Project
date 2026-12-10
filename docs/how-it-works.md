@@ -4,7 +4,7 @@ What the project is, how its parts fit together and what each claim rests on. It
 
 ## What it is
 
-A live dispatch system for BIXI Montréal, the city's bike-share. Some stations run out of bikes and others out of free docks, and a few trucks rebalance them. The system reads every station's state from BIXI's public feed every 10 seconds, forecasts demand from two years of trips, and runs AI dispatch agents that plan truck moves before a station fails.
+A live dispatch system for BIXI Montréal, the city's bike-share. Some stations run out of bikes and others out of free docks, and a few trucks rebalance them. The system reads every station's state from BIXI's public feed every 10 seconds, forecasts demand from two years of trips, and runs dispatch agents that plan truck moves before a station fails.
 
 The agents are the story. The four course features are what keep them running:
 
@@ -15,7 +15,35 @@ The agents are the story. The four course features are what keep them running:
 |Replication|Every row has 3 copies, and reads and writes at `QUORUM` need 2, so a read sees the latest write|
 |Fault tolerance|One node down changes nothing. Two down fail some `QUORUM` reads, so readers fall back to `ONE` and say their data may be stale|
 
-The AI agents are not a fifth feature. They are the application that uses the four, and they put real load on them: their memory, plans, bids and claims all live in the replicated store.
+The dispatch agents are not a fifth feature. They are the application that uses the four, and they put real load on them: their memory, plans, bids and claims all live in the replicated store.
+
+## Terms
+
+The words "agent" and "AI" are easy to blur, so this project uses them in one way.
+
+|Term|Meaning here|
+|-|-|
+|Dispatch agent|An autonomous software process, one per node, in the multi-agent-system sense. It holds leases on zones, plans truck moves with a solver, trades with the other agents by contract net, and keeps all its state in Cassandra. It is not a language model, and its planning needs none|
+|Solver|The min-cost flow planner and the truck router inside a dispatch agent. Plain optimisation, no learning|
+|Forecast model|A LightGBM gradient-boosted model, trained across the Ray workers on trip history, that predicts each station's demand. It is machine learning but not a language model|
+|The model|The hosted language model (Gemini 3.5 Flash Lite through OpenRouter by default, or an optional local one). A dispatch agent may ask it to advise: review a plan, pick a trade winner or a lender, size a bid, choose how early a zone acts on an event, and investigate a suspect station. It never plans alone, and every role has a rule fallback|
+|Model investigation|The one place the model runs a loop of tool calls, which is an LLM agent in the common sense of the word. It checks a suspect station with read-only tools and reports a verdict|
+|AI|Used for the forecast model and the model. The dispatch agents are not called AI agents, because most of what they decide is made by the solver and the rules|
+
+### Everything the model does
+
+The model has six roles and no others live. Each is advice: the solver and the rules write every plan first, and each role has a fallback that runs when the model is off, late, over budget, or gives an answer that fails the schema check. The roles are on by default in the live agents, but only on a node where a hosted model and its key are set. With none set, the rules alone decide. Files are under `dispatch-agents/src/bixi_dispatch_agents/`.
+
+|Role|What the model decides|Rule fallback|Live default|Code|
+|-|-|-|-|-|
+|Plan review|Keeps, drops or reorders the solver's moves for a zone, and writes a reason per move|The solver's order stands, marked `rules`|On, `PLAN_REVIEW`|`services/plan_reviewer.py`, wired in `__main__.py` `_plan_reviewer`|
+|Trade winner|Picks which bid wins a contract-net call, and writes the reason|The nearest bid wins|On whenever a model is set|`services/trade_awards.py`, `services/asker_trade_advisor.py`|
+|Bid sizing|How much of each spare station a zone offers to open calls, with a reason|Offers half of each spare|On, `AGENT_BID_ADVICE=model`|`services/asker_bid_advisor.py`, `services/bid_limits.py`|
+|Truck lender|Which zone lends a truck to a zone whose stations are left unserved, or declines|The rules choose the lender|On, `AGENT_TRUCK_LOANS=model`|`services/asker_loan_advisor.py`, `services/truck_loans.py`|
+|Zone alert|On a known event or a demand surge, how early a zone acts: the risk threshold times 1, 2 or 3|The usual threshold|On, `AGENT_ZONE_ALERTS`|`services/zone_alerts.py`|
+|Station investigation|A loop of read-only tool calls that checks one suspect station and reports a verdict with a reason|The rules report the suspect alone|On, tried in the order of `LLM_ORDER`, hosted first|`services/anomaly_investigator.py`|
+
+The same guardrails wrap all six: a timeout, a schema check on the answer, a per-minute token budget, daily cost caps of $1 per agent and $3 for the cluster, and a breaker that hands every decision to the rules after repeated failures (`services/guarded_chat_model.py`, `services/ai_budget.py`, `services/ai_queue.py`). Only the investigation is a loop of tool calls. The other five are one question with a fixed answer shape, run off the planning loop. Two more files use the model only for evaluation and write nothing live: `services/model_comparison.py` (the model comparison) and `services/anomaly_judge.py` (scoring verdicts against BIXI's own later flags).
 
 ## The pieces on one node
 
