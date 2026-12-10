@@ -17,13 +17,17 @@ repeat
   :Queue a review of the plan\n(model keeps, drops, reorders;\nrules keep the order if it fails);
   if (Read at QUORUM?) then (yes)
     :Borrow a truck if stations\nare left unserved;
-    :Award calls whose bid window passed\n(model picks, else nearest bid);
-    :Bid on other zones' calls;
-    :Post calls for stations still short;
   else (no, marked stale)
-    :No trades or loans;
+    :No loan;
   endif
 repeat while (more zones held?) is (yes) not (no)
+if (Any zone read at QUORUM?) then (yes)
+  :Award calls whose bid window passed\n(model picks, else nearest bid);
+  :Bid on other zones' calls;
+  :Post calls for stations still short;
+else (no)
+  :No trades;
+endif
 stop
 
 @enduml

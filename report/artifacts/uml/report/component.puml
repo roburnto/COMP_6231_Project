@@ -18,6 +18,7 @@ cloud "Hosted language model\n(optional)" as LLM
 actor "Dispatcher" as U
 
 FEED --> COL : poll
+FEED -[hidden]right-> U
 COL --> DB : write snapshots
 DB -- ST : holds a share
 AG --> DB : read state and forecasts,\nwrite plans, leases, tenders
@@ -25,6 +26,6 @@ AG ..> LLM : advice only
 BD --> DB : read
 U --> BD : view
 RAY --> DB : batch jobs\n(train, load)
-CTL ..> AG : start and stop this\nnode's containers
+CTL ..> DB : start and stop\nthis node's containers\n(store, agent, worker)
 
 @enduml

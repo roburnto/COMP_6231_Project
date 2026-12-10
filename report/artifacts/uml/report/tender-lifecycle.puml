@@ -8,6 +8,7 @@ state Open : other zones bid from\ntheir nearest spare station
 Open --> Deciding : bid window passes\n[a bid exists]
 Open --> Expired : TTL ends, no bids
 state Deciding : the model picks a bid;\nif late or declined,\nthe nearest bid wins
+Deciding --> Expired : TTL ends first
 Deciding --> Awarded : award transaction\n[still unawarded]
 state Awarded : both zones store\nthe move
 Awarded --> [*]

@@ -38,7 +38,7 @@ The store in our build is Apache Cassandra, the batch compute is Ray, and the mo
 
 ## Components
 
-Every node runs the same components, defined once. There is no master and no separate service host. Components never call each other. They share tables in the replicated store, which is also the agents' memory.
+Every node runs the same components, defined once. There is no master and no separate service host. The data components never call each other. They share tables in the replicated store, which is also the agents' memory.
 
 ![Components of one node](../report/artifacts/out/report/component.svg)
 
@@ -99,7 +99,7 @@ Two sources feed the cluster: the trip history, processed once in batch, and the
 
 Three things in the system have a life cycle. Each is a UML state machine.
 
-A node moves between joining, normal, leaving, down and recovering. A leave is allowed only when every node is up and at least 3 would remain, and no stop is allowed while a node joins or leaves.
+A node moves between joining, normal, leaving, down and recovering. A leave is allowed only when every node is up and at least 3 would remain, and no store stop is allowed while a node joins or leaves.
 
 ![Node life cycle](../report/artifacts/out/report/node-lifecycle.svg)
 

@@ -22,7 +22,7 @@ note right of Down
   Readers fall back to ONE.
 end note
 note left of Leaving
-  No stop is allowed while
+  No store stop is allowed while
   a node joins or leaves.
 end note
 
