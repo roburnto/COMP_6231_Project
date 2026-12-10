@@ -63,7 +63,7 @@ Each claim rests on one of three kinds of evidence.
 
 \section{How the system works}
 
-Every node runs the same stack: Cassandra, a dispatch agent, a dispatch board, a standby collector, a Ray worker and a Tailscale sidecar (Figure~\ref{fig:deployment}). Cassandra holds all shared state, so an agent keeps nothing that is lost when its container dies.
+Every node runs the same stack: Cassandra, a dispatch agent, a dispatch board, a standby collector, a Ray worker and an overlay-network sidecar (Figure~\ref{fig:deployment}). Cassandra holds all shared state, so an agent keeps nothing that is lost when its container dies.
 
 \begin{figure}[!htbp]
   \centering
@@ -157,7 +157,7 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
   \item[Chosen.] One node definition, \code{cluster/node.yml}, run once per node, on any machine (Figure~\ref{fig:scaling}).
   \item[Alternative.] Special machines for special roles, such as a model host or a service host.
   \item[Why not the alternative.] A special machine is a single point of failure and cannot be scaled by adding another. With identical nodes, scaling out means starting one more, and any node can leave.
-  \item[Evidence.] Measured: on one device, a fifth node joined in about 108\,s, streaming about 120\,MiB in 19\,s, and each node's share fell from about 75\% to 60\%. Leaving took 72\,s. On real devices over Tailscale, at home, node 2 joined in about 70\,s.
+  \item[Evidence.] Measured: on one device, a fifth node joined in about 108\,s, streaming about 120\,MiB in 19\,s, and each node's share fell from about 75\% to 60\%. Leaving took 72\,s. On real devices over the overlay network, at home, node 2 joined in about 70\,s.
 \end{decision}
 
 \begin{figure}[!htbp]
@@ -184,8 +184,8 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
   \item[Limits.] Distances are straight lines, so some awarded moves cross the river.
 \end{decision}
 
-\begin{decision}{Nodes on a Tailscale overlay}
-  \item[Chosen.] Each node joins the tailnet through its own sidecar (\sref{cluster/tailnet.yml}).
+\begin{decision}{Nodes on an overlay network}
+  \item[Chosen.] Each node joins a private overlay network through its own sidecar (\sref{cluster/tailnet.yml}).
   \item[Alternative.] The plain LAN, or router port-forwards.
   \item[Why not the alternative.] The demo spans home and school networks, and school Wi-Fi may block traffic between devices. Two nodes on one machine also need their own addresses. Port-forwards would expose the nodes to the internet.
   \item[Evidence.] Measured: three nodes \code{UN} on real devices at home.
@@ -234,7 +234,7 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
   \item[Alternatives.] A failure detector that reassigns a dead agent's work, or plain writes without a transaction.
   \item[Why not the alternatives.] A plain write lets two agents claim the same zone at once, both believing they won. A failure detector can be decentralized, as Cassandra's gossip is, but it only says that a node looks dead. Reassigning its work still needs a safe way to make sure only one agent takes it, even if the detector was wrong and the old holder is alive. That is the lease's job: the holder must renew before the TTL ends, and Paxos lets only one claim win. Without a quorum no one can claim, which chooses safety over availability.
   \item[Published.] Leases~\cite{leases} and Paxos~\cite{paxos}.
-  \item[Evidence.] Measured. After \code{docker kill} of an agent, the others took its zones 28.7\,s later, within the 30\,s TTL. On real devices over Tailscale, at home, a zone moved to another node's agent in 17.3\,s. With two Cassandra nodes stopped, no one could claim a zone, so no two agents could plan the same zone, and all 9 zones were held again 4\,s after both nodes were back.
+  \item[Evidence.] Measured. After \code{docker kill} of an agent, the others took its zones 28.7\,s later, within the 30\,s TTL. On real devices at home, a zone moved to another node's agent in 17.3\,s after a node joined, which is a rebalance and not a takeover. With two Cassandra nodes stopped, no one could claim a zone, so no two agents could plan the same zone, and all 9 zones were held again 4\,s after both nodes were back.
 \end{decision}
 
 \begin{figure}[!htbp]
