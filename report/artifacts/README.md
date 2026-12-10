@@ -21,6 +21,12 @@ The figures are UML, written in PlantUML like `progress/diagrams/`. They come in
 |`uml/report/replication-read.puml`|Sequence|Feature 3. A `QUORUM` read: a data read, a digest read, and read repair. Falls back to `ONE` with fewer than 2 replicas up|One column|
 |`uml/report/fault-tolerance.puml`|State machine|Feature 4. A reader moves between `QUORUM` and `ONE` (stale output), and a lease moves between free and held|One column|
 |`uml/report/lease-failover.puml`|Sequence|How agents coordinate: a lease claimed by a lightweight transaction (Paxos), renewed, then taken over after its holder dies|One column|
+|`uml/report/component.puml`|Component|The components of one node and what they read and write|Two columns|
+|`uml/report/node-lifecycle.puml`|State machine|A node: joining, normal, leaving, down, recovering|One column|
+|`uml/report/zone-lease.puml`|State machine|A dispatch agent (idle, planning, stopped) and the lease on a zone (free, held, expiring)|One column|
+|`uml/report/tender-lifecycle.puml`|State machine|A call between zones: open, deciding, awarded or expired|One column|
+|`uml/report/agent-cycle.puml`|Activity|One planning cycle of a dispatch agent, with the model's advice and the rule fallbacks|Two columns|
+|`uml/report/contract-net.puml`|Sequence|Call, bid, model pick or nearest bid, and a single award|One column|
 |`uml/slides/our-cluster.puml`|Deployment|Our five nodes: three in Docker Desktop on the PC (node 5 starts in the ring and leaves live), one in a Debian VM on the Proxmox server and one on the laptop, all on one Tailscale tailnet|Slides only|
 
 All figures share `uml/style.iuml`: plain UML notation, size 13 text, no colour, and standard stereotypes (`<<device>>`, `<<executionEnvironment>>`, `<<container>>` artifacts). They are laid out by Graphviz, which ships in the renderer image, so render them through `report/docker-compose.yml` rather than a local PlantUML. Message labels sit next to their sender, so they stay off other lifelines. `check.sh` prints the size each report figure's text prints at in PVLDB's one-column (241 pt) and two-column (506 pt) widths. Every figure prints at 7.2 pt or more at its planned width.

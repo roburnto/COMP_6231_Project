@@ -1,19 +1,21 @@
 # How the project works
 
-What the project is, how its parts fit together and what each claim rests on. It is the one place to read before the talk, the demo or the report. It does not repeat the wording for AI use (`docs/ai-usage.md`), the reasoning and evidence behind each choice (`report/design-decisions/design-decisions.tex`), the tasks and measurements (`CLAUDE.md`) or the commands to run things (`README.md`). Every diagram is Mermaid.
+What the system is and how its parts fit together, described for any number of identical nodes. It is the one place to read before the talk, the demo or the report. Our own setup is in one short section near the end. It does not repeat the wording for AI use (`docs/ai-usage.md`), the reasoning and evidence behind each choice (`report/design-decisions/design-decisions.tex`), the tasks and measurements (`CLAUDE.md`) or the commands to run things (`README.md`).
+
+Every figure here is a UML diagram kept as PlantUML source in `report/artifacts/uml/report/` and rendered to `report/artifacts/out/report/` (SVG and EPS) and `report/artifacts/out/slides/` (PNG). The report, the deck and this document all use those same files. They name no machine, vendor or network product.
 
 ## What it is
 
-A live dispatch system for BIXI Montréal, the city's bike-share. Some stations run out of bikes and others out of free docks, and a few trucks rebalance them. The system reads every station's state from BIXI's public feed every 10 seconds, forecasts demand from two years of trips, and runs dispatch agents that plan truck moves before a station fails.
+A live dispatch system for a city bike-share. Some stations run out of bikes and others out of free docks, and a few trucks rebalance them. The system reads every station's state from a public feed every 10 seconds, forecasts demand from two years of trips, and runs dispatch agents that plan truck moves before a station fails.
 
-The agents are the story. The four course features are what keep them running:
+The agents are the story. Four distributed-systems features keep them running:
 
-|Feature|What it means here|
-|-|-|
-|Sharding|Cassandra hashes each key, such as a station and a day, to a place on a ring, so different keys live on different sets of nodes|
-|Horizontal scaling|A node joins or leaves the running ring, and every other node's share of the data changes|
-|Replication|Every row has 3 copies, and reads and writes at `QUORUM` need 2, so a read sees the latest write|
-|Fault tolerance|One node down changes nothing. Two down fail some `QUORUM` reads, so readers fall back to `ONE` and say their data may be stale|
+|Feature|What it means|Figure|
+|-|-|-|
+|Sharding|Each key, such as a station and a day, is hashed to a place on a ring, so different keys live on different sets of nodes|`sharding`|
+|Horizontal scaling|A node joins or leaves the running cluster, and every other node's share of the data changes|`scaling`, `node-lifecycle`|
+|Replication|Every row has 3 copies, and reads and writes at quorum need 2, so a read sees the latest write|`replication-write`, `replication-read`|
+|Fault tolerance|One node down changes nothing. Two down fail some quorum reads, so readers fall back to a single replica and say their data may be stale|`fault-tolerance`, `lease-failover`|
 
 The dispatch agents are not a fifth feature. They are the application that uses the four, and they put real load on them: their memory, plans, bids and claims all live in the replicated store.
 
@@ -23,12 +25,107 @@ The words "agent" and "AI" are easy to blur, so this project uses them in one wa
 
 |Term|Meaning here|
 |-|-|
-|Dispatch agent|An autonomous software process, one per node, in the multi-agent-system sense. It holds leases on zones, plans truck moves with a solver, trades with the other agents by contract net, and keeps all its state in Cassandra. It is not a language model, and its planning needs none|
+|Dispatch agent|An autonomous software process, one per node, in the multi-agent-system sense. It holds leases on zones, plans truck moves with a solver, trades with the other agents by contract net, and keeps all its state in the replicated store. It is not a language model, and its planning needs none|
 |Solver|The min-cost flow planner and the truck router inside a dispatch agent. Plain optimisation, no learning|
-|Forecast model|A LightGBM gradient-boosted model, trained across the Ray workers on trip history, that predicts each station's demand. It is machine learning but not a language model|
-|The model|The hosted language model (Gemini 3.5 Flash Lite through OpenRouter by default, or an optional local one). A dispatch agent may ask it to advise: review a plan, pick a trade winner or a lender, size a bid, choose how early a zone acts on an event, and investigate a suspect station. It never plans alone, and every role has a rule fallback|
+|Forecast model|A gradient-boosted model, trained in parallel on trip history, that predicts each station's demand. It is machine learning but not a language model|
+|The model|The hosted language model, or an optional local one. A dispatch agent may ask it to advise. It never plans alone, and every role it has falls back to a rule|
 |Model investigation|The one place the model runs a loop of tool calls, which is an LLM agent in the common sense of the word. It checks a suspect station with read-only tools and reports a verdict|
-|AI|Used for the forecast model and the model. The dispatch agents are not called AI agents, because most of what they decide is made by the solver and the rules|
+|AI|The forecast model and the model. The dispatch agents are not called AI agents, because most of what they decide is made by the solver and the rules|
+|Lease|A claim on a zone, a suspect station or a role, held with a timer and renewed each cycle|
+|Quorum, one|The two read and write levels. Quorum needs 2 of the 3 copies. One needs a single copy and may be stale|
+
+The store in our build is Apache Cassandra, the batch compute is Ray, and the model is reached through an OpenAI-compatible API. Nothing in the design depends on those names.
+
+## Components
+
+Every node runs the same components, defined once. There is no master and no separate service host. Components never call each other. They share tables in the replicated store, which is also the agents' memory.
+
+![Components of one node](../report/artifacts/out/report/component.svg)
+
+Services are roles that each node announces in a registry table, placed by what they need:
+
+|Role|Placement|Why|
+|-|-|-|
+|Store node, compute worker, board|Active on every node|Peer to peer, or read only, so any node's address works|
+|Zones and anomaly suspects|One lease each, spread over every agent|No planning master, and a dead agent loses only its share|
+|Feed collector|One elected holder, a standby on every node|Two pollers would write every snapshot twice|
+|Schema init and compute head|Pinned to one node, no election|Known limit: the head has no failover, but nothing live uses it|
+
+Application code reads only the store's contact points, the compute head's address and the data directory, so it never knows whether the nodes share a machine.
+
+![Deployment: hosts, container engines and nodes](../report/artifacts/out/report/deployment.svg)
+
+## Data and how it flows
+
+Two sources feed the cluster: the trip history, processed once in batch, and the live feed, polled all the time.
+
+![Batch pipeline for trip history](../report/artifacts/out/report/ingestion.svg)
+
+- The pipeline splits each trip file at line boundaries, cleans rows, adds IDs and durations, matches trip endpoints to stations by name and then within 100 m, and writes final counts once, so a rerun cannot double count. It matched 95.7% of 2026 and 90.9% of 2025 endpoints.
+- The forecast model trains across the compute workers on the hourly counts and demand, and writes a forecast per station and hour.
+- The elected collector writes each poll of the live feed. The board and the agents read the latest state and the forecast for each station, and the agents write plans, leases, tenders and anomalies back.
+- The ring holds only the aggregates (hourly counts, demand, station-pair flows, forecasts), not the raw trip rows, which keeps each node near 90 to 120 MiB. The replay evaluation needs the trip rows, so it loads them on its own cluster.
+- On a one-device check on 13 November, the forecast beat the weekday-and-hour average on August 2026: MAE 1.466 against 1.550 for departures and 1.439 against 1.534 for arrivals. Forecasts exist only for the hours the last run covered, so they are retrained before a demo.
+
+## The four features
+
+### Sharding and horizontal scaling
+
+- A row's partition key is hashed to a token. The node that owns the token holds the row, and the next two nodes on the ring hold the other two copies. Any node can coordinate a request.
+- With N nodes, each holds about 3/N of the data: 60% with five, 75% with four.
+- A node that joins takes token ranges and streams their data from the current owners. A node that leaves streams its ranges to their new owners. Nothing else restarts.
+- The agents shard their work the same way. Each zone and each anomaly suspect has its own lease, so the work spreads over the agents with no master. A joining node's agent starts with the node and claims a fair share of zones.
+
+![Sharding](../report/artifacts/out/report/sharding.svg)
+
+![Scaling out and in](../report/artifacts/out/report/scaling.svg)
+
+### Replication and fault tolerance
+
+- Every row has 3 copies. A write goes to all three and succeeds on 2 acknowledgements, and a read asks 2. Since 2 + 2 > 3, a quorum read overlaps the last quorum write.
+- A replica that is down gets a hint, and replays the writes it missed when it returns.
+- With one node down, every key still has 2 copies, so quorum holds and nothing visible changes. With two of four nodes down, a key loses 2 copies about half the time, so some reads fail: 1,117 of 2,227 on the one-device cluster. The board then reads a single replica and marks its output stale, and the agents label their plans stale and stop trading.
+- A lease claim is a Paxos lightweight transaction, so without quorum nobody can claim. A zone may go unplanned for a while but is never planned by two agents, which favours safety over availability. That is why the demo kills an agent while only one node is down.
+
+![Quorum write](../report/artifacts/out/report/replication-write.svg)
+
+![Quorum read](../report/artifacts/out/report/replication-read.svg)
+
+![Readers and leases under failure](../report/artifacts/out/report/fault-tolerance.svg)
+
+![Lease claim, renewal and takeover](../report/artifacts/out/report/lease-failover.svg)
+
+## State machines
+
+Three things in the system have a life cycle. Each is a UML state machine.
+
+A node moves between joining, normal, leaving, down and recovering. A leave is allowed only when every node is up and at least 3 would remain, and no stop is allowed while a node joins or leaves.
+
+![Node life cycle](../report/artifacts/out/report/node-lifecycle.svg)
+
+An agent plans while it holds leases, and a lease is free, held or expiring. A dead agent stops renewing, its lease counts down for the 30 s timer and is free again, and another agent claims it.
+
+![Agent and zone lease](../report/artifacts/out/report/zone-lease.svg)
+
+A call for a move between zones is open, deciding, then awarded or expired.
+
+![Call between zones](../report/artifacts/out/report/tender-lifecycle.svg)
+
+Readers have two states too, quorum and one, shown in the fault-tolerance figure above.
+
+## How the agents work
+
+Each agent holds some of the nine zones, which are groups of city districts. Every 10 seconds it runs one cycle on the zones it holds. The plan is stored before any model is asked, so the model can only refine a plan that already exists.
+
+![One planning cycle](../report/artifacts/out/report/agent-cycle.svg)
+
+- Planning never depends on the model, and nothing waits for it. Every model role has a rule fallback.
+- Zones trade by contract net, with no coordinator: a call, bids, then an award. The model chooses which bid wins and writes a reason, and the nearest bid wins when it does not answer. The award is a lightweight transaction, which is Paxos, so it only guarantees that one award succeeds. The model does not do that.
+- Zones also lend trucks for an hour, claimed by a lightweight transaction, and act on events and demand surges. These and truck chaining (up to 3 stops per truck) are on by default live.
+- The anomaly part takes up to 3 suspect stations per cycle, one lease each. A model investigates each with read-only tools and writes a verdict. With no model it reports the rules' verdict alone.
+- Every model call has a timeout, a schema check, a token budget, daily cost caps of $1 per agent and $3 per cluster, and a breaker that hands decisions to the rules after repeated failures.
+
+![Contract net between two zones](../report/artifacts/out/report/contract-net.svg)
 
 ### Everything the model does
 
@@ -43,178 +140,11 @@ The model has six roles and no others live. Each is advice: the solver and the r
 |Zone alert|On a known event or a demand surge, how early a zone acts: the risk threshold times 1, 2 or 3|The usual threshold|On, `AGENT_ZONE_ALERTS`|`services/zone_alerts.py`|
 |Station investigation|A loop of read-only tool calls that checks one suspect station and reports a verdict with a reason|The rules report the suspect alone|On, tried in the order of `LLM_ORDER`, hosted first|`services/anomaly_investigator.py`|
 
-The same guardrails wrap all six: a timeout, a schema check on the answer, a per-minute token budget, daily cost caps of $1 per agent and $3 for the cluster, and a breaker that hands every decision to the rules after repeated failures (`services/guarded_chat_model.py`, `services/ai_budget.py`, `services/ai_queue.py`). Only the investigation is a loop of tool calls. The other five are one question with a fixed answer shape, run off the planning loop. Two more files use the model only for evaluation and write nothing live: `services/model_comparison.py` (the model comparison) and `services/anomaly_judge.py` (scoring verdicts against BIXI's own later flags).
-
-## The pieces on one node
-
-Every node runs the same containers, defined once in `cluster/node.yml`. There is no master and no separate service host.
-
-```mermaid
-flowchart LR
-    subgraph NODE["One node (same on every node)"]
-        CAS[("Cassandra<br/>one ring, 3 copies")]
-        COL["Collector<br/>polls the feeds<br/>only the elected one is active"]
-        AGT["Dispatch agent<br/>claims zones and suspects"]
-        BRD["Dispatch board<br/>/, /cluster, /agents, /demo"]
-        RAY["Ray worker<br/>batch jobs"]
-        CTL["Node control<br/>demo buttons, optional"]
-    end
-    GBFS(["Station data feeds"])
-    LLM(["Hosted model API"])
-    GBFS --> COL
-    COL -- "writes at QUORUM" --> CAS
-    AGT <-- "reads and writes at QUORUM" --> CAS
-    BRD -- "reads at QUORUM, else ONE" --> CAS
-    AGT -. "reviews, picks, explains" .-> LLM
-    CTL -. "starts and stops this node's containers" .-> CAS
-    RAY -. "batch jobs write aggregates" .-> CAS
-```
-
-Services are roles that announce themselves in `node_registry` and are placed by what they need:
-
-|Role|Placement|Why|
-|-|-|-|
-|Cassandra, Ray workers, boards|Active on every node|Peer to peer, or read only, so any node's address works|
-|Zones and anomaly suspects|One lease each, spread over every agent|No planning master, and a dead agent loses only its share|
-|Collector (`role:collector`)|One elected holder, a standby on every node|Two pollers would write every snapshot twice|
-|Schema init and Ray head|Pinned to one node, no election|Known limit: the head has no failover, but nothing live uses Ray|
-
-The code reads only `CASSANDRA_CONTACT_POINTS`, `RAY_ADDRESS` and `TRIP_DATA_DIR`, so it never knows whether the nodes share a machine.
-
-## Where it runs
-
-The demo on 14 December runs five nodes on three machines: nodes 1, 2 and 5 in Docker Desktop on the PC, node 3 in a VM on the Proxmox server, and node 4 in Docker on the laptop. An overlay network (Tailscale) joins them, and each node has its own address through a sidecar.
-
-```mermaid
-flowchart TB
-    subgraph A["Host A: container engine"]
-        N1["Node 1<br/>seed, Ray head"]
-        N2["Node 2"]
-        N5["Node 5<br/>offers Join and Leave"]
-    end
-    subgraph B["Host B: container engine"]
-        N4["Node 4"]
-    end
-    subgraph C["Host C: VM with a container engine"]
-        N3["Node 3"]
-    end
-    NET{{"Overlay network, one address per node"}}
-    N1 --- NET
-    N2 --- NET
-    N5 --- NET
-    N3 --- NET
-    N4 --- NET
-```
-
-All five are in the ring before the talk. Node 5 leaves live during the demo and node 3 stays in. Which node leaves does not matter to the design: the node that offers Leave is the one started with `CONTROL_ALLOW_LEAVE=true`, which is node 5 in our deployment.
-
-## Data and how it flows
-
-Two sources feed the cluster. The tables are all in `cassandra/schema.cql`, and the keyspace has replication factor 3.
-
-```mermaid
-flowchart LR
-    CSV["2 trip CSVs<br/>4.66 GB, 23.75 M trips"] --> PIPE["Ray pipeline<br/>map per chunk, reduce per station group"]
-    PIPE --> AGG[("Aggregates<br/>hourly counts and demand<br/>station-pair flows")]
-    AGG --> FC["Forecasting<br/>LightGBM trained across the Ray workers"]
-    FC --> FT[("station_demand_forecast")]
-    FEED["5 GBFS feeds<br/>every 10 s"] --> COLL["Elected collector"]
-    COLL --> LIVE[("station_status_latest<br/>station_status_history")]
-    LIVE --> BOARD["Board: stations at risk"]
-    FT --> BOARD
-    LIVE --> AG["Agents"]
-    FT --> AG
-    AGG --> AG
-    AG --> MEM[("Agents' shared memory<br/>dispatch_plans, dispatch_tenders<br/>agent_leases, station_anomalies<br/>truck_loans, agent_ai_metrics")]
-    MEM --> BOARD
-```
-
-- The pipeline splits each CSV at line boundaries, cleans rows, adds IDs and durations, matches trip endpoints to stations by name and then within 100 m, and writes final counts once, so a rerun cannot double count. It matched 95.7% of 2026 and 90.9% of 2025 endpoints.
-- The ring holds only the aggregates (hourly counts, demand, station-pair flows, forecasts), not the raw trip rows, which keeps each node near 90 to 120 MiB. The replay needs the trip rows, so evaluation runs load them on their own cluster, and the tailnet ring does not hold them.
-- On a one-device check on 13 November, the forecast model beat the weekday-and-hour average on August 2026: MAE 1.466 against 1.550 for departures and 1.439 against 1.534 for arrivals. Forecasts exist only for the hours the last forecasting run covered, so they are retrained before a demo.
-- The live feed lists only the stations BIXI keeps in winter, so the December map shows fewer than the 1,113 of the full season.
-
-## How the four features work
-
-Sharding and scaling:
-
-- A row's partition key is hashed to a token. The node that owns the token holds the row, and the next two nodes on the ring hold the other two copies. Any node can coordinate a request.
-- With N nodes, each holds about 3/N of the data: 60% with five, 75% with four. A node that joins takes token ranges and streams their data from the current owners, and a node that leaves streams its ranges to their new owners. Nothing else restarts.
-- The agents shard their work the same way. Each zone and each anomaly suspect has its own lease, so the work spreads over the agents with no master.
-
-Replication and fault tolerance:
-
-```mermaid
-stateDiagram-v2
-    direction LR
-    state "Reader" as R {
-        [*] --> Q
-        Q: QUORUM, fresh data
-        O: ONE, marked stale, no trades
-        Q --> O: a QUORUM read fails (fewer than 2 replicas)
-        O --> Q: a QUORUM read works again
-    }
-    state "Zone lease" as L {
-        [*] --> Free
-        Free --> Held: claim by lightweight transaction (needs quorum)
-        Held --> Held: renewed every cycle
-        Held --> Free: TTL of 30 s runs out
-    }
-```
-
-- Every row has 3 copies. A write goes to all three and succeeds on 2 acknowledgements, and a read asks 2. Since 2 + 2 > 3, a `QUORUM` read overlaps the last `QUORUM` write.
-- With one node down, every key still has 2 copies, so `QUORUM` holds and nothing visible changes. With two of four nodes down, a key loses 2 copies half the time, so some reads fail: 1,117 of 2,227 on the one-device cluster. The board then reads at `ONE` and marks its output stale, and the agents label their plans stale and stop trading.
-- A lease claim is a Paxos lightweight transaction, so without quorum nobody can claim. A zone may go unplanned for a while but is never planned by two agents, which favours safety over availability. That is why the demo kills an agent while only one node is down.
-- When nodes return, Cassandra replays the writes they missed (hinted handoff) and readers go back to `QUORUM`. The demo checks that the updates written during the outage are present.
-
-## How the agents work
-
-Each agent holds some of the nine zones, which are groups of arrondissements. Every 10 seconds it runs this cycle on the zones it holds. The plan is stored before any model is asked, so the model can only refine a plan that already exists.
-
-```mermaid
-flowchart TD
-    A["Read status and forecast<br/>at QUORUM, else ONE marked stale"] --> B["Solver plans truck moves<br/>min-cost flow, within truck capacity"]
-    B --> C["Router gives moves to trucks<br/>up to 3 chained stops per truck"]
-    C --> D["Store the plan at QUORUM"]
-    D --> E{"Model answers<br/>in time?"}
-    E -- yes --> F["Keep, drop or reorder moves<br/>with a reason for each"]
-    E -- "no, late or cost cap hit" --> G["Solver's order stands"]
-    D --> H["Zone still short: post a call"]
-    H --> I["Other zones bid from a spare station"]
-    I --> J{"Model picks a bid<br/>in time?"}
-    J -- yes --> K["Model's pick, with a reason"]
-    J -- no --> L["Nearest bid wins"]
-    K --> M["Award by lightweight transaction"]
-    L --> M
-```
-
-- Planning never depends on the model, and nothing waits for it. Every model role has a rule fallback.
-- Zones trade by contract net, with no coordinator, through `dispatch_tenders`: a call, bids, then an award. The model chooses which bid wins and writes a reason, and the nearest bid wins when it does not answer. The award is a lightweight transaction (`IF posted_by = ? AND awarded_to = null`), which is Paxos, so it only guarantees that one award succeeds, and the model does not do that.
-- Zones also lend trucks for an hour, claimed by a lightweight transaction in `truck_loans`, and act on events and demand surges as zone anomalies. These and truck chaining are on by default live.
-- The anomaly agent takes up to 3 suspect stations per cycle, one lease each. A model investigates each with read-only tools and writes a verdict to `station_anomalies`. With no model it reports the rules' verdict alone.
-- Every model call has a timeout, a schema check, a token budget, daily cost caps of $1 per agent and $3 per cluster, and a breaker. The default model is Gemini 3.5 Flash Lite through OpenRouter, and a local model through Ollama is optional.
-
-```mermaid
-sequenceDiagram
-    participant Z1 as Zone A agent
-    participant T as dispatch_tenders (Cassandra)
-    participant Z2 as Zone B agent
-    participant M as Model
-    Z1->>T: post call for a station still short
-    Z2->>T: bid from a spare station
-    Z1->>M: bids, pick one with a reason
-    alt answers in time
-        M-->>Z1: chosen bid and reason
-    else fails, late or capped
-        Z1->>Z1: nearest bid
-    end
-    Z1->>T: award, IF awarded_to = null
-    T-->>Z2: both zones store the move
-```
+The same guardrails wrap all six (`services/guarded_chat_model.py`, `services/ai_budget.py`, `services/ai_queue.py`). Only the investigation is a loop of tool calls. The other five are one question with a fixed answer shape, run off the planning loop. Two more files use the model only for evaluation and write nothing live: `services/model_comparison.py` and `services/anomaly_judge.py`.
 
 ## What the results show
 
-The numbers come from replays of real trips on a separate four-node evaluation cluster on one PC, not from the five-node ring. `docs/ai-usage.md` has the wording to use, and `report/design-decisions/design-decisions.tex` has the evidence.
+The numbers come from replays of real trips on a separate four-node evaluation cluster, not from the demo cluster. `docs/ai-usage.md` has the wording to use, and `report/design-decisions/design-decisions.tex` has the evidence.
 
 |Over 20 replayed windows, against doing nothing|Fewer failed trips|
 |-|-|
@@ -224,27 +154,29 @@ The numbers come from replays of real trips on a separate four-node evaluation c
 
 - The agents are not clearly different from a greedy rule on failed trips, since the paired 95% interval includes zero in every group. They beat an emulation of BIXI's own priority rule on mornings and nights, but not clearly on afternoons.
 - Both baselines leave fewer empty-station minutes than the agents in every group. Truck loans decided by rules are the one addition that cut failed trips in every group, narrowly on afternoons.
-- The model ran without a failure, but its effect on outcomes is too small to measure with the windows we ran: about 1% fewer failed trips over 3 mornings. The cost cap cut the later model windows to rules.
+- The model's requests did not fail, but its effect on outcomes is too small to measure with the windows we ran: about 1% fewer failed trips over 3 mornings. The cost cap cut the later model windows to rules.
 - Replays start from a November snapshot and drift, because trips do not record starting bike counts or truck moves.
 - The 6.8% figure from the 30 November single-morning run is out of date and must not be used.
 
-Not yet run on the real ring: the agents' newest features (chained routes, zone anomalies, truck loans, model bids), the leave under load, and the time of each demo step.
+Not yet run on the real multi-device cluster: the agents' newest features (chained routes, zone anomalies, truck loans, model bids), the leave under load, and the time of each demo step.
 
-## The demo in one view
+## Our setup
 
-The demo at `/demo` has five buttons: the agents, sharding, horizontal scaling, replication and fault tolerance. The leave runs under everything else, so it starts first.
+The demo on 14 December runs five nodes on three machines, joined by a private overlay network. Nodes 1, 2 and 5 run in Docker Desktop on one PC, node 3 in a VM on a home server, and node 4 in Docker on a laptop at school. Node 1 is the seed and runs the compute head. Node 5 offers Join and Leave because it is started with `CONTROL_ALLOW_LEAVE=true`. All five are in the ring before the talk, so nothing joins during it, and node 5 leaves live.
+
+The demo console at `/demo` has five buttons: the agents, sharding, horizontal scaling, replication and fault tolerance. The leave runs under everything else, so it starts first.
 
 |Time|Step|What happens|
 |-|-|-|
-|0:00|Leave|Press Leave the cluster on node 5. It streams its data out in about 100 s|
+|0:00|Leave|Press Leave the cluster on node 5. It streams its data out in about 100 s, not yet timed on this network|
 |0:15|The agents|The map, truck moves and one move's reason|
 |0:50|Sharding|Two station-days land on two different sets of 3 nodes|
 |1:40|Horizontal scaling|Node 5 has left or is leaving, and the other shares grow from 60% to 75%|
-|2:10|Replication|`QUORUM` reads and failures counted over the last minute, and why a read sees the latest write|
+|2:10|Replication|Quorum reads and failures counted over the last minute, and why a read sees the latest write|
 |2:50|Fault tolerance|Stop one node, kill an agent, stop a second node, then restart in reverse|
 |4:30|Recap|One line per feature on the same screen|
 
-Node control refuses a stop while a node joins or leaves, a leave unless every node is up and 3 would remain, and any stop of the seed node's Cassandra or Ray worker. It also keeps at least 2 Cassandra nodes up unless overridden, and the stops in the fault-tolerance step wait until the leave has finished.
+Node control refuses a stop while a node joins or leaves, a leave unless every node is up and 3 would remain, and any stop of the seed node's store or compute worker. It also keeps at least 2 store nodes up unless overridden, and the stops in the fault-tolerance step wait until the leave has finished. The live feed lists only the stations BIXI keeps in winter, so the December map shows fewer than the 1,113 of the full season.
 
 ## Where to look
 
@@ -258,3 +190,23 @@ Node control refuses a stop while a node joins or leaves, a leave unless every n
 |The node definition|`cluster/node.yml`|
 |Agents' code|`dispatch-agents/`|
 |Run reports|`results/`|
+
+### Figure files
+
+All sources are PlantUML in `report/artifacts/uml/report/<name>.puml`, rendered with `docker compose -f report/docker-compose.yml run --rm report-uml-renderer`.
+
+|Name|UML type|Shows|
+|-|-|-|
+|`component`|Component|The components of one node and what they read and write|
+|`deployment`|Deployment|Hosts, container engines, optional VM, nodes|
+|`ingestion`|Activity|The batch pipeline for trip history|
+|`sharding`|Sequence|A key hashed to its three nodes|
+|`scaling`|Sequence|A node joining and leaving|
+|`replication-write`, `replication-read`|Sequence|Quorum write with a hint, quorum read with repair|
+|`fault-tolerance`|State machine|Reader at quorum or one, lease free or held|
+|`lease-failover`|Sequence|Claim, renewal and takeover after a holder dies|
+|`node-lifecycle`|State machine|Joining, normal, leaving, down, recovering|
+|`zone-lease`|State machine|Dispatch agent states and the lease on a zone|
+|`tender-lifecycle`|State machine|A call between zones from open to awarded|
+|`agent-cycle`|Activity|One planning cycle of a dispatch agent|
+|`contract-net`|Sequence|Call, bid, model pick or nearest bid, award|

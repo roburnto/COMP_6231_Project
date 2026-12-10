@@ -1,0 +1,23 @@
+@startuml agent-cycle
+' UML activity diagram of one planning cycle of a dispatch agent, for a zone it holds.
+!include ../style.iuml
+
+start
+:Read station state and forecasts\n(QUORUM, else ONE and mark stale);
+:Solve moves with min-cost flow\nand route them onto trucks;
+:Store the plan;
+fork
+  :Model reviews the plan\n(keep, drop, reorder)\nor rules keep the order;
+fork again
+  :Post calls for stations\nstill short;
+  :Bid on other zones' calls;
+  :Award each call:\nthe model picks, else nearest bid;
+fork again
+  :Borrow a truck if stations\nare left unserved;
+fork again
+  :Check events and demand surges,\nthe model sets how early to act;
+end fork
+:Renew leases;
+stop
+
+@enduml

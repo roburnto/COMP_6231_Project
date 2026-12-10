@@ -1,0 +1,29 @@
+@startuml node-lifecycle
+' UML state machine of a data node and its agent as the cluster changes size or loses members.
+!include ../style.iuml
+top to bottom direction
+
+[*] --> Joining : start with the\nsame node definition
+state Joining : learns the ring by gossip,\nstreams its token ranges in
+Joining --> Normal : streaming done
+state Normal : serves reads and writes,\nagent holds leases
+Normal --> Leaving : leave requested\n[all nodes up, 3 or more would remain]
+state Leaving : streams its ranges out,\nagent releases leases
+Leaving --> [*] : data handed over
+Normal --> Down : crash or stop
+state Down : peers store hints,\nits leases expire
+Down --> Recovering : restart
+state Recovering : replays missed writes
+Recovering --> Normal : caught up
+
+note right of Down
+  With 2 of 3 replicas of a key down,
+  QUORUM fails for that key.
+  Readers fall back to ONE.
+end note
+note left of Leaving
+  No stop is allowed while
+  a node joins or leaves.
+end note
+
+@enduml
