@@ -31,8 +31,8 @@ flowchart LR
         RAY["Ray worker<br/>batch jobs"]
         CTL["Node control<br/>demo buttons, optional"]
     end
-    GBFS(["BIXI GBFS feeds"])
-    LLM(["Hosted model<br/>OpenRouter"])
+    GBFS(["Station data feeds"])
+    LLM(["Hosted model API"])
     GBFS --> COL
     COL -- "writes at QUORUM" --> CAS
     AGT <-- "reads and writes at QUORUM" --> CAS
@@ -55,27 +55,27 @@ The code reads only `CASSANDRA_CONTACT_POINTS`, `RAY_ADDRESS` and `TRIP_DATA_DIR
 
 ## Where it runs
 
-The demo on 14 December runs five nodes on three machines: nodes 1, 2 and 5 in Docker Desktop on the PC, node 3 in a VM on the Proxmox server, and node 4 in Docker on the laptop. Tailscale joins them, and each node has its own tailnet address through a sidecar.
+The demo on 14 December runs five nodes on three machines: nodes 1, 2 and 5 in Docker Desktop on the PC, node 3 in a VM on the Proxmox server, and node 4 in Docker on the laptop. An overlay network (Tailscale) joins them, and each node has its own address through a sidecar.
 
 ```mermaid
 flowchart TB
-    subgraph PC["PC, home"]
+    subgraph A["Host A: container engine"]
         N1["Node 1<br/>seed, Ray head"]
         N2["Node 2"]
         N5["Node 5<br/>offers Join and Leave"]
     end
-    subgraph SRV["Proxmox VM, home"]
-        N3["Node 3"]
-    end
-    subgraph LAP["Laptop, school"]
+    subgraph B["Host B: container engine"]
         N4["Node 4"]
     end
-    TS{{"Tailscale tailnet"}}
-    N1 --- TS
-    N2 --- TS
-    N5 --- TS
-    N3 --- TS
-    N4 --- TS
+    subgraph C["Host C: VM with a container engine"]
+        N3["Node 3"]
+    end
+    NET{{"Overlay network, one address per node"}}
+    N1 --- NET
+    N2 --- NET
+    N5 --- NET
+    N3 --- NET
+    N4 --- NET
 ```
 
 All five are in the ring before the talk. Node 5 leaves live during the demo and node 3 stays in. Which node leaves does not matter to the design: the node that offers Leave is the one started with `CONTROL_ALLOW_LEAVE=true`, which is node 5 in our deployment.
