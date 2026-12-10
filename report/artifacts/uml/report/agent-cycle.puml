@@ -1,0 +1,33 @@
+@startuml agent-cycle
+' UML activity diagram of one cycle of a dispatch agent. Steps run in order; the model's answers never block them.
+!include ../style.iuml
+
+start
+:Renew its leases, claim free zones;
+repeat
+  :Read station state and forecasts\n(QUORUM, else ONE and mark stale);
+  :Check events and demand surges;
+  note right
+    The model's answer on how early to
+    act is asynchronous and applies
+    from the next cycle.
+  end note
+  :Solve moves with min-cost flow\nand route them onto trucks;
+  :Store the plan;
+  :Queue a review of the plan\n(model keeps, drops, reorders;\nrules keep the order if it fails);
+  if (Read at QUORUM?) then (yes)
+    :Borrow a truck if stations\nare left unserved;
+  else (no, marked stale)
+    :No loan;
+  endif
+repeat while (more zones held?) is (yes) not (no)
+if (Any zone read at QUORUM?) then (yes)
+  :Award calls whose bid window passed\n(model picks, else nearest bid);
+  :Bid on other zones' calls;
+  :Post calls for stations still short;
+else (no)
+  :No trades;
+endif
+stop
+
+@enduml

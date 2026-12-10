@@ -1,0 +1,26 @@
+@startuml contract-net
+' UML sequence diagram of contract net between two zones, with no coordinator.
+!include ../style.iuml
+
+participant "Zone A" as A
+participant "Store" as S
+participant "Zone B" as B
+participant "Model" as M
+
+A -> S : post call
+B -> S : read calls
+B -> S : bid
+note over A, B : bid window passes
+A -> S : read bids
+A -> M : which bid wins?
+alt answers in time
+  M --> A : pick, reason
+else late, failed, declined
+  A -> A : nearest bid wins
+end
+A -> S : award if still unawarded
+S --> A : applied
+A -> S : store its zone's move
+B -> S : store its zone's move
+
+@enduml

@@ -1,0 +1,22 @@
+@startuml tender-lifecycle
+' UML state machine of one call for a move between zones, settled by contract net.
+!include ../style.iuml
+top to bottom direction
+
+[*] --> Open : zone posts a call\nfor a station at risk
+state Open : other zones bid from\ntheir nearest spare station
+Open --> Deciding : bid window passes\n[a bid exists]
+Open --> Expired : TTL ends, no bids
+state Deciding : the model picks a bid;\nif late or declined,\nthe nearest bid wins
+Deciding --> Expired : TTL ends first
+Deciding --> Awarded : award transaction\n[still unawarded]
+state Awarded : both zones store\nthe move
+Awarded --> [*]
+Expired --> [*]
+
+note right of Awarded
+  The award is a lightweight
+  transaction, so one bid wins.
+end note
+
+@enduml

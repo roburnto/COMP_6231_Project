@@ -52,7 +52,7 @@ Stack: Apache Cassandra (replication factor 3) and Ray in Docker, with a local o
 - The proposal stays a high-level proposal. Do not update it with implementation detail.
 - Recorded GBFS snapshots are shared through a private Backblaze B2 bucket, uploaded hourly by a container. The trip zip is not uploaded, because anyone can download it from BIXI.
 - Only one collector polls at a time: on the cluster, the holder of `role:collector`, and without a cluster, the standalone one in `docker-compose.yml`. Never run both. Collection must not be redundant: first start pulls only missing archive files, and polling resumes from the last stored snapshot whenever a collector starts or takes over the role.
-- Keep one document per purpose: `proposal/proposal.tex` for the proposal, `progress/progress.tex` for the team's progress report, `report/design-decisions/design-decisions.tex` for the reasoning, evidence and limits behind each design decision, this file for context and tasks, `AGENTS.md` for rules that AI tools follow, `docs/ai-usage.md` for how the team says AI was used, `README.md` for running things, `data/README.md` for the raw data format.
+- Keep one document per purpose: `proposal/proposal.tex` for the proposal, `progress/progress.tex` for the team's progress report, `report/design-decisions/design-decisions.tex` for the reasoning, evidence and limits behind each design decision, this file for context and tasks, `AGENTS.md` for rules that AI tools follow, `docs/ai-usage.md` for how the team says AI was used, `docs/how-it-works.md` for what the project is and how its parts fit, `README.md` for running things, `data/README.md` for the raw data format.
 - `proposal/proposal.tex` must never mention other teams.
 - Another team uses Citi Bike trips with PostgreSQL and LangGraph, so keep this project focused on live station data and distributed behaviour rather than plain trip analysis. The agents act on live state and run sharded across the cluster, rather than answering questions about the data.
 
@@ -109,7 +109,7 @@ Nothing is assigned to a specific member yet.
 
 ## Demo Plan
 
-The demo is on 14 December 2026. The presentation and demo are 5 minutes each. The four distributed features are the course's, one per member, in this order in both: sharding, horizontal scaling, replication and fault tolerance. The AI agents are the application the cluster keeps running, shown live in every step, not a feature of their own. The talk runs from separate slides. The demo console at `/demo` on every board has five feature buttons (0 The agents, 1 Sharding, 2 Horizontal scaling, 3 Replication, 4 Fault tolerance). The agents button shows the map, the moves with their AI reasons and the zones. The four features share one live view with no map, where the ring, each node's share, the counters and the zones stay in view, with the reads by level when there is room, and the button changes the caption, the panels outlined and the buttons shown, with buttons from the `control` profile (#37, #85). So node 5's leave runs while the other features are shown, instead of waiting at its own step. Plan: https://claude.ai/artifact/PiayCJKKC8VWPPkfcsfg4w
+The demo is on 14 December 2026. The presentation and demo are 5 minutes each. The four distributed features are the course's, one per member, in this order in both: sharding, horizontal scaling, replication and fault tolerance. The dispatch agents are the application the cluster keeps running, shown live in every step, not a feature of their own. The talk runs from separate slides. The demo console at `/demo` on every board has five feature buttons (0 The agents, 1 Sharding, 2 Horizontal scaling, 3 Replication, 4 Fault tolerance). The agents button shows the map, the moves with their AI reasons and the zones. The four features share one live view with no map, where the ring, each node's share, the counters and the zones stay in view, with the reads by level when there is room, and the button changes the caption, the panels outlined and the buttons shown, with buttons from the `control` profile (#37, #85). So node 5's leave runs while the other features are shown, instead of waiting at its own step. Plan: https://claude.ai/artifact/PiayCJKKC8VWPPkfcsfg4w
 
 1. Before the talk: all five nodes are in the ring, node 5 (on the PC) included, so nothing joins during the talk (Roberto, 2026-12-03). Node 3 (the Proxmox VM) stays in the ring throughout.
 2. 0:00 to 0:15: press Leave the cluster on node 5, under 2 Horizontal scaling. It streams its data back out in about 100 s while the next steps run.
@@ -414,6 +414,8 @@ The replay scorer was built and run on the one-device cluster on 2026-11-30. It 
 |Doing nothing|32,882|4,610|3,772|0|
 |Greedy rules|26,829 (18.4% fewer)|3,879 (15.9% fewer)|3,579 (5.1% fewer)|604|
 |Agents|30,335 (7.7% fewer)|3,860 (16.3% fewer)|3,516 (6.8% fewer)|891|
+
+This single-morning table predates the truck and bike-count fixes and is provisional. The final evaluation, in `docs/ai-usage.md` and the design decisions report, replaces it, and the 6.8% figure must not be used.
 
 - The event count matched a direct count of `station_trips_by_day`, and a rerun gave identical totals.
 - The agents beat greedy on full stations and failed trips, but lose on empty minutes.

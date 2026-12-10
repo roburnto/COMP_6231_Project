@@ -1,6 +1,6 @@
 # How AI is used in this project
 
-The wording the team uses when it says how AI was used, in the talk, the report and questions. It covers two things: AI tools that helped build the project, and the AI agents inside it. The report's section "How AI was used to build this" holds the detail behind the first, and the report's section "What the project shows" the evaluation behind the second.
+The wording the team uses when it says how AI was used, in the talk, the report and questions. It covers two things: AI tools that helped build the project, and the AI inside the system. The report's section "How AI was used to build this" holds the detail behind the first, and the report's section "What the project shows" the evaluation behind the second.
 
 ## Built with AI tools
 
@@ -22,7 +22,9 @@ The system calls a language model, a hosted one through OpenRouter (Gemini 3.5 F
 
 For the talk:
 
-> The four features keep a set of AI dispatch agents running, and the agents are our exploration of AI at scale. A solver plans the truck moves. The model reviews and explains plans, picks between trade bids and lenders, and labels zone events. It never plans alone and never makes a truck wait, and if it fails, the rules carry on.
+> The four features keep a set of dispatch agents running. A dispatch agent is an autonomous program, one per node, not a language model. A solver plans the truck moves, and agents trade moves by contract net. A hosted language model, which we call the model, advises: it reviews plans, picks between trade bids and lenders, and labels zone events. It never plans alone and never makes a truck wait, and if it fails, the rules carry on. The agents are our exploration of agents at scale, with the model as one optional part.
+
+Say "dispatch agents" for the programs and "the model" for the language model, and do not call the dispatch agents AI agents. The forecast is a separate machine-learning model (LightGBM). `docs/how-it-works.md` defines the terms.
 
 The results line, from the final evaluation in the report:
 
