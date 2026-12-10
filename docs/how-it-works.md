@@ -2,7 +2,7 @@
 
 What the system is and how its parts fit together, described for any number of identical nodes. It is the one place to read before the talk, the demo or the report. Our own setup is in one short section near the end. It does not repeat the wording for AI use (`docs/ai-usage.md`), the reasoning and evidence behind each choice (`report/design-decisions/design-decisions.tex`), the tasks and measurements (`CLAUDE.md`) or the commands to run things (`README.md`).
 
-Every figure here is a UML diagram kept as PlantUML source in `report/artifacts/uml/report/` and rendered to `report/artifacts/out/report/` (SVG and EPS) and `report/artifacts/out/slides/` (PNG). The report, the deck and this document all use those same files. They name no machine, vendor or network product.
+Every figure here is a UML diagram kept as PlantUML source in `report/artifacts/uml/report/` and rendered to `report/artifacts/out/report/` (SVG and EPS) and `report/artifacts/out/slides/` (PNG). The report, the deck and this document all use those same files. They name no machine or network product. A few use the store's own terms, such as quorum, and the names of our store and compute system.
 
 ## What it is
 
@@ -115,7 +115,7 @@ Readers have two states too, quorum and one, shown in the fault-tolerance figure
 
 ## How the agents work
 
-Each agent holds some of the nine zones, which are groups of city districts. Every 10 seconds it runs one cycle on the zones it holds. The plan is stored before any model is asked, so the model can only refine a plan that already exists.
+Each agent holds some of the nine zones, which are groups of city districts. Every 10 seconds it runs one cycle on the zones it holds. The solver's plan never waits for the model: the model's review is queued after the plan is stored, and its other answers (how early to act, how much to offer) apply from the next cycle. A zone read at a single replica, and so marked stale, makes no trades or loans.
 
 ![One planning cycle](../report/artifacts/out/report/agent-cycle.svg)
 

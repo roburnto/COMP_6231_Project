@@ -25,7 +25,7 @@ The figures are UML, written in PlantUML like `progress/diagrams/`. They come in
 |`uml/report/node-lifecycle.puml`|State machine|A node: joining, normal, leaving, down, recovering|One column|
 |`uml/report/zone-lease.puml`|State machine|A dispatch agent (idle, planning, stopped) and the lease on a zone (free, held, expiring)|One column|
 |`uml/report/tender-lifecycle.puml`|State machine|A call between zones: open, deciding, awarded or expired|One column|
-|`uml/report/agent-cycle.puml`|Activity|One planning cycle of a dispatch agent, with the model's advice and the rule fallbacks|Two columns|
+|`uml/report/agent-cycle.puml`|Activity|One cycle of a dispatch agent: renew leases, read, plan, store, queue the review, then loans and trades for zones read at QUORUM|Two columns|
 |`uml/report/contract-net.puml`|Sequence|Call, bid, model pick or nearest bid, and a single award|One column|
 |`uml/slides/our-cluster.puml`|Deployment|Our five nodes: three in Docker Desktop on the PC (node 5 starts in the ring and leaves live), one in a Debian VM on the Proxmox server and one on the laptop, all on one Tailscale tailnet|Slides only|
 

@@ -21,6 +21,7 @@ state "Lease on a zone" as lease {
   [*] --> Free
   Free --> Held : claim (LWT)
   Held --> Held : renew
+  Held --> Free : released\n[over its share or clean stop]
   Held --> Expiring : holder stops renewing
   Expiring --> Held : renewed in time
   Expiring --> Free : TTL ends

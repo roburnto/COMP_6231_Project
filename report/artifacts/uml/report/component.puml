@@ -25,6 +25,6 @@ AG ..> LLM : advice only
 BD --> DB : read
 U --> BD : view
 RAY --> DB : batch jobs\n(train, load)
-CTL ..> DB : start, stop,\njoin, leave
+CTL ..> AG : start and stop this\nnode's containers
 
 @enduml

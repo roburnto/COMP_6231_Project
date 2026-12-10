@@ -4,11 +4,11 @@
 top to bottom direction
 
 [*] --> Joining : start with the\nsame node definition
-state Joining : learns the ring by gossip,\nstreams its token ranges in
+state Joining : learns the ring by gossip,\nstreams its token ranges in;\nits agent starts and claims zones
 Joining --> Normal : streaming done
 state Normal : serves reads and writes,\nagent holds leases
 Normal --> Leaving : leave requested\n[all nodes up, 3 or more would remain]
-state Leaving : streams its ranges out,\nagent releases leases
+state Leaving : streams its ranges out;\nthen its agent is stopped
 Leaving --> [*] : data handed over
 Normal --> Down : crash or stop
 state Down : peers store hints,\nits leases expire
