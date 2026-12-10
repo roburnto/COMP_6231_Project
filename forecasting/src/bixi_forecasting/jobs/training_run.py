@@ -33,6 +33,7 @@ from bixi_forecasting.services.forecast_building import (
     forecast_calendar,
     forecast_features,
     forecast_rows,
+    ranges_calendar,
 )
 from bixi_forecasting.services.training_progress import TrainingProgress
 from bixi_forecasting.settings import ForecastSettings
@@ -279,7 +280,12 @@ def _run(settings: ForecastSettings, now: datetime, progress: TrainingProgress) 
         .remote()
     )
     target_results = []
-    window = forecast_calendar(now, settings.window_start, settings.window_hours)
+    # Chosen ranges, such as the replayed windows, keep the rows written to the hours read.
+    window = (
+        ranges_calendar(settings.ranges)
+        if settings.ranges
+        else forecast_calendar(now, settings.window_start, settings.window_hours)
+    )
     window_features = forecast_features(window, stations, averages)
     predictions: dict[str, np.ndarray] = {}
     for target in TARGETS:
@@ -298,7 +304,12 @@ def _run(settings: ForecastSettings, now: datetime, progress: TrainingProgress) 
     progress.update(stage="forecasting")
     rows = forecast_rows(window, stations, predictions["departures"], predictions["arrivals"])
     with open_session(settings.cassandra) as session:
-        writer: ForecastWriter = CassandraForecastWriter(session, settings.cassandra.concurrency)
+        writer: ForecastWriter = CassandraForecastWriter(
+            session,
+            settings.write_concurrency,
+            settings.write_batch_rows,
+            settings.write_retries,
+        )
         written = writer.write(rows)
     logger.info("Wrote %d forecast rows", written)
     return TrainingReport(
@@ -316,7 +327,7 @@ def _run(settings: ForecastSettings, now: datetime, progress: TrainingProgress) 
         targets=target_results,
         read_seconds=read_seconds,
         forecast_start=int(window.hours[0]),
-        forecast_hours=settings.window_hours,
+        forecast_hours=len(window),
         forecast_rows=written,
         elapsed_seconds=time.monotonic() - started,
     )

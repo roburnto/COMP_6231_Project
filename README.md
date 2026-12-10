@@ -12,7 +12,7 @@ flowchart LR
   training -->|forecasts| cassandra
   cassandra -->|QUORUM, falls back to ONE| board[Dispatch board]
   cassandra <-->|leases, plans, tenders| agents[Agent containers<br/>leases and contract net]
-  agents -.-> llm[Local open model]
+  agents -.->|plan reviews, trade picks, anomalies| llm[Hosted model through OpenRouter<br/>or an optional local model]
 ```
 
 ## Distributed Features
@@ -22,7 +22,7 @@ flowchart LR
 |Sharding|Cassandra's consistent-hashing ring places each station-day partition on 3 of the nodes|`nodetool getendpoints` gives different replica sets for different keys|
 |Replication with quorum|Replication factor 3, with writes and reads at `QUORUM` (2 of 3)|`TRACING ON` shows a `QUORUM` read contacting 2 replicas|
 |Fault tolerance|The board falls back from `QUORUM` to `ONE` with a stale marker, and Ray retries a lost training worker from a checkpoint|Stop Cassandra nodes or a Ray worker while the board and training run|
-|Horizontal scaling|Every node runs the same stack, so a fifth node joins with the same command as the others and Cassandra streams its share of the data|`nodetool status` shows token ownership before and after|
+|Horizontal scaling|Every node runs the same stack, so a node joins or leaves with one command and Cassandra streams its share of the data. In the demo all five start in the ring and node 5 leaves live|`nodetool status` shows token ownership before and after|
 |Lease failover|Agents claim zones, and nodes claim single-holder roles such as the collector, with Cassandra lightweight transactions, which use Paxos|Kill an agent or the collector holding its role, and another node takes over|
 
 ## Measured Results
@@ -55,11 +55,12 @@ You only need Docker with Compose.
 |`pipeline/`|Ray jobs that clean the trip CSVs and load Cassandra|Built|
 |`forecasting/`|Distributed LightGBM training on Ray|Built|
 |`dispatch-board/`|Page that ranks stations about to run out of bikes or docks, and the Cluster View of the ring, replicas and node roles|Built|
-|`dispatch-agents/`|Agent containers that lease zones, plan truck moves, trade moves between zones and investigate anomalies with a local or hosted model|Built, except the model's award reasons and the replay scorer|
+|`dispatch-agents/`|Agent containers that lease zones, plan truck moves, trade moves between zones and investigate anomalies with a local or hosted model|Built|
 |`results/`|JSON reports from every run|Built|
 |`data/`|Raw data, not tracked by git ([format](data/README.md))|Not tracked|
 |`proposal/`|Project proposal (LaTeX)|Built|
 |`progress/`|Progress report (LaTeX) with UML diagrams in PlantUML|Built|
+|`report/design-decisions/`|[Design decisions](report/design-decisions/design-decisions.tex) (LaTeX): why each AI and distributed-systems choice was made, its evidence and its limits. Build with `docker compose -f report/design-decisions/docker-compose.yml run --rm design-decisions-latex-builder`|Built|
 
 ## Collecting GBFS data
 
@@ -203,16 +204,17 @@ A node is the same stack whatever it runs on: Docker Desktop on the PC, a laptop
 
 Ray's ports are pinned in `cluster/node.yml`: the worker uses 6380, 8076, 8090, 52365–52367 and 10002–10029 (10030–10031 are left for LightGBM's training workers, `FORECAST_LISTEN_PORT`), the head 6381, 8077, 8091, 52368–52370 and 10032–10061, and a job's driver 6382, 8078, 8092, 52371–52373 and 10062–10091, so run one job at a time per node.
 
-The demo happens at school, with replication factor 3, so it starts with three nodes and one can stop while `QUORUM` holds. A fourth joins live:
+The demo happens at school, with replication factor 3, so one node can stop while `QUORUM` holds. All five nodes start in the ring, and node 5 leaves live for the scaling step:
 
 |Node|Runs on|When|
 |-|-|-|
-|1|Docker Desktop on the PC at home, seed and Ray head|From the start|
-|2|Docker Desktop on the PC at home, beside node 1|From the start|
-|4|The laptop, at school|From the start|
-|3|The homelab's `bixi-vm` on Proxmox at home (roburnto/homelab#54)|Joins live, for the scaling step|
+|1|Docker Desktop on the PC at home, seed and Ray head|In the ring throughout|
+|2|Docker Desktop on the PC at home, beside node 1|In the ring throughout|
+|3|The homelab's `bixi-vm` on Proxmox at home (roburnto/homelab#54)|In the ring throughout|
+|4|The laptop, at school|In the ring throughout|
+|5|Docker Desktop on the PC at home, beside nodes 1 and 2|From the start, then leaves live for the scaling step|
 
-Traffic between the laptop and home goes over the tailnet, directly or through a Tailscale relay if the school network blocks direct connections, so expect higher latency than on one LAN. Load the trip data and train the forecasts before the demo, at home. Two of the three base nodes share the PC, so stopping one node is safe, but the PC or its internet link going down takes two replicas and `QUORUM` with it. A node needs about 3.5 GB with the small sizes in `cluster/lan.env.example`. Copy the trip CSVs to `data/raw/trip_history/` on every machine that runs a Ray worker.
+Traffic between the laptop and home goes over the tailnet, directly or through a Tailscale relay if the school network blocks direct connections, so expect higher latency than on one LAN. Load the trip data and train the forecasts before the demo, at home. Three of the five nodes share the PC, so stopping one node is safe, but the PC or its internet link going down can take two or three replicas of a key and `QUORUM` with it. A node needs about 3.5 GB with the small sizes in `cluster/lan.env.example`. Copy the trip CSVs to `data/raw/trip_history/` on every machine that runs a Ray worker.
 
 To start a node on the tailnet:
 
@@ -292,6 +294,8 @@ Each run writes a report to `results/task-3/training-<time>.json`. Pass settings
 |-|-|-|
 |`FORECAST_WINDOW_START`|Now|First forecast hour, as Montréal local time|
 |`FORECAST_WINDOW_HOURS`|`24`|Hours forecast for each station|
+|`FORECAST_RANGES`|Empty|Montréal local ranges to forecast instead of the window, as `start/end` separated by commas, for example `2026-08-18T06:00/2026-08-18T10:00,2026-07-02T19:00/2026-07-02T23:59`. Every hour that starts before a range's end and ends after its start is forecast, each once. The evaluation passes its replayed windows here|
+|`FORECAST_WRITE_BATCH_ROWS`, `FORECAST_WRITE_CONCURRENCY`, `FORECAST_WRITE_RETRIES`|`2000`, `16`, `5`|Forecast rows sent before waiting for them, writes in flight, and times the rows of a batch that timed out are sent again, after 2 s, then 4 s and so on|
 |`FORECAST_TRAIN_WORKERS`|`4`|Ray workers that train the model|
 |`FORECAST_TEST_START`, `FORECAST_TEST_END`|`2026-08-01`, `2026-09-01`|Held-out month for accuracy|
 |`FORECAST_MAX_FAILURES`|`3`|Worker failures tolerated before training gives up|
@@ -374,23 +378,19 @@ Every board also serves an Agent View at `/agents`, with its data at `/api/agent
 
 If the tender read fails, only the contract-net panel says so, and the rest still shows.
 
-Every board also serves a demo console at `/demo`, a guided live demo. The talk runs from its own slides, so the console holds only the live steps: the agents at work as the application, then the four course features in the talk's order (sharding, horizontal scaling, replication, fault tolerance). Each step says what to click and what to watch for. Next and Back, the arrow keys, Page Up and Page Down, or the dots move between steps, and the step is kept in the address (`/demo#5`, `/demo#6.2` for a step's second part), so a refresh stays on the same step. Overview shows every step at once as cards. A strip on every step shows how many nodes are up, the Demo mode switch and the last button's result, and the header shows the live indicator and the board's consistency level. Results such as replica lookups stay empty until their button is pressed. Open it on a node the demo does not stop, such as node 4 on the laptop.
+Every board also serves a demo console at `/demo`, a guided live demo with two views. The talk runs from its own slides, so the console holds only the live demo. A row of feature buttons on top, "0 The agents", "1 Sharding", "2 Horizontal scaling", "3 Replication" and "4 Fault tolerance" (or the keys 0 to 4), picks the view. "0 The agents" shows the map with the agents' truck moves, the top planned moves with their AI reasons, the latest trade between zones, the latest model finding and the zones. The four features share one distributed-system view, with no map: the ring, each node's share with the join or leave progress, the counters (nodes up, `QUORUM` reads that worked and failed, the board's level), this board's reads by level with why they failed (left out when the window is too short for it), and the zones by the agent holding them. Switching between the four features changes the caption, the panels outlined and the buttons in the bar at the bottom, and the reads table shows whenever it fits, so a node can leave or fail while any of them is on screen, with one line under the shares counting a join or leave. In the slide view the screen fits the window, checked at 1920x1080, 1366x768 and 1280x720 with Present on and off: the page never scrolls, and the panel with the moves, the trade and the finding scrolls on its own when it is too long. With the Presenter notes on, what to click and what to watch sit side by side and the shares' heading is left out. On windows 820 px tall or less the title and text get smaller, the reasons column of the reads table is left out, and with the Presenter notes on the caption's claim is left out too. The audience sees this screen, so what to click and what to watch for, the Before you start and Setup steps, and the switch for going below 2 nodes up show only while the Presenter notes switch in the strip is on. It is off on every load. A strip shows how many nodes are up, the Presenter notes and Demo mode switches and the last button's result, and the header shows the live indicator and the board's consistency level. Open it on a node the demo does not stop, such as node 4 on the laptop.
 
-|Step|What it shows|Source|
-|-|-|-|
-|Before you start|Checks before the talk: nodes up, the scaling node outside the ring, one agent per node in the ring, the board at `QUORUM`. The Join button, pressed as the talk starts, and a Kill agent button for an agent left running outside the ring|The driver, the agents' heartbeats, the board and node control|
-|The agents at work: map|A street map of Montréal with every station in service, the most at risk coloured by what they run out of, and each zone's planned truck moves, from station to station, in its agent's colour|`/api/stations`, the agents' plans and the street map|
-|The agents at work: AI review and trades|Agents planning, the biggest planned moves with their reasons, trades between zones, and today's anomaly verdicts with the model that decided or rules only|`dispatch_plans`, `dispatch_tenders` and `station_anomalies`|
-|1 Sharding|Two station-days' replicas, tagged A and B on the nodes and the ring|The driver's token map|
-|2 Horizontal scaling|Nodes in the ring and agents, each node's effective ownership, whether the scaling node is in the ring, joining or leaving with a timer, and its Join and Leave buttons|The driver's token map, the agents' heartbeats and node control|
-|3 Replication|This board's `QUORUM` and `ONE` reads in the last 60 s, succeeded and failed|The board's request log|
-|4 Fault tolerance: a node fails|Nodes up, the board's level and stale marker, and the Cassandra buttons|The driver, the board and `node_registry`|
-|4 Fault tolerance: an agent dies|The zones coloured by holder with their lease countdown, and the agent buttons|`zone:` leases|
-|4 Fault tolerance: recovery|The ring, nodes still down, the board's level, and the Start Cassandra and Start agent buttons|The driver and the board|
-|What you saw|The four features, and every button pressed|The console|
-|Setup: load trip data|The trip load's progress and its button, kept last, outside the demo|`node_registry`|
+|Feature button|Caption and panels|Buttons in the bar|Source|
+|-|-|-|-|
+|0 The agents|How many agents hold the zones. The map with the agents' truck moves and, as dashed lines in the agent's colour, each truck route that chains more than one move; the top 3 planned moves, each with its AI reason and, on such a route, its truck and stops (pressing one shows it on the map, rings its route's stops, and drives the truck along the route); the latest trade between zones; the latest model finding, a station or a whole zone (an event nearby or a demand surge); and the zones. Plans written before routing, or on a table without the `truck`, `pickup_stop` and `drop_stop` columns, show as single moves. The map and the moves are outlined|None|`/api/stations`, `dispatch_plans`, `dispatch_tenders`, `station_anomalies` and `zone:` leases|
+|1 Sharding|Two station-days' replicas, tagged A and B on the ring. The ring is outlined|Station A, Station B, a day and Show where they're stored|The driver's token map|
+|2 Horizontal scaling|Nodes in the ring and each node's share, with a timer under the shares while a node joins or leaves. The ring and shares are outlined|Join the cluster and Leave the cluster, for each node that offers them|The driver's token map and node control|
+|3 Replication|This board's `QUORUM` reads in the last 60 s, succeeded and failed, and a table of its reads by level (`ONE` and `QUORUM`) with why they failed. The counters and the table are outlined|None|The board's request log|
+|4 Fault tolerance|Nodes up, the board's level and stale marker, and lease countdowns on the zones. The ring, counters and zones are outlined|One row per node in the ring: Stop Cassandra, Start Cassandra, Kill agent, Start agent|The driver, the board and `zone:` leases|
 
-The scaling node (the one with `CONTROL_ALLOW_LEAVE=true`) is driven only from the Before you start and scaling steps, so a Start in Recovery never starts a join by mistake. Training is no longer a step. Its results are in `results/task-3/`.
+The presenter-only steps are Before you start (checks before the talk: every node in the ring, including the one that leaves during the demo, with a Join button for a node still outside it and a Kill agent button for an agent left running outside the ring) and Setup: load trip data, kept last, outside the demo.
+
+Any node with `CONTROL_ALLOW_LEAVE=true` offers Join and Leave. The stop, kill and start buttons list only the nodes in the ring, and only nodes without Join until the ring is known, so a Start never starts a join by mistake. Training is no longer a step. Its results are in `results/task-3/`.
 
 The map page draws the stations and truck moves over [OpenFreeMap](https://openfreemap.org)'s hosted street map, dark or light to match the page, which needs no account or key, so the board needs internet for it. The map library ships in the image. If the street map can't be reached within a few seconds, the stations show on a plain background and the page says so. Map data © OpenStreetMap contributors (ODbL), and the map shows that credit.
 
@@ -400,15 +400,15 @@ Each board announces its `NODE_IP` as `address` in `node_registry`, so the pages
 
 ### Demo controls
 
-With the `control` profile, each node also runs `node-control` (port 8095), and the console shows buttons for that node in the cards: stop or start Cassandra, kill or start the agent, stop or start the Ray worker, train forecasts and load the trip data. It accepts only that fixed list, on its own node's containers, through the Docker socket. It never offers the collector, the Ray head or any volume.
+With the `control` profile, each node also runs `node-control` (port 8095), and the console shows buttons for that node: stop or start Cassandra, kill or start the agent, stop or start the Ray worker, train forecasts and load the trip data. It accepts only that fixed list, on its own node's containers, through the Docker socket. It never offers the collector, the Ray head or any volume.
 
 - There is no token. Anyone who can reach port 8095 can press the buttons, so the tailnet policy is the only guard, and today it lets only Roberto's own devices reach that port. Never publish 8095 on a LAN or public address: `published.yml` publishes it on `127.0.0.1` only, and `lan.yml` sets `CONTROL_BIND_ADDRESS=127.0.0.1`, so on those overlays only the machine itself can use its buttons.
 - Buttons stay disabled until Demo mode is switched on, and then act at once, with no confirmation. A refused button explains why when hovered.
 - The node that `RAY_ADDRESS` names runs the Ray head and seed, so its Cassandra and Ray worker are never stopped (`CONTROL_PROTECTED=true` forces this, as on one device).
-- Stopping Cassandra is refused if it would leave fewer than 2 nodes up, unless "Show the QUORUM failure" is ticked.
+- Stopping Cassandra is refused if it would leave fewer than 2 nodes up, unless "Allow fewer than 2 nodes up" is switched on. On a ring of 4 the demo's second stop leaves 2 up, so it needs no switch.
 - Only one action runs at a time on a node, and only one job at a time on a machine.
 - Each node finds the others through `control_url` in `node_registry`, from `NODE_IP` or `CONTROL_PUBLIC_URL`. The tailnet policy lets Roberto's devices reach port 8095, while the other nodes cannot.
-- A node started with `CONTROL_ALLOW_LEAVE=true` (node 3, for the scaling step) also offers "Join the cluster" and "Leave the cluster" (the console sends the node name the service checks, so leaving acts in one click). Join starts Cassandra, which bootstraps and streams its share, then the node's agent. Leave runs `nodetool decommission`, empties Cassandra's state once its data has streamed away, stops the container, then stops the agent, so the agents shown always match the nodes in the ring. Leave is refused unless every node is up and 3 would remain. Never on the Ray head's node.
+- A node started with `CONTROL_ALLOW_LEAVE=true` (node 5, on the PC, for the scaling step) also offers "Join the cluster" and "Leave the cluster" (the console sends the node name the service checks, so leaving acts in one click). Join starts Cassandra, which bootstraps and streams its share, then the node's agent. Leave runs `nodetool decommission`, empties Cassandra's state once its data has streamed away, stops the container, then stops the agent, so the agents shown always match the nodes in the ring. Leave is refused unless every node is up and 3 would remain. Never on the Ray head's node.
 - Stop Cassandra and Leave are refused while any node is joining, leaving or moving (`nodetool status` shows `J`, `L` or `M`), because a stop during streaming can fail the join or leave. The force switch doesn't lift this.
 - Every request, done or refused, is appended to `results/demo/console-<n>.jsonl`, which also marks the events for the report's figures.
 - The job buttons start existing containers, so create them once on the machine that runs them, with the same files and env file as the node: `docker compose -f cluster/node.yml -f cluster/tailnet.yml --env-file <node env> --profile jobs create trip-data-pipeline demand-forecasting`. A finished job's container is started again for the next run.
@@ -429,18 +429,87 @@ For each zone it holds, the agent reads every station's latest state and forecas
 
 - bikes go from stations above half full to stations below it, shortest distance first
 - every move must help a station projected to have fewer than `AGENT_RISK_THRESHOLD` bikes or docks
-- each move is at most one truckload, and each zone has `AGENT_TRUCKS_PER_ZONE` truckloads per cycle
+- each move is at most one truckload, and each zone has `AGENT_TRUCKS_PER_ZONE` trucks, each with `AGENT_MOVES_PER_TRUCK` moves per cycle
 
 Moves are written to `dispatch_plans` at the level the state was read at.
+
+#### Truck routes
+
+A shared router, used the same way by the live agents and every replay policy, gives a zone's moves to its trucks. With `AGENT_MOVES_PER_TRUCK=1`, each move is one trip with one pickup and one drop, on the free truck nearest its origin. With more, 3 by default, the router may chain stops, for example loading at two stations and unloading at two others, but only when that serves stations sooner: each move, in priority order, goes into the truck and positions that add the least to the total time until every drop is done, as long as the truck never holds more than its capacity and the route ends within `AGENT_ROUTE_MAX_MINUTES`. A free truck reaches a station sooner than a detour on a busy one, so stops are chained only when every truck already has work, or a pickup lies on the way. Timing uses `AGENT_HANDLING_MINUTES` per move, split between its two stops, and `AGENT_TRUCK_SPEED_KMH` over straight lines, as in the replay. Each stored move gets its `truck` and the positions of its two stops in that truck's route (`pickup_stop`, `drop_stop`), so a map can draw a route as connected stops. On a keyspace created before these columns, run `cassandra-init` again, which adds them with `ALTER TABLE ... ADD IF NOT EXISTS`.
+
+The live agents do not track where their trucks are, so every truck starts each cycle free and with no known position, and a move the router leaves out (no truck has room for it) is not stored. Shortages and spares offered to contract net are still worked out from all of the solver's moves, so a station whose move was left out is not called for in that cycle.
+
+#### Zone anomalies
+
+With `AGENT_ZONE_ALERTS=true`, the default, each zone checks every cycle for two kinds of anomaly, beside the broken stations the anomaly agent investigates:
+
+- **Known event:** an event from the built-in list (`dispatch-agents/src/bixi_dispatch_agents/events/montreal-2026.json`: fireworks at La Ronde, the Grand Prix, the Jazz Festival, Fete nationale and Canada Day), from an hour before it starts to an hour after it ends, within its radius of one of the zone's stations.
+- **Demand surge:** at least `AGENT_SURGE_STATIONS` of the zone's stations are at least `AGENT_SURGE_BIKES` bikes off what the forecast expected since a snapshot taken `AGENT_SURGE_MINUTES` earlier, the same window live and in the replay whatever the cycle. A snapshot more than two windows old, such as after a zone changes hands, is replaced without comparing. In the replay, stations a truck move touched within the last `AGENT_ROUTE_MAX_MINUTES` plus one window are left out, so the zone's own trucks never look like demand. Live, no truck carries the moves out, so none is left out, and BIXI's own trucks can still look like a surge.
+
+On an ordinary cycle nothing is asked and the solver plans alone. On an anomaly, the hosted model chooses how early the zone acts, normal, early or very early (the risk threshold times 1, 2 or 3), at most once an hour per zone whatever the anomaly, on a background job: until it answers, or when it declines or fails, the usual threshold stands, and trucks never wait. The solver then plans and the router routes with that threshold. Each answer is written to `station_anomalies` with `station_id` `zone:<zone>`, the kind (`event` or `surge`), the reason and the model, or `llm` false when the rules decided.
+
+Why the model decides this and not a fixed rule: the solver and the greedy rules act on the forecast, which comes from ordinary days, so on a fireworks night or a holiday they see crowds only once stations are already emptying or filling. A fixed rule such as "always act earlier near events" would spend trucks on events that draw few riders. The model reads what is happening (which event, how far, how many stations are already off the forecast, and how many would be at risk at each level) and weighs acting early against wasting trucks, case by case, while the solver still plans every move and the rules take over whenever the model is slow or unsure. The evaluation's `agents-ai-orchestrated` policy measures whether this pays off on event days.
+
+#### Truck loans between zones
+
+With `AGENT_TRUCK_LOANS=model` (the default) or `rules`, a zone whose trucks cannot serve every station at risk may borrow a truck from another zone for the rest of the hour. After planning a zone read at `QUORUM`, its holder writes the zone's need to `zone_needs`: trucks, stations at risk and stations its own moves left short. A zone with stations left short asks once an hour, unless 10 minutes or less are left in the hour (one planning cycle in the replay), on the same background queue as the model's other jobs. The possible lenders are zones that are not borrowing, whose own trucks serve all their stations at risk or leave at least `AGENT_LOAN_MIN_GAP` (3) fewer stations short than the borrower's, since at rush hour every zone has some left short, that keep at least one truck, and whose centre is within 20 km. With `model`, the hosted model picks one of them, or none, with a one-line reason. It sees the borrower's need, any event or surge in its zone, and each lender's trucks, stations at risk and distance. With `rules`, or when the model gives no answer, the lender with fewest stations left short wins, then the nearest, then the one with fewest stations at risk. Zones whose centres are more than 20 km apart never lend to each other. The loan is a lightweight transaction (`INSERT ... IF NOT EXISTS`) on the lender's next free slot in `truck_loans` for that hour, so two borrowers can never take one truck. It expires with the hour. From the agents' next plan after the claim, the lender plans with one truck fewer and the borrower with one more: in the replay that is the next cycle, and live, where the claim runs on the background queue, it can come within the same cycle for a zone planned later or a cycle or more later when the model takes a while. In the replay, a loan claimed in the last cycle of a window that ends mid-hour is counted but never used; the default evaluation windows end on the hour or at 23:59. The same class runs in the replay, in memory, as `agents-loans` (rules) and `agents-ai-loans` (model), so the model's choice is compared with the rules' loans and not only with more trucks. On a keyspace created before these tables, run `cassandra-init` again.
+
+#### Offers between zones
+
+Contract net has two sides, and with `AGENT_BID_ADVICE=model` (the default) both ask the model. Without it, a zone bids every bike a spare station holds above half full after the hour's forecast, from its nearest one. With it, when a zone has spare stations within `AGENT_MAX_MOVE_M` of another zone's open call, its holder asks the hosted model, on the background queue, how much of each of those stations to offer, nearest first and at most 8: all, part or none. The model sees the zone's stations at risk and those its own moves left short, its truck trips left, and for each spare station its bikes, free docks, expected change this hour and any known event from the built-in list (see Zone anomalies) starting within two hours, or under way, within its radius. It answers one offer per station, bounded by that station's spare, with a one-line reason for a dispatcher. Surges are not given to it, only each station's expected change this hour. A zone is asked at most once per `AGENT_BID_ADVICE_MINUTES`, so a busy zone cannot spend the cost cap. Its answer holds until then, never offers more than a station's spare of the moment, and a spare station it does not cover gets the rule. Until it answers, or when it declines or fails, the hold-back rule offers `100 - AGENT_BID_HOLD_BACK_PERCENT` percent of each spare, rounded down; `rules` uses that rule alone, and `off` offers every spare bike as before. Bidding never waits. Each bid stores its reason and who set its offer (`bid_reason`, `bid_model`, the model's label or `rules`) in `dispatch_tenders`, and when the model set it, the poster's model reads that reason when it picks the winner. The run report counts bids by who limited them (`bids_by_model`, `bids_by_rules`). In the replay the same class runs as `agents-holdback` (the rule), `agents-ai-trades-holdback` (the rule, with the model picking winners) and `agents-ai-bids` (the model on both sides). The replay's cost cap is shared by the whole run, so once it is spent `agents-ai-bids` falls back to the rule; check `bids_by_model` against `bids_by_rules` in the report's `bid_advice` before reading its comparison with `agents-ai-trades-holdback`. On a keyspace created before these columns, run `cassandra-init` again.
+
+The model's context for its other dispatch decisions also now carries the counts they are judged on: every plan review, trade pick, zone anomaly and loan question states that fewer empty minutes, full minutes and failed trips is better, and that a truck is busy for its whole route. A trade pick also sees the call station's bikes, docks and expected change this hour, and each bid's source station and its zone's spare truck trips. A plan review sees the zone's truck trips this cycle, and a zone anomaly sees the trucks, the trips and the stations emptying or filling at each level. In the replay, where trucks are tracked, a zone anomaly also sees how many of the zone's trucks are busy on a route. The anomaly agent's station investigations are unchanged.
+
+Each cycle, for each zone it holds, an agent plans with the solver first and only then asks the model, so a slow or failed model never holds up a truck:
+
+```mermaid
+flowchart TD
+  read[Read the zone's stations and forecasts<br/>QUORUM, or ONE marked stale] --> solve[Solver: min-cost flow<br/>within the zone's trucks]
+  solve --> store[(Store the plan in dispatch_plans)]
+  store --> queued{Review job<br/>queued?}
+  queued -->|no, queue full| solver[Solver's plan stands]
+  queued -->|yes| same{Same moves as the<br/>zone's last review?}
+  same -->|yes| reuse[Reuse that review]
+  same -->|no| guard{Guardrails allow a call?<br/>breaker, tokens per minute,<br/>$1 per agent and $3 per cluster per day}
+  guard -->|no| rules[Rules: keep every move<br/>in the solver's order]
+  guard -->|yes| model[Hosted model: keep, drop or reorder<br/>the solver's moves, never add one,<br/>one reason per move]
+  model -->|timeout, error, or an answer<br/>that fails its schema twice| rules
+  model -->|valid answer| verdicts[Store verdict, order and reason<br/>on each move's row]
+  rules --> verdicts
+  reuse --> verdicts
+```
+
+Trades between zones then run by contract net, as below.
 
 Stations a zone cannot fix by itself are traded with other zones by contract net, through `dispatch_tenders`, with no coordinator. Only zones read at `QUORUM` take part:
 
 - **Call:** a zone posts a call for each station at risk that its own moves left short of bikes or docks, up to `AGENT_CALLS_PER_ZONE` each cycle.
 - **Bid:** holders of other zones bid from their nearest station that can spare bikes or docks within `AGENT_MAX_MOVE_M`. The cost is the distance in metres, and bikes already offered in live bids are not offered again.
-- **Award:** after one cycle, the posting zone awards the lowest-cost bid with a lightweight transaction (`IF awarded_to = null`), so a call is awarded once even if two agents briefly hold the zone.
+- **Award:** after one cycle, the posting zone sends the bids to the hosted model on a background job and keeps the call open. The model can only pick a zone that bid, and gives a one-line reason. If it declines, fails, or has not answered within `AI_TIMEOUT_SECONDS` plus one cycle, or the job queue is full, the nearest bid wins. Either way the award is a lightweight transaction (`IF posted_by = ? AND awarded_to = null`), so a call is awarded once even if two agents briefly hold the zone, and it stores `award_reason` and `award_model` (the model's name, or `rules`). Bids also store their source station's state and their zone's spare truck trips (`bid_spare_trips`, `bid_source_bikes`, `bid_source_docks`, `bid_source_net`), which every agent reads and writes whatever its settings, so on a keyspace created before these columns, run `cassandra-init` before starting agents on an image with them.
 - **Plans:** the poster and the winner both store the awarded move in their own zone's `dispatch_plans`, under an ID fixed by the tender, so an agent taking over a zone rewrites the same row.
 
 Tenders expire after `AGENT_TENDER_TTL_SECONDS`, and a station is not called for again while a call for it is live.
+
+```mermaid
+sequenceDiagram
+  participant P as Poster zone's agent
+  participant T as dispatch_tenders
+  participant B as Bidding zones' agents
+  participant M as Hosted model
+  P->>T: call for a station its own moves left short
+  B->>T: bid from the nearest spare station, cost in metres
+  Note over P,T: one cycle later, the bid window has passed
+  P->>M: the bids, on a background job
+  alt the model picks a zone that bid, in time
+    M-->>P: winner and one-line reason
+  else declined, failed, late, or the queue is full
+    P->>P: the nearest bid wins, model "rules"
+  end
+  P->>T: award with a lightweight transaction<br/>IF posted_by = ? AND awarded_to = null
+  T-->>P: applied, or lost to another holder
+  P->>P: store the move in the poster's plan
+  B->>B: the winner stores it in its own plan
+```
 
 `dispatch_tenders` is partitioned by Montreal day and 10-minute bucket of the posting time, and agents read only the buckets a live tender can be in. Each expired call and bid leaves a tombstone. With one partition per day, a busy day collected more than the 100,000 tombstones Cassandra lets one read scan, so every read failed. The table also purges expired rows sooner, with a 1-hour `gc_grace_seconds` and hourly time-window compaction. On a keyspace created before this change, drop `dispatch_tenders` and apply the schema again; the tenders are throwaway.
 
@@ -513,7 +582,16 @@ On a keyspace made before these columns were added, run `ALTER TABLE bixi.statio
 |`AGENT_CYCLE_SECONDS`|`10`|Time between cycles|
 |`AGENT_LEASE_TTL_SECONDS`|`30`|Lease lifetime without renewal, at least two cycles|
 |`AGENT_TRUCK_CAPACITY`|`20`|Bikes per move|
-|`AGENT_TRUCKS_PER_ZONE`|`2`|Truckloads per zone and cycle|
+|`AGENT_TRUCKS_PER_ZONE`|`2`|Trucks per zone|
+|`AGENT_MOVES_PER_TRUCK`|`3`|Moves one truck may chain per cycle. `1` keeps one pickup and one drop per trip|
+|`AGENT_ROUTE_MAX_MINUTES`|`60`|Longest a chained route may take. A single trip is always allowed|
+|`AGENT_HANDLING_MINUTES`, `AGENT_TRUCK_SPEED_KMH`|`10`, `20`|Handling time per move and driving speed, for timing routes|
+|`AGENT_ZONE_ALERTS`|`true`|Whether known events and demand surges let the hosted model choose how early a zone acts. Without a hosted model, zones keep the usual risk threshold|
+|`AGENT_BID_ADVICE`|`model`|Who sets how much of each spare station a zone offers in its bids: `model` (the hosted model, with the hold-back rule as fallback and alone with no model key), `rules` (the hold-back rule), or `off` (every spare bike)|
+|`AGENT_BID_HOLD_BACK_PERCENT`, `AGENT_BID_ADVICE_MINUTES`|`50`, `10`|Share of each spare the hold-back rule keeps back, and the shortest time between two model questions about one zone|
+|`AGENT_LOAN_MIN_GAP`|`3`|Fewest more stations left short a borrower must have than a lender that has some of its own left short|
+|`AGENT_TRUCK_LOANS`|`model`|Whether a zone short of trucks may borrow one from another zone for the hour: `model` (the hosted model chooses the lender, with the rules as fallback, and the rules alone with no model key), `rules`, or `off`|
+|`AGENT_SURGE_BIKES`, `AGENT_SURGE_STATIONS`, `AGENT_SURGE_MINUTES`|`5`, `3`, `10`|Bikes off the forecast, stations that far off, and the minutes compared over, for a demand surge|
 |`AGENT_RISK_THRESHOLD`|`3`|Projected bikes or docks below which a station is at risk|
 |`AGENT_MAX_MOVE_M`|`5000`|Longest move, in metres|
 |`AGENT_CALLS_PER_ZONE`|`3`|Contract-net calls a zone posts per cycle|
@@ -582,17 +660,44 @@ After a zone's plan is stored, the hosted model reviews it on a background job, 
 
 ### Replay scoring
 
-The replay scorer replays a window of real 2026 trips minute by minute and counts the empty and full station-minutes and failed trips under three policies: doing nothing, greedy rules that serve the station most at risk now from its nearest neighbour, and the agents' own planner with contract net. With `REPLAY_PLAN_REVIEW=true` it adds a fourth, `agents-reviewed`, where the hosted model reviews each zone's moves before they run, to compare with the solver alone. Every policy gets the same trucks:
+The replay scorer replays a window of real 2026 trips minute by minute and counts the empty and full station-minutes and failed trips under each policy:
 
-- Each zone has a fixed number of trucks.
-- A move needs a free truck from the zone of the station the bikes leave.
-- A move lands after a handling time plus its distance at truck speed.
-- A landing move carries only what the stations hold at that moment.
+|Policy|What it does|
+|-|-|
+|`nothing`|Moves no bikes, the reference|
+|`greedy`|Serves the stations most at risk now, each from its nearest neighbour in its zone|
+|`bixi-priority`|An emulation of BIXI's own priority rules as published by Silva, Aloise and Jena (CIRRELT-2022-16, section 5.1): critical stations first (empty or full, with every station within 600 m the same), then stations within 600 m of a metro, then stations next to those already chosen. Each is served as greedy serves it. Without `REPLAY_METRO_GTFS` the metro part is left out|
+|`central`|Off unless named in `REPLAY_POLICIES`. The agents' min-cost flow over every station at once, with no zones and no contract net, then each move takes a truck of its origin's zone, largest first|
+|`agents`|The agents' own planner with contract net, with no model|
+|`agents-reviewed`|With `REPLAY_PLAN_REVIEW=true`: the hosted model reviews each zone's moves before they run|
+|`agents-ai-trades`|With `REPLAY_TRADE_ADVICE=true`: the hosted model picks each contract-net winner, in the same cycle, instead of the nearest bid|
+|`agents-ai-orchestrated`|With `REPLAY_ZONE_ALERTS=true`: the agents with zone anomalies, as live with `AGENT_ZONE_ALERTS=true`. On a known event or a demand surge, the hosted model chooses how early the zone acts, answered in the same cycle. Each result counts the anomalies the model was asked about (`zone_alerts`)|
+|`agents-loans`|Off unless named in `REPLAY_POLICIES`. The agents with truck loans between zones chosen by the rules, as live with `AGENT_TRUCK_LOANS=rules`. A lent truck moves to the borrower's zone from the next cycle until the hour ends, so the fleet never grows. Each result counts the loans (`truck_loans`)|
+|`agents-ai-loans`|With `REPLAY_LOAN_ADVICE=true`: the same loans, with the hosted model choosing the lender or none. The summary compares it with `agents-loans`|
+|`agents-holdback`|Off unless named in `REPLAY_POLICIES`. The agents with each bidding zone offering only part of each spare station, by the hold-back rule (`AGENT_BID_HOLD_BACK_PERCENT`), as live with `AGENT_BID_ADVICE=rules`. The summary compares it with `agents`|
+|`agents-ai-trades-holdback`|With `REPLAY_BID_ADVICE=true`: the hold-back rule limits the offers and the hosted model picks each winner|
+|`agents-ai-bids`|With `REPLAY_BID_ADVICE=true`: both sides of a trade ask the hosted model, each bidding zone how much of each spare station to offer and the poster which bid wins, as live with the defaults. The summary compares it with `agents-ai-trades-holdback`, so a gain shows the model's offers beat the fixed rule, with `agents-ai-trades`, where every spare bike is offered, and with `agents`. Its counts of bids limited by the model and by the rule are in `bid_advice`|
+|`agents-live`|With `REPLAY_LIVE=true`: every model role the live nodes run by default, together: the model's plan review, trade picks, zone anomalies, truck loans and bid offers. The summary compares it with `agents`. Each report's `live_advice` counts its reviews and its bids and awards by model and by rules, so a spent cost cap shows there as answers falling back to the rules. For its loans and zone anomalies, each decision's `model` shows who answered|
+
+Each agent policy's result also keeps up to 40 decisions of each kind with their reasons (`decisions`: `review`, `trade`, `alert`, `loan` and `bid`), so a model's reason can be quoted from the report.
+
+Every policy gets the same trucks:
+
+- Each zone has a fixed number of trucks, and a policy may plan up to free trucks times `AGENT_MOVES_PER_TRUCK` moves per zone each cycle.
+- A move needs a free truck from the zone of the station the bikes leave. The shared router of the live agents (see Truck routes) gives each zone's moves to its free trucks: with one move per truck, the nearest free truck, and with more, chained stops when they serve stations sooner. A truck with a route is busy until its last stop.
+- A policy's moves are routed in the order it lists them, and a move with no room on any free truck is dropped (`dropped_moves`). In the replay, the agents list moves awarded by contract net before each zone's own moves, so an award gets a truck ahead of the winner's own moves. This order is the replay's own modelling choice: the live agents store awards beside each zone's full plan and do not order them. An award whose call station is no longer short once its zone's own moves are planned is skipped as stale (`stale_trades`). In `agents-reviewed`, shortages come from the solver before the model's review, so an award can be skipped as stale for a station whose own move the model dropped. Each report counts the awarded moves that landed (`traded_moves`) and those dropped (`dropped_trades`).
+- The truck first drives empty from where it last unloaded to its route's first stop (not before its first route).
+- At each pickup it loads after half the handling time, taking only the bikes the station still has and the truck has room for, so those bikes leave the station then. Two pickups, or two drops, in a row at one station share one handling.
+- It drives between stops at truck speed and, at each drop, unloads after the other half of the handling time, leaving only what the station's free docks take. Before its last pickup it unloads what each move planned, and after it, it shares what it holds over the remaining drops in order.
+- Bikes that find no free dock at the last drop stay on the truck, which drives them back to its last pickup and unloads them there, busy until it is done. Any that find no dock there either stay on the truck and are counted as stranded, so no bike is lost. Stranded bikes are never unloaded later, and the truck takes its next move as if it were empty, a shortcut for a case that needs both stations full at once.
+- Distances are straight lines. Each report counts the bikes taken back (`returned_bikes`), those stranded (`stranded_bikes`), the minutes driven empty to a first stop (`empty_drive_minutes`) and the routes with more than one move (`chained_routes`).
+
+Riders are simulated by trip, so no bike is created or lost by a failed trip. A rental at an empty station fails, and that trip's return is dropped too, since the bike never left (`cancelled_returns`). A return at a full station fails, and the rider docks at once at the nearest station with a free dock (`redirected_returns`), or the bike is counted in `lost_returns` if no station has one. Both failures count in failed trips. The ride to the other station takes no time and has no distance limit, and riders do not look for a bike at a nearby station when theirs is empty. A trip that starts at a station with no start state is skipped at both ends. The window's edges still change the total: returns of trips that started before the window add bikes, and rentals whose return falls after it remove them. In the same way, a trip that ends at a station with no start state removes its bike for good.
 
 It reads everything from Cassandra, so it needs four things first:
 
 1. The full 2026 trip-row load, so `station_trips_by_day` holds every trip in the window.
-2. Forecasts for the window's hours, from a forecasting run with `FORECAST_WINDOW_START` set. Missing hours fall back to the weekday-and-hour averages.
+2. Forecasts for the window's hours, from a forecasting run with `FORECAST_WINDOW_START` or `FORECAST_RANGES` set. Missing hours fall back to the weekday-and-hour averages.
 3. A recorded snapshot in `station_status_history` for the starting counts, written by the snapshot replay. A station without one starts at half of its latest bikes plus docks.
 4. Then the scorer itself:
 
@@ -602,7 +707,15 @@ NODE_NUMBER=1 $NODE --profile tools run --rm -e REPLAY_START=2026-11-11T11:00:00
 NODE_NUMBER=1 $NODE --profile tools run --rm -e REPLAY_START=2026-08-27T06:00 -e REPLAY_END=2026-08-27T10:00 -e REPLAY_STATE_AT=2026-11-11T06:15 dispatch-replay-scorer
 ```
 
-The report is written to `results/task-5/replay-score-<UTC time>.json`. It holds the settings, the input counts, each policy's totals with the share prevented compared with doing nothing, and the per-minute counts of empty and full stations for Figure F4. Trips do not record starting counts or truck moves, so the replayed counts drift from what riders saw, as the report states.
+To replay several mornings, set `REPLAY_DAYS` to a comma-separated list of dates. Each day is replayed over the same local hours as `REPLAY_START` to `REPLAY_END`, from the same start state, and needs its trips and the model's forecasts for its hours, so run forecasting for those hours first, for example `-e FORECAST_RANGES=2026-08-18T06:00/2026-08-18T10:00,2026-08-20T06:00/2026-08-20T10:00`. The replay reads only the forecasts of the hours its window covers, so no hours before it are needed. A day where any station-hour would fall back to the weekday-and-hour averages is skipped and listed under `excluded_days` in the summary, unless `REPLAY_ALLOW_AVERAGE_FORECASTS=true`. For the BIXI-style baseline's metro part, put the STM's GTFS zip in `data/raw/gtfs/` and set `REPLAY_METRO_GTFS=/data/raw/gtfs/<file>.zip`:
+
+```bash
+NODE_NUMBER=1 $NODE --profile tools run --rm -e REPLAY_START=2026-08-18T06:00 -e REPLAY_END=2026-08-18T10:00 -e REPLAY_STATE_AT=2026-11-11T06:15 -e REPLAY_DAYS=2026-08-18,2026-08-19,2026-08-20,2026-08-25,2026-08-27 -e REPLAY_METRO_GTFS=/data/raw/gtfs/gtfs_stm.zip dispatch-replay-scorer
+```
+
+To replay different hours on different days in one run, set `REPLAY_WINDOWS` to named groups separated by `;`, each as `name@HH:MM-HH:MM@day,day` in Montreal time within one day, for example `mornings@06:00-10:00@2026-08-18,2026-08-20;fireworks-nights@19:00-23:59@2026-07-02,2026-07-09`. Groups replace `REPLAY_DAYS`, and each group gets its own summary, since a morning and a fireworks night are not samples of one kind of day. Each day's report gives its trip events (`events`), so event days can be set against ordinary ones.
+
+The report is written to `results/task-5/replay-score-<UTC time>.json`, one per day. A run of several days, or one that uses the model, also writes `results/task-5/replay-summary-<UTC time>.json`, or `replay-summary-<group>-<UTC time>.json` per group, with each policy's mean, standard deviation, minimum and maximum over the days, paired day-by-day comparisons (agents against greedy and the BIXI-style rules, central against agents when it runs, and each model policy against the agents alone) with a 95% t interval, and what the model calls cost and how often the rules answered instead. All model calls go through the agents' guardrails and daily cost caps, so a run that hits a cap shows it as fallbacks with the reason `cost_cap` or `cluster_cost_cap`, and the log says when a guardrail starts or stops blocking requests. It holds the settings, the input counts, each policy's totals with the share prevented compared with doing nothing, and the per-minute counts of empty and full stations for Figure F4. Trips do not record starting counts or truck moves, so the replayed counts drift from what riders saw, as the report states.
 
 |Setting|Default|Purpose|
 |-|-|-|
@@ -611,8 +724,61 @@ The report is written to `results/task-5/replay-score-<UTC time>.json`. It holds
 |`REPLAY_CYCLE_MINUTES`|`10`|Minutes between planning cycles|
 |`REPLAY_HANDLING_MINUTES`|`10`|Minutes to load and unload a move, on top of driving|
 |`REPLAY_TRUCK_SPEED_KMH`|`20`|Average driving speed|
-|`REPLAY_PLAN_REVIEW`|`false`|Adds a fourth policy, `agents-reviewed`, where the hosted model reviews each zone's moves. Needs `HOSTED_LLM_MODEL` and `HOSTED_LLM_API_KEY`, and costs tokens|
-|`AGENT_TRUCK_CAPACITY`, `AGENT_TRUCKS_PER_ZONE`, `AGENT_RISK_THRESHOLD`, `AGENT_MAX_MOVE_M`, `AGENT_CALLS_PER_ZONE`|As for the agents|The same dispatch settings as the live agents|
+|`REPLAY_PLAN_REVIEW`|`false`|Adds `agents-reviewed`, where the hosted model reviews each zone's moves. Needs `HOSTED_LLM_MODEL` and `HOSTED_LLM_API_KEY`, and costs tokens|
+|`REPLAY_TRADE_ADVICE`|`false`|Adds `agents-ai-trades`, where the hosted model picks each contract-net winner. Needs the same keys, and costs tokens|
+|`REPLAY_ZONE_ALERTS`|`false`|Adds `agents-ai-orchestrated`, where the hosted model chooses how early a zone with a known event or a demand surge acts. Needs the same keys, and costs tokens|
+|`REPLAY_LOAN_ADVICE`|`false`|Adds `agents-ai-loans`, where the hosted model chooses which zone lends a truck to a zone short of trucks. Needs the same keys, and costs tokens|
+|`REPLAY_BID_ADVICE`|`false`|Adds `agents-ai-bids`, where each bidding zone's model sets its offers and the poster's model picks the winner, and `agents-ai-trades-holdback`, its fixed-rule twin. Needs the same keys, and costs tokens|
+|`REPLAY_LIVE`|`false`|Adds `agents-live`, with every model role the live nodes run, together. Needs the same keys, and costs tokens|
+|`REPLAY_DAYS`|Empty|Dates to replay, each over the local hours of `REPLAY_START` to `REPLAY_END`|
+|`REPLAY_WINDOWS`|Empty|Named groups of days, each over its own local hours, replacing `REPLAY_DAYS`|
+|`REPLAY_POLICIES`|All but `central`, `agents-loans` and `agents-holdback`|Comma-separated policies to run without the model, of `nothing`, `greedy`, `bixi-priority`, `central`, `agents`, `agents-loans` and `agents-holdback`|
+|`REPLAY_ALLOW_AVERAGE_FORECASTS`|`false`|Scores days whose forecasts partly fall back to the weekday-and-hour averages|
+|`REPLAY_METRO_GTFS`|Empty|A GTFS zip with the metro, inside `data/raw/gtfs/` (or `GTFS_DATA_HOST_DIR`), for `bixi-priority`|
+|`AGENT_TRUCK_CAPACITY`, `AGENT_TRUCKS_PER_ZONE`, `AGENT_MOVES_PER_TRUCK`, `AGENT_ROUTE_MAX_MINUTES`, `AGENT_RISK_THRESHOLD`, `AGENT_MAX_MOVE_M`, `AGENT_CALLS_PER_ZONE`, `AGENT_SURGE_BIKES`, `AGENT_SURGE_STATIONS`, `AGENT_SURGE_MINUTES`, `AGENT_LOAN_MIN_GAP`|As for the agents|The same dispatch settings as the live agents. The replay times routes with `REPLAY_HANDLING_MINUTES` and `REPLAY_TRUCK_SPEED_KMH`|
+
+### Running the evaluation
+
+`scripts/eval/run.sh` runs the whole evaluation from one place, with its settings in `scripts/eval/eval.env`. It is off by default: nothing runs until `EVAL_ENABLED=true`, no demo node is stopped until `EVAL_STOP_DEMO=true`, and the model is not called until `EVAL_AI=true`. Change a setting in the file, or for one run in the environment or with a flag, which wins over both:
+
+```bash
+bash scripts/eval/run.sh config                                    # print the settings, run nothing
+bash scripts/eval/run.sh replay --enable                           # replays without the model
+bash scripts/eval/run.sh replay --enable --ai --ai-days 2026-08-20 # plus the model on one morning
+bash scripts/eval/run.sh compare --enable                          # model comparison on the live ring
+bash scripts/eval/run.sh judge model-compare-<UTC time>.json --enable   # a day after compare
+```
+
+|Setting|Flag|Default|Purpose|
+|-|-|-|-|
+|`EVAL_ENABLED`|`--enable`|`false`|Lets any evaluation run|
+|`EVAL_STOP_DEMO`|`--stop-demo`|`false`|Lets `replay` stop the demo nodes running on this machine and restart them after. Without it, `replay` refuses while any run|
+|`EVAL_WINDOWS`|`--windows`|Three groups: five August mornings 06:00-10:00, the Grand Prix, Fete nationale and Canada Day afternoons 13:00-19:00 with August 13 and 20, and all eight fireworks nights 19:00-23:59 with August 13 and 20|Named groups to replay without the model (`REPLAY_WINDOWS`), each with its own summary. Empty uses `EVAL_DAYS`|
+|`EVAL_DAYS`, `EVAL_HOURS`|`--days`|Five August weekdays, `06:00-10:00`|Mornings to replay when `EVAL_WINDOWS` is empty, so pass `--windows ""` with `--days`|
+|`EVAL_FORECAST_TEST_START`|`--holdout`|`2026-05-01`|Trains the demand model only on days before it, so it has never seen the days replayed. Empty keeps forecasting's default, `2026-08-01`|
+|`EVAL_MOVES_PER_TRUCK`|`--moves-per-truck`|`3`|Moves one truck may chain per cycle, for every policy alike (`AGENT_MOVES_PER_TRUCK`). `1` keeps single trips. The nodes default to `3` too, so set `AGENT_MOVES_PER_TRUCK` only when evaluating another value|
+|`EVAL_POLICIES`|`--policies`|All but `central`, with `agents-loans`|Policies without the model (`REPLAY_POLICIES`)|
+|`EVAL_AI`|`--ai`, `--no-ai`|`false`|Adds the model's policies|
+|`EVAL_AI_WINDOWS`, `EVAL_AI_POLICIES`|`--ai-windows`, `--ai-policies`|Three or four days of each group, `review,trades,orchestrated,loans,bids,live`|Days and policies with the model, each run beside the agents alone, `loans` also beside `agents-loans`, and `bids` beside `agents-holdback`. `live` runs every model role together, as the live nodes do (`agents-live`). Empty uses all of `EVAL_WINDOWS`|
+|`EVAL_AI_DAYS`|`--ai-days`|Three of the mornings|Days with the model when `EVAL_WINDOWS` is empty|
+|`EVAL_COST_CAP_USD`|`--cost-cap`|`1`|Most the replay's model calls may spend. Sets both `AI_COST_CAP_USD` and `AI_CLUSTER_COST_CAP_USD` for the replay|
+|`EVAL_NODES`|`--nodes`|`4`|Size of the eval cluster, at least 3|
+|`EVAL_LOAD`|`--no-load`|`true`|Loads trips and the start state, or reuses the eval volumes of an earlier run|
+|`EVAL_FORECAST`|`--forecast`, `--no-forecast`|Same as `EVAL_LOAD`|Trains the demand model and forecasts the replayed windows' hours (`FORECAST_RANGES`), 100 hours and about 108,000 rows for the default groups. `--no-load --forecast` reuses the loaded trips and start state of an earlier run but trains and forecasts again|
+|`EVAL_TESTS`|`--no-tests`|`true`|Runs the tests and Ruff first|
+|`EVAL_PUSH_BRANCH`|`--push`|Empty|Commits the new result files to that branch, or leaves them in `results/task-5`|
+
+`replay` runs the code checked out where it is started, on a separate cluster: projects `comp6231-bixi-eval-N`, volumes `comp6231-bixi-eval_cassandra-N-data` and cluster name `comp6231-bixi-eval`, so it never writes to the demo's data. With `EVAL_STOP_DEMO=true`, every demo node running on the same machine is drained, stopped and renamed for the run, since the eval cluster uses the same container names, then renamed back and restarted with its own images, even after a failure or Ctrl-C. On the PC that is nodes 1, 2 and 5, so the demo ring loses `QUORUM` for the whole run, about 1.5 to 2 hours for five mornings and longer for more days, since each day replays every policy: never run it near the demo or a rehearsal. It exits non-zero if fewer nodes are `UN` afterwards than before. After a replay with the model, the log prints the run's model calls, fallbacks, tokens and cost, from the `ai` part of `replay-summary-<UTC time>.json`, where `cost_usd` is the provider's own figure when it gives one, or else the tokens at `AI_PRICE_IN_PER_M` and `AI_PRICE_OUT_PER_M`. `compare` and `judge` only read the live ring, through a running agent's network. Logs go to `~/comp6231-eval/`.
+
+### Judging anomaly verdicts
+
+The models were compared only by agreeing with each other. The anomaly judge uses BIXI's own later signals as an answer key instead: after a `bixi-compare-models` run, it reads `station_status_history` for every station from a day before the verdicts to `JUDGE_WINDOW_HOURS` after, and counts a suspect as a real problem when BIXI reported it not installed, not renting or not returning after the verdict, or an alert naming it started in the window, and it carried no such flag at the verdict. A suspect that reported again with no new flag is no problem, and one that sent nothing more and got no flag is unknown and left out of the scores, since a station that stopped reporting cannot show a flag. The window starts when the compare run sensed its suspects (`started_at` in its report). It scores the rules alone (every suspect is an anomaly) and each model, with precision and recall, beside the share of other stations, among those whose answer is known, that BIXI flagged in the same window. It only reads, at `ONE`, and refuses to run before the window has ended:
+
+```bash
+NODE_NUMBER=1 $NODE --profile tools run --rm -e JUDGE_REPORT=model-compare-<UTC time>.json dispatch-anomaly-judge
+```
+
+The report is written to `results/task-5/anomaly-judge-<UTC time>.json`. In winter BIXI removes stations for the season, and `system_alerts` holds only the newest snapshot, so compare precision with the base rate, as the report states.
 
 ## Development
 

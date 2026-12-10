@@ -1,5 +1,6 @@
 """Building model inputs and output rows for the forecast window."""
 
+import math
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 
@@ -8,7 +9,12 @@ import numpy as np
 from bixi_forecasting.domain.forecast_row import ForecastRow
 from bixi_forecasting.services.feature_building import feature_rows
 from bixi_forecasting.services.hour_calendar import HourCalendar
-from bixi_forecasting.services.montreal_time import SECONDS_PER_HOUR, hour_floor, utc_hour
+from bixi_forecasting.services.montreal_time import (
+    SECONDS_PER_HOUR,
+    ZONE,
+    hour_floor,
+    utc_hour,
+)
 
 
 def forecast_calendar(now: datetime, configured: datetime | None, hours: int) -> HourCalendar:
@@ -24,6 +30,31 @@ def forecast_calendar(now: datetime, configured: datetime | None, hours: int) ->
     """
     start = hour_floor(configured if configured is not None else now)
     return HourCalendar(start, start + hours * SECONDS_PER_HOUR)
+
+
+def ranges_calendar(ranges: Sequence[tuple[datetime, datetime]]) -> HourCalendar:
+    """Choose the hours that overlap some chosen ranges, such as the replayed windows.
+
+    Args:
+        ranges: Start and end of each range, read as Montreal local time when naive. An
+            hour is included when it starts before a range's end and ends after its start.
+
+    Returns:
+        The calendar of every such hour, each once, in time order.
+
+    Raises:
+        ValueError: If a range ends at or before its start.
+    """
+    hours: list[int] = []
+    for start, end in ranges:
+        first, last = (
+            (moment if moment.tzinfo else moment.replace(tzinfo=ZONE)).timestamp()
+            for moment in (start, end)
+        )
+        if last <= first:
+            raise ValueError(f"the range {start} to {end} is empty")
+        hours.extend(range(hour_floor(start), math.ceil(last), SECONDS_PER_HOUR))
+    return HourCalendar.of_hours(hours)
 
 
 def forecast_features(

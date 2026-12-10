@@ -33,6 +33,8 @@ class AgentRunReport:
         takeovers: Zones claimed from an agent whose lease expired.
         calls: Contract-net calls posted.
         bids: Bids made on other zones' calls.
+        bids_by_model: Of those, bids whose offer a model limited.
+        bids_by_rules: Of those, bids whose offer the hold-back rule limited.
         awards: Calls this agent awarded.
         awards_by_model: Of those, calls whose winner a model chose.
         awards_by_rules: Of those, calls whose winner the rule chose.
@@ -76,6 +78,8 @@ class AgentRunReport:
     takeovers: list[Takeover] = field(default_factory=list)
     calls: int = 0
     bids: int = 0
+    bids_by_model: int = 0
+    bids_by_rules: int = 0
     awards: int = 0
     awards_by_model: int = 0
     awards_by_rules: int = 0
@@ -127,6 +131,18 @@ class AgentRunReport:
             self.verdicts_by_model[verdict.model] = self.verdicts_by_model.get(verdict.model, 0) + 1
         self.prompt_tokens += investigation.prompt_tokens
         self.completion_tokens += investigation.completion_tokens
+
+    def add_bid(self, offered_by: str | None) -> None:
+        """Count one bid this agent made.
+
+        Args:
+            offered_by: The model that limited its offer, "rules", or None if nothing did.
+        """
+        self.bids += 1
+        if offered_by == "rules":
+            self.bids_by_rules += 1
+        elif offered_by is not None:
+            self.bids_by_model += 1
 
     def add_award(self, model: str | None) -> None:
         """Count one call this agent awarded.
@@ -189,6 +205,8 @@ class AgentRunReport:
             "contract_net": {
                 "calls": self.calls,
                 "bids": self.bids,
+                "bids_by_model": self.bids_by_model,
+                "bids_by_rules": self.bids_by_rules,
                 "awards": self.awards,
                 "awards_by_model": self.awards_by_model,
                 "awards_by_rules": self.awards_by_rules,

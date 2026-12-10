@@ -4,21 +4,24 @@
 !include ../style.iuml
 
 participant "Holder\n(node A)" as a
-participant "Standby\n(node B)" as b
 participant "Lease\nreplicas" as db
+participant "Standby\n(node B)" as b
 
-a -> db : INSERT … IF NOT\nEXISTS USING TTL
-db -> db : Paxos prepare,\npropose, commit
+a -> db : INSERT … IF\nNOT EXISTS\nUSING TTL
+db -> db : Paxos:\nprepare,\npropose,\ncommit
 db --> a : applied
 b -> db : same INSERT
 db --> b : not applied
-loop each cycle
-  a -> db : renew IF\nholder = A
+loop
+  a -> db : renew IF\nholder = A,\neach cycle
 end
-a -[#gray]x a : dies
-... TTL expires ...
-b -> db : INSERT … IF NOT\nEXISTS USING TTL
+|||
+destroy a
+note right of a : crashes
+...
+note over db : TTL expires
+b -> db : INSERT … IF\nNOT EXISTS\nUSING TTL
 db --> b : applied
-b -> b : resume from the\nlast stored state
+b -> b : resume from\nthe last\nstored state
 
 @enduml

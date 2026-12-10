@@ -24,6 +24,9 @@ from bixi_dispatch_agents.services.contract_net import ContractNet
 from bixi_dispatch_agents.services.lease_manager import LeaseManager
 from bixi_dispatch_agents.services.move_planner import MovePlanner
 from bixi_dispatch_agents.services.plan_reviewer import PlanReviewer
+from bixi_dispatch_agents.services.truck_loans import TruckLoans
+from bixi_dispatch_agents.services.truck_router import TruckRouter
+from bixi_dispatch_agents.services.zone_alerts import ZoneAlerts
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +54,10 @@ class ZoneAgent:
         timer: Callable[[], float] = time.perf_counter,
         reviewer: PlanReviewer | None = None,
         queue: JobQueue | None = None,
+        router: TruckRouter | None = None,
+        trucks: int = 0,
+        alerts: ZoneAlerts | None = None,
+        loans: TruckLoans | None = None,
     ) -> None:
         """Initialize the agent without reading anything yet.
 
@@ -68,6 +75,13 @@ class ZoneAgent:
             timer: Monotonic clock in seconds, used to measure latency.
             reviewer: Has a model review each stored plan, or None for the solver alone.
             queue: Runs the reviews beside the cycle, needed with a reviewer.
+            router: Turns each zone's moves into truck routes, as in the replay, or None to
+                store the planner's moves as they are.
+            trucks: Trucks each zone has, for the router.
+            alerts: Finds events and demand surges, and lets the model set how early a zone
+                acts, as in the replay, or None for the usual threshold.
+            loans: Lets a zone with stations left unserved borrow a truck from another zone
+                for the hour, as in the replay, or None to keep each zone's own trucks.
         """
         self._source = source
         self._leases = leases
@@ -82,6 +96,10 @@ class ZoneAgent:
         self._contract_net = contract_net
         self._reviewer = reviewer
         self._queue = queue
+        self._router = router
+        self._trucks = trucks
+        self._alerts = alerts
+        self._loans = loans
         self._zones: dict[str, tuple[Station, ...]] = {}
         self._stations: dict[str, Station] = {}
         self._zones_loaded_at: float | None = None
@@ -173,7 +191,30 @@ class ZoneAgent:
             return None
         reading, consistency = read
         self._check_drift(zone, reading)
-        result = self._planner.plan(stations, reading.statuses, reading.forecasts)
+        per_truck = 1 if self._router is None else self._router.moves_per_truck
+        trucks = self._trucks
+        planner = self._planner
+        if self._loans is not None and trucks > 0:
+            # Lent trucks leave the zone and borrowed ones join it until the hour ends.
+            trucks = self._loans.trucks(zone, now)
+            planner = planner.with_trips(trucks * per_truck)
+        trips = trucks * per_truck if trucks > 0 else None
+        threshold = None
+        anomaly = None
+        if self._alerts is not None:
+            anomaly = self._alerts.detect(zone, stations, reading.statuses, now)
+            level, choice = self._alerts.threshold(
+                anomaly, reading.statuses, reading.forecasts, now, trucks or None, trips
+            )
+            threshold = None if choice is None else level
+        result = planner.plan(stations, reading.statuses, reading.forecasts, threshold)
+        if self._router is not None:
+            fleet = [(truck, None) for truck in range(trucks)]
+            routes, _ = self._router.route(result.moves, fleet, self._stations)
+            result = replace(result, moves=tuple(TruckRouter.label(routes)))
+        if self._alerts is not None:
+            # No truck carries the moves out live, so none is left out of the surge check.
+            self._alerts.expect(zone, reading.statuses, reading.forecasts, (), now)
         # Each move gets its ID before it is stored, so the review can update the same row.
         plan = ZonePlan(
             zone=zone,
@@ -185,9 +226,15 @@ class ZoneAgent:
         )
         if plan.moves:
             if self._sink.write(plan):
-                self._queue_review(plan, reading)
+                self._queue_review(plan, reading, trips)
             else:
                 logger.warning("Could not store every move of the %s plan", zone)
+        # Only a zone read at QUORUM asks for a loan, as only those trade.
+        if self._loans is not None and trucks > 0 and consistency == "QUORUM":
+            unserved = len({s.station_id for s in result.shortages})
+            self._loans.report(zone, trucks, result.at_risk, unserved, now)
+            situation = None if anomaly is None else f"{anomaly.kind}: {anomaly.detail}"
+            self._loans.consider(zone, now, situation)
         self._expected[zone] = self._expectation(reading)
         self._report.add_plan(plan, (self._timer() - started) * 1000)
         logger.info(
@@ -201,12 +248,13 @@ class ZoneAgent:
         )
         return plan, result
 
-    def _queue_review(self, plan: ZonePlan, reading: ZoneReading) -> None:
+    def _queue_review(self, plan: ZonePlan, reading: ZoneReading, trips: int | None = None) -> None:
         """Hand a stored plan to the model for review, without waiting for it.
 
         Args:
             plan: The stored plan.
             reading: The state it was planned from.
+            trips: Truck trips the zone has this cycle, or None if unknown.
         """
         reviewer, queue = self._reviewer, self._queue
         if reviewer is None or queue is None:
@@ -215,7 +263,9 @@ class ZoneAgent:
 
         def review() -> None:
             """Review the plan and store the verdicts on its rows."""
-            reviewer.review_and_store(plan, stations, reading.statuses, reading.forecasts)
+            reviewer.review_and_store(
+                plan, stations, reading.statuses, reading.forecasts, trips=trips
+            )
 
         if not queue.submit("plan_review", review):
             self._report.reviews_not_queued += 1
@@ -261,6 +311,8 @@ class ZoneAgent:
                 logger.warning("Stations scan at %s failed: %s", consistency, error)
                 continue
             self._zones = self._zone_map.assign(stations)
+            if self._loans is not None:
+                self._loans.locate(self._zones)
             self._stations = {station.station_id: station for station in stations}
             self._zones_loaded_at = self._timer()
             if not stations:

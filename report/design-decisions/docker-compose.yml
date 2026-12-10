@@ -1,0 +1,18 @@
+name: comp6231-bixi-design-decisions
+
+# Reuses the proposal's LaTeX image and the report's rendered UML figures.
+services:
+  design-decisions-latex-builder:
+    image: comp6231-bixi/proposal-latex-builder:0.2
+    container_name: comp6231-bixi-design-decisions-latex-builder
+    build: ../../proposal
+    working_dir: /report/design-decisions
+    volumes:
+      - ..:/report
+    # Converts the report's UML figures to PDF in build/figures, then compiles the document.
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        mkdir -p build/figures
+        && for f in ../artifacts/out/report/*.eps; do epstopdf "$$f" --outfile="build/figures/$$(basename "$$f" .eps).pdf"; done
+        && latexmk -pdf -interaction=nonstopmode -halt-on-error -output-directory=build design-decisions.tex

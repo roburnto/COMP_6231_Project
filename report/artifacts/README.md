@@ -13,17 +13,17 @@ The figures are UML, written in PlantUML like `progress/diagrams/`. They come in
 
 |File|UML type|Shows|Report width|
 |-|-|-|-|
-|`uml/report/deployment.puml`|Deployment|A host device runs a container engine, directly or in an optional VM. The engine runs one or more cluster nodes, each a set of containers (artifacts): Cassandra, agent, board, collector, Ray worker and overlay sidecar. Communication paths go to the other hosts over the overlay network, and over HTTPS to the feed and the hosted model|Both columns (`figure*`)|
+|`uml/report/deployment.puml`|Deployment|A host device runs a container engine, directly or in an optional VM. The engine runs one or more cluster nodes, each a set of containers (artifacts): Cassandra, agent, board, collector, Ray worker, overlay sidecar and the optional node control. Communication paths go from the overlay sidecar to the other hosts, from the collector to the feed and from the agent to the hosted model|Both columns (`figure*`)|
 |`uml/report/ingestion.puml`|Activity|The map-reduce on Ray that cleans the trip files, matches stations and writes final counts once per key, in two partitions: driver and workers|One column|
 |`uml/report/sharding.puml`|Sequence|Feature 1. A key hashes to a token, the next 3 nodes clockwise hold it, and two keys land on different sets|One column|
-|`uml/report/scaling.puml`|Sequence|Feature 2. A node joins (gossip, tokens, streaming), then its agent starts and the agents rebalance zones to a fair share. On leave (decommission) its agent stops and the others take its zones, as node control's Join and Leave do (#87)|One column|
+|`uml/report/scaling.puml`|Sequence|Feature 2. Join starts the node's Cassandra and its agent together; Cassandra gossips, takes tokens and streams its ranges, and the agents rebalance zones to a fair share. Leave decommissions Cassandra, then stops the agent, which releases its zones for the others. This matches node control's Join and Leave (#87)|One column|
 |`uml/report/replication-write.puml`|Sequence|Feature 3. A `QUORUM` write to replicas R1 to R3 with R3 down, and the hint replayed when it returns|One column|
 |`uml/report/replication-read.puml`|Sequence|Feature 3. A `QUORUM` read: a data read, a digest read, and read repair. Falls back to `ONE` with fewer than 2 replicas up|One column|
 |`uml/report/fault-tolerance.puml`|State machine|Feature 4. A reader moves between `QUORUM` and `ONE` (stale output), and a lease moves between free and held|One column|
 |`uml/report/lease-failover.puml`|Sequence|How agents coordinate: a lease claimed by a lightweight transaction (Paxos), renewed, then taken over after its holder dies|One column|
-|`uml/slides/our-cluster.puml`|Deployment|Our five nodes: three in Docker Desktop on the PC, one in a Debian VM on the Proxmox server (joins and leaves live) and one on the laptop, all on one Tailscale tailnet|Slides only|
+|`uml/slides/our-cluster.puml`|Deployment|Our five nodes: three in Docker Desktop on the PC (node 5 starts in the ring and leaves live), one in a Debian VM on the Proxmox server and one on the laptop, all on one Tailscale tailnet|Slides only|
 
-All figures share `uml/style.iuml`: plain UML notation, Helvetica 13, no colour, and standard stereotypes (`<<device>>`, `<<executionEnvironment>>`, `<<container>>` artifacts). `check.sh` prints the size each report figure's text prints at in PVLDB's one-column (241 pt) and two-column (506 pt) widths. Every figure prints at 7.2 pt or more at its planned width.
+All figures share `uml/style.iuml`: plain UML notation, size 13 text, no colour, and standard stereotypes (`<<device>>`, `<<executionEnvironment>>`, `<<container>>` artifacts). They are laid out by Graphviz, which ships in the renderer image, so render them through `report/docker-compose.yml` rather than a local PlantUML. Message labels sit next to their sender, so they stay off other lifelines. `check.sh` prints the size each report figure's text prints at in PVLDB's one-column (241 pt) and two-column (506 pt) widths. Every figure prints at 7.2 pt or more at its planned width.
 
 Rendered files go in `out/`:
 
@@ -76,7 +76,7 @@ Limit: the starting bike counts come from a November snapshot, so the counts dri
 |Scaling|Fifth node joins|About 108 s including Cassandra's fixed 30 s wait, streaming about 120 MiB in 19 s. Each node's share fell from about 75% to 60%|One device, 27 Nov|`CLAUDE.md` Task 4|
 |Scaling|Fifth node leaves (decommission)|72 s|One device, 27 Nov|`CLAUDE.md` Task 4|
 |Scaling|Node 2 joins over the tailnet|About 70 s|Tailnet, 2 Dec|`CLAUDE.md` Task 4|
-|Scaling|Node 3 joins and leaves live|Measure at rehearsal|Tailnet|None yet|
+|Scaling|Node 5 leaves live|Measure at rehearsal|Tailnet|None yet|
 |Replication|Latency at 32 concurrent requests, p50 write and read|`ONE` 16.2 and 20.3 ms, `QUORUM` 17.3 and 21.9 ms, `ALL` 17.9 and 23.1 ms|One device, 13 Nov|`results/task-2/consistency-benchmark-20261113T202754Z.json`|
 |Replication|Replicas a `QUORUM` read contacts|2 of 3 (`TRACING ON`)|One device, 13 Nov|`CLAUDE.md` Task 2|
 |Replication|Live writer replay of one hour|About 1,600 writes/s with no failures. A second replay left row counts unchanged|One device, 13 Nov|`results/task-2/replay-20261113T202106Z.json`|
@@ -99,7 +99,6 @@ Limit: the starting bike counts come from a November snapshot, so the counts dri
 
 On the tailnet cluster, with `cluster/capture.sh` running and a JSON report written to `results/`:
 
-1. Node 3's join time and each node's share before and after.
-2. Node 3's leave time.
-3. `QUORUM` reads succeeded and failed per minute with 1, then 2 nodes down, and the time back to `QUORUM` after restart.
-4. The model's cost per hour from `/api/ai`.
+1. Node 5's leave time and each node's share before and after.
+2. `QUORUM` reads succeeded and failed per minute with 1, then 2 nodes down, and the time back to `QUORUM` after restart.
+3. The model's cost per hour from `/api/ai`.

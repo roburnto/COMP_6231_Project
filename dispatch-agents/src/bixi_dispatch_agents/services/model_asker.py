@@ -22,6 +22,13 @@ ANSWER_TOOL = "answer"
 # A run of \uXXXX escapes left as text, which a model copies from JSON it was shown.
 ESCAPE = re.compile(r"(?:\\u[0-9a-fA-F]{4})+")
 REASON_MAX_LENGTH = 300
+# What every dispatch decision is judged by, the same counts the replay reports.
+SCORING_GOALS = (
+    " You are judged on three counts over the coming hours, and fewer is better for each: "
+    "minutes stations spend with no bikes, minutes stations spend with no docks, and riders "
+    "who could not rent or return a bike. A truck is busy for its whole route, so a truck spent "
+    "on one station cannot serve another until it is free."
+)
 ANSWER_RULE = (
     "Answer only by calling the answer tool once, with arguments that match its schema. "
     "Base the answer only on the facts given."

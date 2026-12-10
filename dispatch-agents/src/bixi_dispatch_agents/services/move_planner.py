@@ -57,6 +57,7 @@ class MovePlanner:
         stations: Sequence[Station],
         statuses: Mapping[str, StationStatus],
         forecasts: Mapping[str, DemandForecast],
+        risk_threshold: int | None = None,
     ) -> PlanResult:
         """Plan one cycle's moves for a zone.
 
@@ -64,15 +65,18 @@ class MovePlanner:
             stations: The zone's stations.
             statuses: Latest state by station ID.
             forecasts: Forecast for the hour by station ID.
+            risk_threshold: This cycle's threshold, such as a higher one during an event, or
+                None for the usual one.
 
         Returns:
             The moves, largest first, the number of in-service stations at risk, and what
             is left short or spare for trading with other zones.
         """
+        threshold = self._risk_threshold if risk_threshold is None else risk_threshold
         projections = [
             projection
             for station in stations
-            if (projection := self._project(station, statuses, forecasts)) is not None
+            if (projection := self._project(station, statuses, forecasts, threshold)) is not None
         ]
         at_risk = sum(1 for p in projections if p.empty_risk or p.full_risk)
         located = [p for p in projections if p.station.latitude is not None]
@@ -115,7 +119,9 @@ class MovePlanner:
         # rest is left short or spare for contract net.
         moves = moves[: self._trucks]
         shortages, spares = self._leftovers(donors, receivers, moves)
-        return PlanResult(tuple(moves), at_risk, shortages, spares)
+        return PlanResult(
+            tuple(moves), at_risk, shortages, spares, max(0, self._trucks - len(moves))
+        )
 
     @staticmethod
     def distance_m(a: Station, b: Station) -> int:
@@ -164,17 +170,13 @@ class MovePlanner:
         for donor in donors:
             left = self._supply(donor) - given[donor.station.station_id]
             if left > 0:
-                balance = StationBalance(
-                    donor.station.station_id, DOCKS if donor.full_risk else BIKES, left
-                )
+                balance = self._balance(donor, DOCKS if donor.full_risk else BIKES, left)
                 (shortages if donor.full_risk else spares).append(balance)
         # A receiver left below target is short of bikes if at risk, and otherwise spares docks.
         for receiver in receivers:
             left = self._demand(receiver) - taken[receiver.station.station_id]
             if left > 0:
-                balance = StationBalance(
-                    receiver.station.station_id, BIKES if receiver.empty_risk else DOCKS, left
-                )
+                balance = self._balance(receiver, BIKES if receiver.empty_risk else DOCKS, left)
                 (shortages if receiver.empty_risk else spares).append(balance)
         shortages.sort(key=lambda s: (-s.bikes, s.station_id))
         spares.sort(key=lambda s: s.station_id)
@@ -185,6 +187,7 @@ class MovePlanner:
         station: Station,
         statuses: Mapping[str, StationStatus],
         forecasts: Mapping[str, DemandForecast],
+        threshold: int,
     ) -> Projection | None:
         """Project one station to the end of the hour.
 
@@ -192,6 +195,7 @@ class MovePlanner:
             station: The station.
             statuses: Latest state by station ID.
             forecasts: Forecast for the hour by station ID.
+            threshold: Projected bikes or docks below which the station is at risk.
 
         Returns:
             The projection, or None if the station has no state or is out of service.
@@ -210,9 +214,41 @@ class MovePlanner:
             projected_bikes=projected_bikes,
             projected_docks=projected_docks,
             target=(status.bikes_available + status.docks_available) // 2,
-            empty_risk=projected_bikes < self._risk_threshold,
-            full_risk=projected_docks < self._risk_threshold,
+            empty_risk=projected_bikes < threshold,
+            full_risk=projected_docks < threshold,
         )
+
+    @staticmethod
+    def _balance(projection: Projection, kind: str, bikes: int) -> StationBalance:
+        """Describe what is left at a station, with its state for whoever trades it.
+
+        Args:
+            projection: The station's projection.
+            kind: "bikes" or "docks".
+            bikes: Bikes short or spare.
+
+        Returns:
+            The balance, with the station's bikes, docks and net change this hour.
+        """
+        return StationBalance(
+            projection.station.station_id,
+            kind,
+            bikes,
+            projection.bikes,
+            projection.docks,
+            round(projection.projected_bikes - projection.bikes, 1),
+        )
+
+    def with_trips(self, trips: int) -> "MovePlanner":
+        """Copy the planner with another number of truck trips, such as after a loan.
+
+        Args:
+            trips: Truck trips the zone has this cycle.
+
+        Returns:
+            The same planner with that budget.
+        """
+        return MovePlanner(self._truck_capacity, trips, self._risk_threshold, self._max_move_m)
 
     @staticmethod
     def _supply(projection: Projection) -> int:

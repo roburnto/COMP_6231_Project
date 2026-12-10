@@ -21,10 +21,12 @@ Raw data collection, the cluster setup, the trip pipeline, the live Cassandra wr
 |`dispatch-board/`|Page ranking stations at risk, reading at `QUORUM` with a fallback to `ONE`, the Cluster View at `/cluster`, the Agent View at `/agents` and the demo console at `/demo`. Runs on every node|Container `comp6231-bixi-dispatch-board-N`|
 |`node-control/`|Runs the demo console's buttons: a fixed list of actions on its own node's containers, through the Docker socket, for anyone the tailnet policy lets reach port 8095|Container `comp6231-bixi-node-control-N`, profile `control`|
 |`dispatch-agents/`|Agent containers and the optional local model (Task 5). Zone agents, contract net, the anomaly agent and the replay scorer built. One agent per node, and a model on any node with the `model` profile|Containers `comp6231-bixi-dispatch-agent-N` and `comp6231-bixi-local-llm-N`, and service `dispatch-replay-scorer`, profile `tools`|
-|`report/`, `report/docker-compose.yml`|The final PVLDB report, `report/report.tex` with the PVLDB Vol. 14 class, and shared artifacts for it and the slides: UML figures in PlantUML in `report/artifacts/uml/` (generic ones for the report, our own setup for the slides), rendered to SVG and EPS for the report and 16:9 PNG for the slides in `report/artifacts/out/`, and the dataset and results tables with their sources|Project `comp6231-bixi-report`, containers `comp6231-bixi-report-uml-renderer`, `comp6231-bixi-report-slide-fitter` and `comp6231-bixi-report-latex-builder`|
+|`report/`, `report/docker-compose.yml`|Shared artifacts for the final report and the slides: UML figures in PlantUML in `report/artifacts/uml/` (generic ones for the report, our own setup for the slides), rendered to SVG and EPS for the report and 16:9 PNG for the slides in `report/artifacts/out/`, and the dataset and results tables with their sources|Project `comp6231-bixi-report`, containers `comp6231-bixi-report-uml-renderer` and `comp6231-bixi-report-slide-fitter`|
+|`scripts/eval/`|The evaluation in one command, `run.sh`, with its settings in `eval.env`, off by default: replays on a separate eval cluster, the model comparison and its judging|Projects `comp6231-bixi-eval-N`, volumes `comp6231-bixi-eval_cassandra-N-data`|
+|`report/design-decisions/`, `report/design-decisions/docker-compose.yml`|The design decisions report (LaTeX): for each AI and distributed-systems choice, the alternative and why not, the evidence and what is not proven yet. Reuses the proposal's LaTeX image and the report's UML figures|Project `comp6231-bixi-design-decisions`, container `comp6231-bixi-design-decisions-latex-builder`|
 |`results/`|JSON run reports for the report. Per-request `*.jsonl` logs are not tracked|None|
 |`.github/workflows/images.yml`|Builds the node images when started by hand, and when run on `main` publishes them to `ghcr.io/roburnto/comp6231-bixi-{cassandra,ray,collector,board,agent,control,time-sync}`, tagged with the commit, for the homelab's node 3|None|
-|`AGENTS.md`, `.claude/`|Rules for AI tools, plus shared Claude Code permissions, skills and a review agent|None|
+|`AGENTS.md`, `.claude/`|Rules for AI tools, plus shared Claude Code permissions, skills and two review agents, the Reviewer and the conventions check|None|
 |`data/raw/gbfs/`|Collector output, not tracked by git|None|
 |`data/raw/trip_history/`|Trip CSVs for 2025 and 2026, placed by hand, not tracked by git|None|
 
@@ -32,7 +34,7 @@ Raw data collection, the cluster setup, the trip pipeline, the live Cassandra wr
 
 A live dispatch board that warns BIXI Montréal crews which stations are about to run out of bikes or docks. Live station status is the centre of the project, and trip history supports it. Agents running in light containers across the devices read the live state, forecasts and trip flows, plan truck moves and flag broken stations, with a language model, local or hosted, investigating anomalies.
 
-Stack: Apache Cassandra (replication factor 3) and Ray in Docker, with a local open model served by Ollama, a hosted model through OpenRouter, or both, for the agents. The system is generic over N nodes, and a node is the same whatever it runs on. The demo, at school, starts with three nodes on the tailnet: one in Docker Desktop on a personal PC at home (Ryzen 7 5700X, 48 GB, NVMe SSD), and two on a personal laptop at school (Ubuntu, 14 GiB). A fourth node, a Proxmox VM on a small server at home (Ryzen 5 2400G, hard disks), joins live during the demo.
+Stack: Apache Cassandra (replication factor 3) and Ray in Docker, with a local open model served by Ollama, a hosted model through OpenRouter, or both, for the agents. The system is generic over N nodes, and a node is the same whatever it runs on. The demo, at school, runs five nodes on the tailnet: nodes 1, 2 and 5 in Docker Desktop on a personal PC at home (Ryzen 7 5700X, 48 GB, NVMe SSD), node 3 in a Proxmox VM on a small server at home (Ryzen 5 2400G, hard disks), and node 4 on a personal laptop at school (Ubuntu, 14 GiB). All five start in the ring. Node 3 stays in the ring throughout, and node 5 leaves live during the demo.
 
 ## Decisions and Constraints
 
@@ -50,7 +52,7 @@ Stack: Apache Cassandra (replication factor 3) and Ray in Docker, with a local o
 - The proposal stays a high-level proposal. Do not update it with implementation detail.
 - Recorded GBFS snapshots are shared through a private Backblaze B2 bucket, uploaded hourly by a container. The trip zip is not uploaded, because anyone can download it from BIXI.
 - Only one collector polls at a time: on the cluster, the holder of `role:collector`, and without a cluster, the standalone one in `docker-compose.yml`. Never run both. Collection must not be redundant: first start pulls only missing archive files, and polling resumes from the last stored snapshot whenever a collector starts or takes over the role.
-- Keep one document per purpose: `proposal/proposal.tex` for the proposal, `progress/progress.tex` for the team's progress report, `report/report.tex` for the final report, this file for context and tasks, `AGENTS.md` for rules that AI tools follow, `README.md` for running things, `data/README.md` for the raw data format.
+- Keep one document per purpose: `proposal/proposal.tex` for the proposal, `progress/progress.tex` for the team's progress report, `report/design-decisions/design-decisions.tex` for the reasoning, evidence and limits behind each design decision, this file for context and tasks, `AGENTS.md` for rules that AI tools follow, `docs/ai-usage.md` for how the team says AI was used, `README.md` for running things, `data/README.md` for the raw data format.
 - `proposal/proposal.tex` must never mention other teams.
 - Another team uses Citi Bike trips with PostgreSQL and LangGraph, so keep this project focused on live station data and distributed behaviour rather than plain trip analysis. The agents act on live state and run sharded across the cluster, rather than answering questions about the data.
 
@@ -91,7 +93,7 @@ How this project maps to the agentic emphasis:
 |Messaging|Contract net through `dispatch_tenders`: calls, bids and awards|
 |Coordination|Zone and suspect leases, and awards, as Paxos lightweight transactions|
 |Fault tolerance|Lease takeover after an agent dies, and the rules fallback when a model fails|
-|Scalability|Zones and suspects spread over every agent, and nodes join live|
+|Scalability|Zones and suspects spread over every agent, and nodes join and leave live|
 |Framework|Ray for distributed training. The agents use their own small framework on Cassandra, not one from the list|
 
 ## Distributed Features
@@ -107,14 +109,16 @@ Nothing is assigned to a specific member yet.
 
 ## Demo Plan
 
-The demo is on 14 December 2026. The presentation and demo are 5 minutes each. The four distributed features are the course's, one per member, in this order in both: sharding, horizontal scaling, replication and fault tolerance. The AI agents are the application the cluster keeps running, shown live in every step, not a feature of their own. The talk runs from separate slides. The demo console at `/demo` on every board is a guided live demo: one step per item below, each saying what to click and what to watch for, with buttons from the `control` profile (#37, #85). Plan: https://claude.ai/artifact/Gvnv3VFoKW8tMQCzpCzZ8Z
+The demo is on 14 December 2026. The presentation and demo are 5 minutes each. The four distributed features are the course's, one per member, in this order in both: sharding, horizontal scaling, replication and fault tolerance. The AI agents are the application the cluster keeps running, shown live in every step, not a feature of their own. The talk runs from separate slides. The demo console at `/demo` on every board has five feature buttons (0 The agents, 1 Sharding, 2 Horizontal scaling, 3 Replication, 4 Fault tolerance). The agents button shows the map, the moves with their AI reasons and the zones. The four features share one live view with no map, where the ring, each node's share, the counters and the zones stay in view, with the reads by level when there is room, and the button changes the caption, the panels outlined and the buttons shown, with buttons from the `control` profile (#37, #85). So node 5's leave runs while the other features are shown, instead of waiting at its own step. Plan: https://claude.ai/artifact/PiayCJKKC8VWPPkfcsfg4w
 
-1. Before the talk: node 3 (the Proxmox VM) is outside the ring with its agent stopped. Press Join as the talk starts, so its 2-minute join ends before the demo.
-2. The agents at work: the map with the stations at risk and the agents' truck moves, then the model's reasons and the trades between zones.
-3. Sharding: two station-days land on different sets of 3 nodes.
-4. Horizontal scaling: node 3 joined and every share fell. Press Leave, which streams its data back out in about 100 s, and the shares grow back.
-5. Replication: `QUORUM` reads succeed while node 3 leaves, with why a read sees the latest write.
-6. Fault tolerance: stop one node, and the board keeps updating at `QUORUM`. Stop a second node and some `QUORUM` queries fail, so the board switches to `ONE` and marks its data as possibly stale, and the agents label their plans the same way. Kill an agent container, and another claims its zones. Restart everything and confirm the station updates written during the outage are present.
+1. Before the talk: all five nodes are in the ring, node 5 (on the PC) included, so nothing joins during the talk (Roberto, 2026-12-03). Node 3 (the Proxmox VM) stays in the ring throughout.
+2. 0:00 to 0:15: press Leave the cluster on node 5, under 2 Horizontal scaling. It streams its data back out in about 100 s while the next steps run.
+3. 0:15 to 0:50, the agents: the map with the stations at risk, the agents' truck moves and one move's AI reason.
+4. 0:50 to 1:40, sharding: two station-days land on different sets of 3 nodes.
+5. 1:40 to 2:10, horizontal scaling: node 5 has left or is leaving, and every other share grows.
+6. 2:10 to 2:50, replication: `QUORUM` reads and their failures, counted live while node 5 left, with why a read sees the latest write. No run has checked yet that none fail during a leave.
+7. 2:50 to 4:30, fault tolerance: stop one node, and the board keeps updating at `QUORUM`. With that one node down, kill an agent container, and another claims its zones. Claims need `QUORUM`, so this comes before the second stop. Stop a second node and some `QUORUM` queries fail, so the board switches to `ONE` and marks its data as possibly stale, and the agents label their plans the same way. Restart the second node, then the first, then the agent, and confirm the station updates written during the outage are present. The stops wait until the leave has finished.
+8. 4:30 to 5:00: recap on the same screen.
 
 No node is stopped while another joins or leaves, since that can fail the streaming, and node control refuses it. Ray's worker kill during training is reported from `results/task-3/`, not shown live.
 
@@ -299,9 +303,9 @@ Status: built, and checked on the one-device cluster on 2026-11-13 with four wor
 Done when:
 
 - `nodetool status` shows three nodes `UN` across three devices, with Ray workers on the same VMs.
-- The fourth node's join is rehearsed and timed, with token ownership shown before and after.
-- There is a fallback for a join that outlasts the demo slot.
-- The capture command records the fault-tolerance run and the fourth node's join (Figures F2 and F3).
+- Node 5's leave is rehearsed and timed, with token ownership shown before and after.
+- There is a fallback for a leave that outlasts the demo slot.
+- The capture command records the fault-tolerance run and node 5's leave (Figures F2 and F3).
 
 Status: on 2026-11-27 the cluster was refactored so every node runs the same stack from `cluster/node.yml`, and it was checked on the one-device cluster.
 
@@ -338,7 +342,7 @@ Later on 2026-12-02 Roberto moved node 2 from the laptop to the PC, beside node 
 - Each node's single-use auth key goes in `cluster/tailscale-<n>.env`, or `.env` for a machine's only node, and is used only at the first join.
 - Node 4 on the laptop has not joined yet, and no data is loaded on the new ring.
 
-The run across devices and the fallback for a slow join are still to do.
+The run across devices and the fallback for a slow leave are still to do.
 
 ### Task 5: Dispatch Agents
 
@@ -444,6 +448,23 @@ On 2026-12-03 a shared AI client was added for the agents (#68): one guarded hos
 
 On 2026-12-03 contract-net awards moved to the model, checked only in unit tests (#67). When a call's bid window passes, its poster sends the bids to the shared model client as a queued job, and keeps the call open until the answer arrives, at most the model timeout plus one cycle. The model can only pick a zone that bid, and writes one line of reason. If it declines, fails or is late, or the queue is full, the nearest bid wins as before. The award is still the same lightweight transaction, and it now stores `award_reason` and `award_model` (the model's label, or `rules`) in `dispatch_tenders`, and the reason in the traded move's plan. The run report counts awards by model and by rules.
 
+On 2026-12-03 the replay scorer gained the evaluations the design review asked for (#110), checked only in unit tests and a synthetic smoke run, with no real run yet: `bixi-priority`, an emulation of BIXI's own priority rules from Silva, Aloise and Jena (CIRRELT-2022-16), `central`, one min-cost flow over every station, `agents-ai-trades`, where the hosted model picks contract-net winners (`REPLAY_TRADE_ADVICE`), and several mornings in one run (`REPLAY_DAYS`) with a summary of each policy's spread and paired 95% intervals. A run needs the 2026 trip rows, which the tailnet ring does not hold. `bixi-judge-anomalies` (#111) scores a model-compare report's verdicts against BIXI's own later flags (not installed, renting or returning, or an alert), beside the base rate among other stations.
+
+On 2026-12-03 the replay's trucks became more realistic, checked only in unit tests: a move's bikes leave its origin when the truck loads them, after half the handling time, bikes that find no free dock go back, and each truck drives empty from its last drop to its next pickup. The replay then stopped failed trips from creating or losing bikes (#116): a failed rental drops that trip's return, and a failed return docks at the nearest free dock. Trips crossing the window's edges still add or remove bikes. The first evaluation run on the PC that day predates this, so its numbers are provisional until the replays are rerun.
+
+On 2026-12-03 truck routes and zone anomalies were added, for the live agents and the replay alike, checked only in unit tests:
+
+- One shared router gives a zone's moves to its trucks. `AGENT_MOVES_PER_TRUCK=1` keeps one pickup and one drop per trip. With more, 3 by default live and in the replay since #133, a truck may chain stops, within its capacity and `AGENT_ROUTE_MAX_MINUTES`, only when that serves stations sooner. Stored moves gain `truck`, `pickup_stop` and `drop_stop` in `dispatch_plans`. Live, trucks are not tracked, so each cycle starts with every truck free, and moves left out are not stored.
+- Zone anomalies, on live by default since #133 (`AGENT_ZONE_ALERTS=false` turns them off): a known event from a built-in 2026 list, or a demand surge against a snapshot 10 minutes old, leaving out stations a truck move touched. The model then chooses how early the zone acts (risk threshold times 1, 2 or 3), and each answer goes to `station_anomalies` as `zone:<zone>`. In the replay this is the `agents-ai-orchestrated` policy.
+- The evaluation gained named groups of windows (`EVAL_WINDOWS`: mornings, event afternoons and fireworks nights), a forecast holdout (`EVAL_FORECAST_TEST_START`) and chaining for every policy (`EVAL_MOVES_PER_TRUCK`). No run has used them yet, and nothing is deployed to the nodes.
+- The demo console draws each truck route with more than two stops as a dashed line through them, lists such a move's truck and stops, and names a zone anomaly by its zone. Checked only in unit tests and with stub data in a browser.
+
+On 2026-12-04 the first final evaluation run on the PC failed while writing forecasts (#127). Training finished, but `run.sh` forecast every hour from the first replayed day to the last, 2,304 hours and about 2.5 million station-hours, and the write ran out of memory and timed out. Forecasting now takes `FORECAST_RANGES`, and `run.sh` passes only the replayed windows' hours, 100 hours and about 108,000 rows for the default groups (1,082 stations, as in `results/task-3/training-20261202T222735Z.json`), since the replay reads only the hours its window covers. Rows are written in batches of 2,000 with 16 in flight, and a batch's timed-out rows are retried up to 5 times with a doubling pause. `EVAL_FORECAST` (`--forecast`) trains and forecasts again while `--no-load` reuses the loaded trips and start state. Checked only in unit tests.
+
+On 2026-12-04 the model got richer context and a new decision, truck loans between zones, checked only in unit tests. Every dispatch question to the model (plan review, trade pick, zone anomaly and loan) now states the counts the replay scores (empty minutes, full minutes and failed trips), a trade pick sees both stations' counts and expected change and each bidder's spare truck trips, a plan review sees the zone's truck trips, and a zone anomaly sees its trucks, and in the replay how many are busy. With `AGENT_TRUCK_LOANS=model` (the default, so live runs what `agents-ai-loans` evaluates) or `rules`, a zone whose trucks leave stations at risk unserved may borrow one truck for the rest of the hour from a zone that serves all its own, claimed by a lightweight transaction in `truck_loans`, with each zone's need in `zone_needs`. The same class runs live and in the replay, as `agents-loans` (the rules choose the lender) and `agents-ai-loans` (`REPLAY_LOAN_ADVICE`, the model chooses or declines), so the model is compared with the rules' loans and not only with more trucks. Replay results now keep up to 40 decisions of each kind with their reasons. No run has used these yet.
+
+On 2026-12-04 both sides of a contract-net trade began asking the model, checked only in unit tests. With `AGENT_BID_ADVICE=model` (the default, so live runs what `agents-ai-bids` evaluates) a bidding zone asks the model, at most once per `AGENT_BID_ADVICE_MINUTES`, how much to offer from each spare station in reach of an open call (at most 8), seeing its stations at risk, its truck trips left and known events within two hours, or under way, near each station. Each bid stores the reason and who set it (`bid_reason`, `bid_model`), and the poster's model reads it when picking the winner. Until the model answers, or when it fails, a fixed hold-back rule offers half of each spare. The replay runs the rule as `agents-holdback`, the rule with model winner picks as `agents-ai-trades-holdback`, and the model on both sides as `agents-ai-bids` (`REPLAY_BID_ADVICE`), compared with the rule twin, `agents-ai-trades` and `agents`. No run has used these yet.
+
 The precision check is still to do.
 
 ### Shared by All Tasks
@@ -459,7 +480,7 @@ A 4-page report fits about 4 figures and 3 tables. Each comes from files in `res
 |-|-|-|-|
 |F1 Architecture|None, a diagram|Drawn|Shared|
 |F2 Fault-tolerance timeline|Per-second `QUORUM` success and failure, read latency p50/p99 and the board's consistency level, with node stops and restarts marked|Request logs and capture markers|2, 3, 4|
-|F3 Scaling|Load time and speedup for 1, 2 and 4 workers. Token ownership and load per node before and after the fifth node, and its join and streaming time|`LoadReport`, `nodetool status` and `netstats`|1, 4|
+|F3 Scaling|Load time and speedup for 1, 2 and 4 workers. Token ownership and load per node before and after the fifth node, and its join or leave and streaming time|`LoadReport`, `nodetool status` and `netstats`|1, 4|
 |F4 Replayed rush hour|Empty and full station-minutes over time, for doing nothing, the rules baseline and agent plans|Replay scorer|5|
 |T1 Data|Files, sizes, rows, loaded, skipped and unmatched counts, match rate per year, GBFS hours and snapshots, on-disk size per node|`LoadReport`, `du`, `nodetool tablestats`|1|
 |T2 Consistency levels|Throughput and p50/p95/p99 latency at `ONE`, `QUORUM` and `ALL`, and replicas a `QUORUM` read contacts|Benchmark report, `proxyhistograms`, `TRACING ON`|2|
@@ -477,7 +498,7 @@ Numbers for the Demo Scenario text: time for a stopped node to return to `UN`, o
   - Electing heads would take several hours and add no new distributed feature, since the collector role already shows leader election, and zones and suspects show leases.
 - Disk use: each trip is stored twice with 3 copies, so about 6 times the CSV size before Cassandra's compression, spread over the nodes. Loading only 2026 trips keeps this to about 11 GB, and 2025 goes in only as hourly counts.
 - The one-device cluster cannot test Wi-Fi latency, clock drift or a device losing power. An idle local node already uses about 1.7 GB of its 2 GB limit, so watch for out-of-memory restarts under heavy load.
-- Loading and streaming over Wi-Fi will be slow. Load data before the demo, and rehearse and time the fifth node joining, since it may not finish within the demo.
+- Loading and streaming over Wi-Fi will be slow. Load data before the demo, join every node before the talk, and rehearse and time node 5 leaving, since it may not finish within the demo.
 - Campus Wi-Fi may block traffic between devices. The nodes talk over the tailnet, which falls back to Tailscale's relays when direct connections are blocked, at a higher latency. Keep a phone hotspot as a fallback for the laptop.
 - Cassandra has no built-in dashboard, so the demo relies on the Cluster View page from Task 2. Ray has its own dashboard on port 8265.
 - The local model needs about 2 GB of RAM beyond its host's nodes, and is slow on CPUs, so cap the suspect stations investigated per cycle and keep the rules fallback. Pull the model weights before the demo, since there may be no internet, and with no internet the hosted model falls back too. The Proxmox server cannot run the model, so run it on the PC.

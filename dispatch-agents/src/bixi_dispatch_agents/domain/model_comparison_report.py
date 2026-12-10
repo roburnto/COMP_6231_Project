@@ -25,6 +25,7 @@ class ModelComparisonReport:
         level: Consistency level the state was read at.
         suspects: The suspects every model was asked about.
         results: Each model's result.
+        started_at: UTC time the suspects were sensed, before any model was asked, or None.
     """
 
     deployment: str
@@ -32,6 +33,7 @@ class ModelComparisonReport:
     level: str
     suspects: Sequence[Suspect]
     results: Sequence[ModelResult]
+    started_at: datetime | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the report to JSON-compatible values.
@@ -60,6 +62,7 @@ class ModelComparisonReport:
         return {
             "deployment": self.deployment,
             "generated_at": self.generated_at.isoformat(),
+            "started_at": None if self.started_at is None else self.started_at.isoformat(),
             "level": self.level,
             "suspects": [
                 {"station_id": s.station.station_id, "name": s.station.name, "rule": s.rule}

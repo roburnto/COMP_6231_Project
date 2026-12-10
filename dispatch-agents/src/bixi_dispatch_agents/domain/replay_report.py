@@ -12,9 +12,10 @@ from bixi_dispatch_agents.domain.policy_result import PolicyResult
 LIMITATIONS = (
     "Trips do not record starting counts or truck moves, so every station starts from a "
     "snapshot recorded on another day, or at half capacity where the snapshot has none, and "
-    "the replayed counts drift from what riders saw. Moves land all at once after a fixed "
-    "handling time plus straight-line distance at truck speed. Riders who find a station "
-    "empty or full are counted once and not sent elsewhere."
+    "the replayed counts drift from what riders saw. Trucks drive straight lines at a fixed "
+    "speed and spend a fixed handling time per move. A rider who finds a station empty is "
+    "counted once and does not try another station, and a rider who finds one full docks "
+    "at the nearest free dock."
 )
 
 
@@ -37,6 +38,19 @@ class ReplayReport:
         results: Each policy's result, with "nothing" first.
         plan_review: Counts of the model's reviews for the "agents-reviewed" policy, or None
             when it did not run.
+        trade_advice: Contract-net calls, bids and awards for the "agents-ai-trades" policy,
+            with awards by model and by rule, or None when it did not run. Awarded moves
+            that ran, found no truck or were skipped as stale are counted in the policy's
+            result (traded_moves, dropped_trades, stale_trades).
+        bid_advice: Contract-net counts for the "agents-ai-bids" policy, with bids limited by
+            the model and by the hold-back rule, or None when it did not run.
+        live_advice: For the "agents-live" policy, its model reviews ("plan_review") and its
+            contract-net calls, bids and awards by model and by rule ("contract_net"), so a
+            spent cost cap shows as reviews, bids and awards falling back to the rules, or None
+            when it did not run. Its loans and zone anomalies show who answered in each decision's
+            "model".
+        group: Name of the group of windows the window belongs to, such as "nights", or ""
+            without groups.
     """
 
     deployment: str
@@ -52,6 +66,10 @@ class ReplayReport:
     forecast_sources: Mapping[str, int]
     results: Sequence[PolicyResult]
     plan_review: Mapping[str, int] | None = None
+    trade_advice: Mapping[str, int] | None = None
+    bid_advice: Mapping[str, int] | None = None
+    live_advice: Mapping[str, Mapping[str, int]] | None = None
+    group: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the report to JSON-compatible values.
@@ -78,6 +96,7 @@ class ReplayReport:
         return {
             "deployment": self.deployment,
             "generated_at": self.generated_at.isoformat(),
+            "group": self.group,
             "window_start": self.window_start.isoformat(),
             "window_end": self.window_end.isoformat(),
             "state_at": self.state_at.isoformat(),
@@ -89,6 +108,11 @@ class ReplayReport:
             "forecast_sources": dict(self.forecast_sources),
             "policies": policies,
             "plan_review": None if self.plan_review is None else dict(self.plan_review),
+            "trade_advice": None if self.trade_advice is None else dict(self.trade_advice),
+            "bid_advice": None if self.bid_advice is None else dict(self.bid_advice),
+            "live_advice": None
+            if self.live_advice is None
+            else {key: dict(value) for key, value in self.live_advice.items()},
             "limitations": LIMITATIONS,
         }
 

@@ -26,6 +26,10 @@
     </div>
     <div class="d-flex align-items-center gap-3 ms-auto bx-armbar">
       <span class="bx-label" id="strip-nodes"></span>
+      <label class="form-check form-switch m-0" title="Shows the setup steps and what to click. Off on every load, so the audience never sees them by mistake">
+        <input class="form-check-input" type="checkbox" id="presenter">
+        <span class="form-check-label">Presenter notes</span>
+      </label>
       <label class="form-check form-switch m-0">
         <input class="form-check-input" type="checkbox" id="armed">
         <span class="form-check-label fw-bold">Demo mode</span>
@@ -44,14 +48,14 @@
 
   <div class="bx-slides" id="slides">
 
-    <section class="card bx-slide" id="s-start" data-title="Before you start" aria-labelledby="h-start">
+    <section class="card bx-slide bx-presenter" id="s-start" data-title="Before you start" aria-labelledby="h-start">
       <div class="card-body bx-slide-body">
         <div class="copy">
           <div class="bx-kicker">COMP 6231, Team 7: guided demo</div>
           <h2 class="bx-title" id="h-start">Before you start</h2>
           <p class="bx-claim">The talk runs from its own slides. This console walks the live demo: the agents at
             work, then the four features in the talk's order. Each step says what to click and what to watch.</p>
-          <div class="bx-do"><span>Click:</span> Demo mode on, then Join the cluster on the waiting node as the talk starts. The join takes about 2 minutes.</div>
+          <div class="bx-do"><span>Click:</span> Demo mode on. Every node starts in the ring. If one is waiting outside it, press Join the cluster at least 2 minutes before the talk.</div>
           <div class="bx-watch">Watch for: every check below green before the demo begins.</div>
           <ul class="bx-checks" id="start-checks"></ul>
           <div class="bx-controls" id="ctl-join"></div>
@@ -62,78 +66,84 @@
       </div>
     </section>
 
-    <section class="card bx-slide has-parts" id="s-agents" data-title="The agents at work" aria-labelledby="h-map">
-      <div class="card-body bx-slide-body bx-part wide" data-part="Plans on the map">
-        <div class="copy">
-          <div class="bx-kicker">The application</div>
-          <h2 class="bx-title" id="h-map">The agents at work</h2>
-          <p class="bx-claim">This is what the cluster keeps running. One AI agent runs on every node, and the
-            city is split into zones that the agents share. The stations most at risk in the next hour are
-            coloured, and each line shows which station a truck takes bikes from and to.</p>
-          <div class="bx-do"><span>Click:</span> a move in the list to follow it on the map. Zoom out to see the zones.</div>
-          <div class="bx-watch">Watch for: the stations at risk, and the moves the agents planned for them.</div>
-          <ul class="bx-legend bx-legend-row">
+    <section class="card bx-slide bx-stage" id="s-live" data-title="Live demo" data-focus="agents" aria-labelledby="live-title">
+      <div class="bx-features" role="group" aria-label="Features">
+        <button type="button" class="btn" data-feature="agents"><span class="bx-part-n">0</span>The agents</button>
+        <button type="button" class="btn" data-feature="shard"><span class="bx-part-n">1</span>Sharding</button>
+        <button type="button" class="btn" data-feature="scale"><span class="bx-part-n">2</span>Horizontal scaling</button>
+        <button type="button" class="btn" data-feature="repl"><span class="bx-part-n">3</span>Replication</button>
+        <button type="button" class="btn" data-feature="fault"><span class="bx-part-n">4</span>Fault tolerance</button>
+      </div>
+      <div class="bx-live-caption" aria-live="polite">
+        <h2 class="bx-title" id="live-title">The agents at work</h2>
+        <p class="bx-claim" id="live-claim"></p>
+        <div class="bx-live-status fw-semibold" id="live-status"></div>
+      </div>
+      <div class="bx-live-body">
+        <div class="bx-live-map bx-panel" data-panel="map">
+          <div id="map" class="bx-map" role="img" aria-label="Street map of Montréal with the stations at risk and planned truck moves"></div>
+          <ul class="bx-legend bx-legend-row mt-2">
             <li><span class="sw sw-bikes"></span>Out of bikes soon</li>
             <li><span class="sw sw-docks"></span>Out of docks soon</li>
             <li><span class="sw sw-move"></span>Truck move</li>
+            <li id="legend-route" hidden><span class="sw sw-route"></span>Route, agent's colour</li>
           </ul>
-          <h3 class="bx-subhead mt-3" id="move-list-head">Planned moves, biggest first</h3>
-          <ol class="bx-moves" id="move-list" aria-label="Planned truck moves"></ol>
-          <div class="bx-label mt-2" id="map-note"></div>
-          <div class="bx-label mt-1" id="map-basemap"></div>
-        </div>
-        <div class="stage">
-          <div id="map" class="bx-map" role="img" aria-label="Street map of Montréal with the stations at risk and planned truck moves"></div>
-        </div>
-      </div>
-      <div class="card-body bx-slide-body bx-part" data-part="AI review and trades">
-        <div class="copy">
-          <div class="bx-kicker">The application</div>
-          <h2 class="bx-title" id="h-work">The model reviews and explains</h2>
-          <p class="bx-claim">Each agent plans its zones with a solver first, so trucks never wait for a model. Then
-            Gemini reviews the plan: it orders the moves, drops ones that don't help, and says why. A zone short of
-            bikes asks the other zones, they offer, and one wins. Every model call has a time limit and a cost
-            cap, and falls back to the rules.</p>
-          <div class="bx-do"><span>Click:</span> nothing. The feeds update by themselves.</div>
-          <div class="bx-watch">Watch for: each move's reason, and trades marked AI or Rule.</div>
-          <div class="row g-3">
-            <div class="col-6"><div class="bx-label">Agents planning</div><div class="bx-figure-sm" id="w-agents">–</div></div>
-            <div class="col-6"><div class="bx-label">Moves planned now</div><div class="bx-figure-sm" id="w-moves">–</div></div>
-            <div class="col-6"><div class="bx-label">Bikes to move</div><div class="bx-figure-sm" id="w-bikes">–</div></div>
-            <div class="col-6"><div class="bx-label">Trades won, last 20 min</div><div class="bx-figure-sm" id="w-trades">–</div></div>
-            <div class="col-12"><div class="bx-label">Broken stations checked today</div>
-              <div id="w-anomalies" class="fw-semibold">–</div></div>
+          <div class="bx-label" id="map-note"></div>
+          <div class="bx-label" id="map-basemap"></div>
+          <div class="bx-live-log mt-2" data-panel="log">
+            <div class="bx-subhead">What just happened</div>
+            <div id="log" class="bx-log bx-label">Nothing pressed yet.</div>
           </div>
-          <h3 class="bx-subhead mt-4">Model calls, live across every agent</h3>
-          <div id="w-ai"></div>
         </div>
-        <div class="stage">
-          <h3 class="bx-subhead">Latest truck moves</h3>
-          <div id="w-plan" class="bx-feed mb-3"></div>
-          <h3 class="bx-subhead">Trades between zones</h3>
-          <div id="w-tenders" class="bx-feed mb-3"></div>
-          <h3 class="bx-subhead">What the model found</h3>
-          <div id="w-verdicts" class="bx-feed"></div>
+        <div class="bx-live-side">
+          <div class="bx-panel bx-live-counters" data-panel="counters">
+            <div><div class="bx-figure" id="ft-up">–</div><div class="bx-label">nodes up</div></div>
+            <div><div class="bx-figure text-up" id="q-ok">–</div><div class="bx-label">QUORUM reads OK</div></div>
+            <div><div class="bx-figure" id="q-fail">–</div><div class="bx-label">QUORUM reads failed</div></div>
+            <div><div class="bx-figure" id="ft-level">–</div><div class="bx-label">board reads at</div></div>
+            <div class="bx-label bx-live-window" id="q-window"></div>
+          </div>
+          <div class="bx-panel bx-live-work" data-panel="work">
+            <h3 class="bx-subhead" id="move-list-head">Top planned moves, biggest first</h3>
+            <ol class="bx-moves" id="move-list" aria-label="Planned truck moves"></ol>
+            <div class="bx-live-feeds">
+              <div><h3 class="bx-subhead">Latest trade between zones</h3><div id="w-tenders" class="bx-feed"></div></div>
+              <div><h3 class="bx-subhead">Latest model finding</h3><div id="w-verdicts" class="bx-feed"></div></div>
+            </div>
+          </div>
+          <div class="bx-live-top">
+            <div class="bx-panel bx-live-ring" data-panel="ring">
+              <div class="ring-slot"></div>
+            </div>
+            <div class="bx-panel bx-live-sharebox" data-panel="shares">
+              <div class="bx-subhead">Each node's share</div>
+              <div id="sc-own" class="bx-live-shares" aria-label="Each node's share of the data"></div>
+              <div id="sc-state" class="bx-live-scstate fw-semibold" aria-live="polite"></div>
+            </div>
+          </div>
+          <div class="bx-panel bx-live-levels" data-panel="levels">
+            <div class="bx-subhead">This board's reads by level, last minute</div>
+            <table class="table table-sm bx-levels mb-0">
+              <thead><tr><th>Level</th><th class="num">Succeeded</th><th class="num">Failed</th><th>Why they failed</th></tr></thead>
+              <tbody id="q-levels"></tbody>
+            </table>
+          </div>
+          <div class="bx-panel bx-live-zones" data-panel="zones">
+            <div class="d-flex align-items-center gap-2 mb-2"><span class="bx-subhead m-0">Zones, by the agent holding them</span>
+              <span id="agents" class="d-flex flex-wrap gap-1"></span></div>
+            <div id="zones" class="bx-zones"></div>
+          </div>
         </div>
       </div>
-    </section>
-
-    <section class="card bx-slide" id="s-shard" data-title="Sharding" aria-labelledby="h-shard">
-      <div class="card-body bx-slide-body">
-        <div class="copy">
-          <div class="bx-kicker">Feature 1 of 4</div>
-          <h2 class="bx-title" id="h-shard">Sharding</h2>
-          <p class="bx-claim">Cassandra splits the data by station and day, so no node holds all of it. Pick two
-            stations, A and B. Each one's day lands on a spot on the ring, and its data is copied to the 3 nodes
-            that follow that spot. Two stations usually land on different nodes, so the data, and the agents' plans
-            and zones stored with it, are spread across the cluster.</p>
-          <div class="bx-do"><span>Click:</span> type two station numbers, then Show where they're stored.</div>
+      <div class="bx-live-actions">
+        <div class="bx-tray" data-tray="agents">
+          <div class="bx-do"><span>Click:</span> nothing, or press a move to show it on the map. Read one move's AI reason aloud.</div>
+          <div class="bx-watch">Watch for: the truck moves and dashed truck routes on the map, and each move's reason.</div>
+        </div>
+        <div class="bx-tray" data-tray="shard" hidden>
+          <div class="bx-do"><span>Click:</span> Show where they're stored. Empty boxes use the suggested stations.</div>
           <div class="bx-watch">Watch for: two different sets of 3 nodes on the ring.</div>
-          <ul class="bx-legend">
-            <li><span class="bx-key-mark"></span>Where a station's day lands on the ring</li>
-            <li><span class="bx-key-line"></span>The 3 nodes that keep a copy of it</li>
-          </ul>
-          <form id="shard-form" class="d-flex flex-wrap align-items-center gap-2 mb-3">
+          <form id="shard-form" class="d-flex flex-wrap align-items-center gap-2">
             <label class="d-flex align-items-center gap-1 m-0"><span class="bx-tag a">Station A</span>
               <input id="station-a" list="stations" class="form-control form-control-sm" style="width:7em"
                 placeholder="Number" aria-label="Station A"></label>
@@ -144,140 +154,32 @@
             <button class="btn btn-primary">Show where they're stored</button>
           </form>
           <datalist id="stations"></datalist>
-          <div id="shard-ring" class="d-flex flex-wrap gap-2 mb-3"></div>
-          <div id="shard-out" class="bx-result bx-label">Press the button to see which nodes store each station.</div>
+          <div id="shard-out" class="bx-result bx-label mt-2"></div>
+          <p class="bx-label bx-shard-note mt-1 mb-0">The nodes are drawn evenly around the ring, but each one owns many small ranges
+            spread all the way round. So the lines, not how close a diamond sits to a node, show where the copies are.</p>
         </div>
-        <div class="stage"><div class="ring-slot"></div></div>
-      </div>
-    </section>
-
-    <section class="card bx-slide" id="s-scale" data-title="Horizontal scaling" aria-labelledby="h-scale">
-      <div class="card-body bx-slide-body">
-        <div class="copy">
-          <div class="bx-kicker">Feature 2 of 4</div>
-          <h2 class="bx-title" id="h-scale">Horizontal scaling</h2>
-          <p class="bx-claim">The home server's node joined the running cluster during the talk. It took
-            positions on the ring and streamed its share of the data, every node's share fell, and its agent
-            started claiming zones. Now it leaves the same way: it streams its data back out, and nothing stops.</p>
-          <div class="bx-do"><span>Click:</span> Leave the cluster on the node that joined. It takes about 100 s, so carry on to Replication.</div>
-          <div class="bx-watch">Watch for: 5 nodes now. After the leave, 4 nodes and every share bigger again.</div>
-          <div id="sc-state" class="fw-semibold mb-2"></div>
+        <div class="bx-tray" data-tray="scale" hidden>
+          <div class="bx-do"><span>Click:</span> at the very start of the demo, Leave the cluster on the scaling node. It takes a minute or two, so go on to the agents and sharding while the line under the shares counts it.</div>
+          <div class="bx-watch">Watch for: the node fading out of the ring and every other share growing.</div>
           <div class="bx-controls" id="ctl-scaling"></div>
         </div>
-        <div class="stage">
-          <div class="d-flex align-items-baseline gap-2 mb-3"><span class="bx-figure" id="sc-count">–</span>
-            <span class="bx-label">nodes in the ring</span>
-            <span class="bx-figure-sm ms-3" id="sc-agents">–</span><span class="bx-label">agents</span></div>
-          <div id="sc-own" class="d-grid gap-2"></div>
-          <div class="bx-label mt-3" id="sc-note"></div>
+        <div class="bx-tray" data-tray="repl" hidden>
+          <div class="bx-do"><span>Click:</span> nothing. Point at the QUORUM counters.</div>
+          <div class="bx-watch">Watch for: thousands of QUORUM reads, and how few failed, even while a node left.</div>
         </div>
-      </div>
-    </section>
-
-    <section class="card bx-slide" id="s-repl" data-title="Replication" aria-labelledby="h-quorum">
-      <div class="card-body bx-slide-body">
-        <div class="copy">
-          <div class="bx-kicker">Feature 3 of 4</div>
-          <h2 class="bx-title" id="h-quorum">Replication</h2>
-          <p class="bx-claim">With 3 copies, a <code>QUORUM</code> read waits for 2 of them. Writes also reach 2, and
-            any 2 copies overlap the 2 that were written, so every read sees the latest write. The agents' plans, trades and zone leases are stored the
-            same way, so every agent sees the same shared memory.</p>
-          <div class="bx-do"><span>Click:</span> nothing. If a node is leaving, it keeps streaming meanwhile.</div>
-          <div class="bx-watch">Watch for: thousands of QUORUM reads a minute, none failed, even while a node leaves.</div>
-        </div>
-        <div class="stage">
-          <div class="d-flex flex-wrap gap-4 mb-3">
-            <div><div class="bx-figure text-up" id="q-ok">–</div><div class="bx-label">succeeded</div></div>
-            <div><div class="bx-figure" id="q-fail">–</div><div class="bx-label">failed</div></div>
-          </div>
-          <div class="table-responsive" tabindex="0">
-            <table class="table table-sm table-vcenter mb-1">
-              <thead><tr><th>Level</th><th class="num">Succeeded</th><th class="num">Failed</th><th>Errors</th></tr></thead>
-              <tbody id="q-table"></tbody>
-            </table>
-          </div>
-          <div class="bx-label" id="q-window"></div>
-        </div>
-      </div>
-    </section>
-
-    <section class="card bx-slide has-parts" id="s-fault" data-title="Fault tolerance" aria-labelledby="h-fault">
-      <div class="card-body bx-slide-body bx-part" data-part="Stop a node">
-        <div class="copy">
-          <div class="bx-kicker">Feature 4 of 4</div>
-          <h2 class="bx-title" id="h-fault">A node fails</h2>
-          <p class="bx-claim">With one node down every key keeps 2 live copies, so the board stays at
-            <code>QUORUM</code>. With two down some keys have one, so the board falls back to <code>ONE</code> and
-            marks its data as possibly stale.</p>
-          <div class="bx-do"><span>Click:</span> Stop Cassandra on one node. Then switch on the second-node switch and stop another.</div>
-          <div class="bx-watch">Watch for: one node down keeps QUORUM. A second one switches the board to ONE, with the stale banner, and the agents mark their plans stale.</div>
-          <div class="d-flex flex-wrap gap-4 mb-2">
-            <div><div class="bx-figure" id="ft-up">–</div><div class="bx-label">nodes up</div></div>
-            <div><div class="bx-figure" id="ft-level">–</div><div class="bx-label">board level</div></div>
-          </div>
-          <div id="ft-detail" class="bx-label"></div>
-          <div id="ft-writer" class="bx-label mb-3"></div>
-          <label class="form-check form-switch mb-2">
+        <div class="bx-tray" data-tray="fault" hidden>
+          <div class="bx-do"><span>Click:</span> Stop Cassandra on one node (not the seed). Then Kill agent on any node while only one is down. Then Stop Cassandra on a second node. Then Start them again, second node first, and Start the agent.</div>
+          <div class="bx-watch">Watch for: the board staying at QUORUM with one node down, the dead agent's zones changing colour within about 30 s, then failures and ONE with two down, and everything back after the restarts.</div>
+          <div class="bx-controls" id="ctl-fault"></div>
+          <label class="form-check form-switch mt-2 mb-0 bx-presenter">
             <input class="form-check-input" type="checkbox" id="force">
-            <span class="form-check-label">Allow a second node down, to show QUORUM failing</span>
+            <span class="form-check-label">Allow fewer than 2 nodes up (never needed in the demo)</span>
           </label>
-          <div class="bx-controls" id="ctl-cassandra"></div>
-        </div>
-        <div class="stage"><div class="ring-slot"></div></div>
-      </div>
-      <div class="card-body bx-slide-body bx-part" data-part="An agent dies">
-        <div class="copy">
-          <div class="bx-kicker">Feature 4 of 4</div>
-          <h2 class="bx-title" id="h-agents">An agent dies</h2>
-          <p class="bx-claim">Each zone of the city is a lease its agent renews every cycle. A dead agent stops
-            renewing, its zones count down to zero, and the live agents claim them, so planning carries on.</p>
-          <div class="bx-do"><span>Click:</span> Kill agent on one node.</div>
-          <div class="bx-watch">Watch for: the killed agent's zones count down, then change colour within about 30 s.</div>
-          <div class="bx-controls" id="ctl-agent"></div>
-        </div>
-        <div class="stage">
-          <div id="agents" class="d-flex flex-wrap gap-2 mb-3"></div>
-          <div id="zones" class="bx-zones"></div>
-          <div id="agents-note" class="bx-label mt-2"></div>
-        </div>
-      </div>
-      <div class="card-body bx-slide-body bx-part" data-part="Recovery">
-        <div class="copy">
-          <div class="bx-kicker">Feature 4 of 4</div>
-          <h2 class="bx-title" id="h-recovery">Recovery</h2>
-          <p class="bx-claim">Restarted nodes rejoin the ring, and the writes they missed are replayed to them by
-            the nodes that held them (hinted handoff). The board returns to <code>QUORUM</code> by itself.</p>
-          <div class="bx-do"><span>Click:</span> Start Cassandra on each stopped node, and Start agent on the killed one.</div>
-          <div class="bx-watch">Watch for: every node back up and the board at QUORUM again, with the station updates written during the outage present.</div>
-          <div class="bx-controls" id="ctl-recovery"></div>
-        </div>
-        <div class="stage">
-          <div class="ring-slot"></div>
-          <div id="rc-detail" class="bx-label mt-2"></div>
         </div>
       </div>
     </section>
 
-    <section class="card bx-slide" id="s-recap" data-title="What you saw" aria-labelledby="h-recap">
-      <div class="card-body bx-slide-body">
-        <div class="copy">
-          <h2 class="bx-title" id="h-recap">What you saw</h2>
-          <ul class="bx-recap">
-            <li><strong>Sharding:</strong> each station-day lives on 3 of the nodes, and different keys on different ones.</li>
-            <li><strong>Horizontal scaling:</strong> a node joined and left the running cluster, and the shares followed.</li>
-            <li><strong>Replication:</strong> 3 copies, and QUORUM reads that see the latest write.</li>
-            <li><strong>Fault tolerance:</strong> the board and the agents kept working with nodes and an agent down, and recovered by themselves.</li>
-          </ul>
-          <p class="bx-claim mt-3">All the while, the agents kept planning truck moves from live data.</p>
-        </div>
-        <div class="stage">
-          <h3 class="bx-subhead">Done in this demo</h3>
-          <div id="log" class="bx-log bx-label">No actions yet.</div>
-        </div>
-      </div>
-    </section>
-
-    <section class="card bx-slide" id="s-setup" data-title="Setup: load trip data" aria-labelledby="h-load">
+    <section class="card bx-slide bx-presenter" id="s-setup" data-title="Setup: load trip data" aria-labelledby="h-load">
       <div class="card-body bx-slide-body">
         <div class="copy">
           <h2 class="bx-title" id="h-load">Setup: load trip data</h2>
@@ -292,7 +194,7 @@
 </div>
 </main>
 <div id="ring-park" hidden></div>
-<svg id="ring" class="bx-ring" viewBox="0 0 400 340" role="img" aria-labelledby="ring-title">
+<svg id="ring" class="bx-ring" viewBox="-30 0 460 340" role="img" aria-labelledby="ring-title">
   <title id="ring-title">Cassandra ring</title>
 </svg>
 
@@ -300,6 +202,8 @@
 <script>
   const { el, colour, nodeMark, storageGet, storageSet } = App;
   App.shell("/demo");
+  // The audience sees this page, so nodes are named by number only, never by the machine they run on.
+  App.numberedNodes();
   const state = { cluster: null, agents: null, board: null, ray: null, shard: [null, null], lastNodes: null };
   const LAST_NODES_KEY = "bixi-last-nodes";
 
@@ -321,22 +225,11 @@
     App.setNodes(real);
     storageSet(LAST_NODES_KEY, JSON.stringify(real));
   }
-  function row(...cells) {
-    const tr = document.createElement("tr");
-    tr.append(...cells);
-    return tr;
-  }
-  function td(text, className) { return el("td", text, className); }
   function percent(value) {
     return value === null || value === undefined ? "–" : (value * 100).toFixed(1) + "%";
   }
   // Ring hosts are addresses. The page shows each by its node's friendly name, never the address.
   const label = App.label;
-  function hostMark(host, tags) {
-    const mark = nodeMark(host.address, { down: host.up === false, tags });
-    mark.title = `${label(host.address)}: ${host.up ? "up" : host.up === null ? "unknown" : "down"}`;
-    return mark;
-  }
 
   // The ring: nodes spaced evenly, each key placed by its token, with lines to its replicas.
   const SVG = "http://www.w3.org/2000/svg";
@@ -363,12 +256,15 @@
       const a = (i / hosts.length) * 2 * Math.PI - Math.PI / 2;
       place[h.address] = [cx + r * Math.cos(a), c + r * Math.sin(a), a];
     });
-    // Replica lines go under the nodes.
+    // Replica lines go under the nodes, and only while Sharding is the feature shown.
+    const sharding = focus === "shard";
+    let replicaLines = false;
     [["A", state.shard[0], "var(--bx-a)"], ["B", state.shard[1], "var(--bx-b)"]].forEach(([key, result, stroke]) => {
-      if (!result || result.error) return;
+      if (!sharding || !result || result.error) return;
       const a = tokenAngle(result.token);
       if (a === null) return;
       const x = cx + r * Math.cos(a), y = c + r * Math.sin(a);
+      replicaLines = true;
       for (const replica of result.replicas) {
         const p = place[replica];
         if (p) ring.append(svg("line", { x1: x, y1: y, x2: p[0], y2: p[1], stroke, "stroke-width": 2.5,
@@ -377,7 +273,8 @@
       ring.append(svg("rect", { x: x - 7, y: y - 7, width: 14, height: 14, rx: 2, fill: stroke,
         transform: `rotate(45 ${x} ${y})` }));
       const lx = cx + (r - 26) * Math.cos(a), ly = c + (r - 26) * Math.sin(a) + 4;
-      ring.append(svg("text", { x: lx, y: ly, "text-anchor": "middle", class: "key-label", fill: stroke }, key));
+      ring.append(svg("text", { x: lx, y: ly, "text-anchor": "middle", class: "key-label", fill: stroke,
+        stroke: "var(--tblr-bg-surface)", "stroke-width": 5, "paint-order": "stroke" }, key));
     });
     hosts.forEach(h => {
       const [x, y, a] = place[h.address];
@@ -402,10 +299,25 @@
     const centre = svg("text", { x: cx, y: c + 8, "text-anchor": "middle", class: "center-big" },
       hosts.length ? `${up}/${hosts.length}` : "–");
     if (downCount) centre.setAttribute("fill", downCount >= 2 ? "var(--bx-down)" : "var(--bx-warn)");
-    ring.append(centre);
-    ring.append(svg("text", { x: cx, y: c + 30, "text-anchor": "middle", class: "center-small" },
-      "nodes up, 3 replicas"));
+    // The replica lines cross the centre, so its count gives way to them while they show.
+    if (!replicaLines) {
+      ring.append(centre);
+      ring.append(svg("text", { x: cx, y: c + 30, "text-anchor": "middle", class: "center-small" },
+        "nodes up, 3 replicas"));
+    }
     title.textContent = `Cassandra ring: ${up} of ${hosts.length} nodes up`;
+    fitRing(ring);
+  }
+  // The picture grows to fit its longest node label, so no label is ever cut off.
+  function fitRing(ring) {
+    let box = null;
+    try { box = ring.getBBox(); } catch (error) { /* Not rendered yet, so keep the default. */ }
+    const [x0, y0, x1, y1] = [-30, 0, 430, 340];
+    if (!box || !box.width) { ring.setAttribute("viewBox", `${x0} ${y0} ${x1 - x0} ${y1 - y0}`); return; }
+    const margin = 8;
+    const left = Math.min(x0, box.x - margin), top = Math.min(y0, box.y - margin);
+    const right = Math.max(x1, box.x + box.width + margin), bottom = Math.max(y1, box.y + box.height + margin);
+    ring.setAttribute("viewBox", `${left} ${top} ${right - left} ${bottom - top}`);
   }
 
   // The level in the header and the stale banner, on every step.
@@ -420,12 +332,8 @@
   }
 
   function showShard() {
-    const hosts = state.cluster ? state.cluster.hosts : [];
     const [a, b] = state.shard;
-    const inA = new Set(a ? a.replicas : []);
     const inB = new Set(b ? b.replicas : []);
-    document.getElementById("shard-ring").replaceChildren(...hosts.map(h =>
-      hostMark(h, [inA.has(h.address) ? "A" : null, inB.has(h.address) ? "B" : null].filter(Boolean))));
     const out = document.getElementById("shard-out");
     const lines = [];
     for (const [key, result] of [["A", a], ["B", b]]) {
@@ -438,12 +346,13 @@
       const shared = a.replicas.filter(r => inB.has(r)).length;
       const differ = a.replicas.length - shared;
       lines.push(differ === 0 ? "Both landed on the same 3 nodes this time. Try another station."
-        : `${differ} of the ${a.replicas.length} nodes holding B are different from A's, so the two are spread out.`);
+        : `${differ} of the ${a.replicas.length} nodes holding B ${differ === 1 ? "is" : "are"} different from A's, so the two are spread out.`);
     }
     if (lines.length) {
       out.className = "bx-result";
       out.replaceChildren(...lines.map(line => el("div", line)));
     }
+    fitLevels();
   }
 
   async function lookup(event) {
@@ -479,15 +388,16 @@
     fail.className = "bx-figure" + (quorum.failures ? " text-down" : "");
     document.getElementById("q-window").textContent =
       `This board's own reads in the last ${view.window_seconds} s.`;
-    const levels = Object.keys(view.requests).sort();
-    const body = document.getElementById("q-table");
-    if (!levels.length) { body.replaceChildren(row(td("No reads yet", "bx-label"))); return; }
-    body.replaceChildren(...levels.map(level => {
-      const counts = view.requests[level];
-      const errors = Object.entries(counts.errors).map(([name, n]) => `${App.scrub(name)} ×${n}`).join(", ");
-      return row(td(level), td(counts.successes, "num"),
-        td(counts.failures, counts.failures ? "num text-down fw-bold" : "num"), td(errors || "–"));
+    const levels = ["ONE", "QUORUM", "ALL"].filter(level => view.requests[level]);
+    document.getElementById("q-levels").replaceChildren(...levels.map(level => {
+      const r = view.requests[level];
+      const row = el("tr");
+      const why = Object.entries(r.errors || {}).map(([name, count]) => `${name} ${count}`).join(", ");
+      row.append(el("td", level, "fw-semibold"), el("td", String(r.successes), "num"),
+        el("td", String(r.failures), "num" + (r.failures ? " text-down" : "")), el("td", why || "–", "bx-label"));
+      return row;
     }));
+    fitLevels();
   }
 
   function showFaults() {
@@ -501,24 +411,11 @@
     const level = document.getElementById("ft-level");
     level.textContent = board ? board.consistency || "none" : "–";
     level.className = "bx-figure " + (board && board.stale ? "text-warn" : "text-up");
-    const detail = [];
-    if (down.length) detail.push("Down: " + down.map(h => label(h.address)).join(", ") + ".");
-    if (board) detail.push(`Last board refresh: ${board.requests} reads, ${board.failed_requests} failed.`);
-    document.getElementById("ft-detail").textContent = detail.join(" ");
-    const nodes = (state.cluster && state.cluster.nodes) || [];
-    const writers = nodes.filter(n => "writes_per_second" in n.capabilities);
-    document.getElementById("ft-writer").textContent = writers.length
-      ? writers.map(n => `Live writer on ${label(n.node_id)}: ${n.capabilities.writes_per_second} writes/s ` +
-        `at QUORUM, ${n.capabilities.write_failures} failed in 60 s.`).join(" ")
-      : state.cluster && state.cluster.nodes === null
-        ? "node_registry can't be read at QUORUM, so the writer's rate is hidden."
-        : "No live writer is reporting.";
   }
 
   function showAgents() {
     const view = state.agents;
     const zonesEl = document.getElementById("zones");
-    const note = document.getElementById("agents-note");
     if (!view) return;
     document.getElementById("agents").replaceChildren(...view.agents.map(a => nodeMark(a.agent)));
     zonesEl.replaceChildren(...view.zones.map(z => {
@@ -528,19 +425,13 @@
       box.title = z.zone;
       return box;
     }));
-    const held = new Set(view.zones.map(z => z.holder).filter(Boolean)).size;
-    const parts = [`${view.zones.length} zones held by ${held} agents, read at ${view.consistency || "no level"}.`];
-    if (view.stale) parts.push("Possibly stale.");
-    parts.push("A healthy lease is renewed back to 30 s every cycle. One counting down has lost its agent.");
-    note.textContent = parts.join(" ");
   }
 
   function showScaling() {
     const hosts = state.cluster ? state.cluster.hosts : [];
-    document.getElementById("sc-count").textContent = hosts.length || "–";
     document.getElementById("sc-own").replaceChildren(...hosts.map(h => {
       const line = el("div", null, "d-grid align-items-center gap-2");
-      line.style.gridTemplateColumns = "minmax(7em, auto) 1fr 4em";
+      line.style.gridTemplateColumns = "minmax(5em, auto) 1fr 3.5em";
       const bar = el("div", null, "bx-bar" + (h.up === false ? " off" : ""));
       const fill = el("div");
       fill.style.width = h.ownership === null ? "0" : `${(100 * h.ownership).toFixed(1)}%`;
@@ -551,11 +442,6 @@
         el("span", percent(h.ownership), "num"));
       return line;
     }));
-    const tokens = hosts.reduce((sum, h) => sum + h.tokens, 0);
-    document.getElementById("sc-note").textContent = hosts.length
-      ? `${tokens} positions on the ring. Each share counts all 3 copies, so the shares add up to 300%. ` +
-        `A joining node appears once it finishes streaming.`
-      : "";
   }
 
   // The node that joins and leaves for the scaling step: in the ring, joining, leaving or outside it.
@@ -582,19 +468,27 @@
   function scaleText(s) {
     const name = label(s.id);
     const time = s.seconds === null || s.seconds === undefined ? "" : ` ${s.seconds} s so far.`;
-    if (s.kind === "leaving") return `${name} is leaving the ring, streaming its data to the others.${time} About 100 s in all.`;
+    if (s.kind === "leaving") return `${name} is leaving the ring, streaming its data to the others.${time}`;
     if (s.kind === "joining") return `${name} is joining the ring, streaming its share.${time} It appears in the ring when streaming ends.`;
     if (s.kind === "in") return `${name} is in the ring.`;
     return `${name} is outside the ring, waiting to join.`;
   }
+  // One short line under the shares, so a join or leave stays in view on every feature.
+  function shortScaleText(s) {
+    const time = s.seconds === null || s.seconds === undefined ? "" : `, ${s.seconds} s so far`;
+    if (s.kind === "leaving") return `${label(s.id)} leaving${time}`;
+    if (s.kind === "joining") return `${label(s.id)} joining${time}`;
+    return `${label(s.id)} outside the ring`;
+  }
   function showScaleState() {
     const states = scalingStates();
     const box = document.getElementById("sc-state");
-    box.replaceChildren(...states.map(s => el("div", scaleText(s),
+    // Only a node outside the ring, joining or leaving is news: the ring already shows the rest.
+    box.replaceChildren(...states.filter(s => s.kind !== "in").map(s => el("div", shortScaleText(s),
       s.kind === "joining" || s.kind === "leaving" ? "text-warn" : "")));
     const agentIds = state.agents ? state.agents.agents.map(a => a.agent) : null;
-    document.getElementById("sc-agents").textContent = agentIds ? agentIds.length : "–";
     showStartChecks(states, agentIds);
+    showCaption();
   }
   function showStartChecks(states, agentIds) {
     const hosts = state.cluster ? state.cluster.hosts : [];
@@ -602,7 +496,7 @@
     const checks = [];
     if (hosts.length) checks.push([up === hosts.length, `${up} of ${hosts.length} nodes in the ring are up.`]);
     for (const s of states) {
-      checks.push([s.kind !== "leaving", scaleText(s) + (s.kind === "out" ? " Press Join the cluster as the talk starts." : "")]);
+      checks.push([s.kind === "in", scaleText(s) + (s.kind === "out" ? " Press Join the cluster now: the cluster starts with every node in the ring." : "")]);
     }
     if (agentIds) {
       const inRing = new Set(ringIds());
@@ -704,7 +598,7 @@
       pollControl();
     }
   }
-  function controlRows(targetId, names, onlyWith, exceptWith) {
+  function controlRows(targetId, names, keep) {
     const armed = document.getElementById("armed").checked;
     const force = document.getElementById("force").checked;
     const rows = [];
@@ -719,8 +613,7 @@
         }
         continue;
       }
-      if (onlyWith && !node.actions.some(a => a.name === onlyWith)) continue;
-      if (exceptWith && node.actions.some(a => a.name === exceptWith)) continue;
+      if (keep && !keep(nodeId, node)) continue;
       const actions = node.actions.filter(a => names.includes(a.name));
       const present = actions.filter(a => (node.containers[a.container] || {}).exists
         && !(a.job && seen.has(a.container)));
@@ -743,7 +636,8 @@
       }
       line.append(el("span", App.scrub(container.status) + (container.exit_code && !container.running ? ` (exit ${container.exit_code})` : ""), "state"));
       if (node.protected && names.some(name => name.startsWith("cassandra"))) {
-        line.append(el("span", "Seed and Ray head, never stopped here", "state"));
+        line.querySelector(".who").title = "Seed and Ray head: never stopped";
+        line.querySelector(".who").textContent += " (seed)";
       }
       rows.push(line);
     }
@@ -774,15 +668,19 @@
       ? `Node control answers on ${reachable} of ${count} nodes` + (usingLastKnown() ? ", from the last known node list" : "")
         + (armed ? ". Buttons are live." : ". Switch on Demo mode to use the buttons.")
       : "No node offers node control. Start it with the control profile.";
-    // The node that joins and leaves is driven from the scaling step only, so a Start in
-    // Recovery can never start a join by mistake.
-    controlRows("ctl-cassandra", ["cassandra-stop", "cassandra-start"], null, "node-join");
-    controlRows("ctl-agent", ["agent-kill", "agent-start"], null, "node-join");
+    // Any node may offer Join and Leave, so the rows choose nodes by the live ring, not by
+    // their buttons. Stops, kills and starts list only ring members, so a Start there can
+    // never start a join by mistake. Before the ring is known, they list only nodes that
+    // cannot join, since starting one outside the ring would bootstrap it.
+    const ring = new Set(ringIds());
+    const known = ring.size > 0;
+    const canJoin = node => node.actions.some(a => a.name === "node-join");
+    const inRing = (id, node) => (known ? ring.has(id) : !canJoin(node));
+    controlRows("ctl-fault", ["cassandra-stop", "cassandra-start", "agent-kill", "agent-start"], inRing);
     controlRows("ctl-pipeline", ["pipeline-run"]);
-    controlRows("ctl-join", ["node-join"], "node-join");
-    controlRows("ctl-prep", ["agent-kill"], "node-join");
-    controlRows("ctl-scaling", ["node-join", "node-leave"], "node-join");
-    controlRows("ctl-recovery", ["cassandra-start", "agent-start"], null, "node-join");
+    controlRows("ctl-join", ["node-join"], (id, node) => canJoin(node) && !(known && ring.has(id)));
+    controlRows("ctl-prep", ["agent-kill"], (id, node) => canJoin(node) && !(known && ring.has(id)));
+    controlRows("ctl-scaling", ["node-join", "node-leave"], (id, node) => canJoin(node));
     showScaleState();
   }
 
@@ -792,18 +690,6 @@
     const strip = document.getElementById("strip-nodes");
     strip.textContent = hosts.length ? `${up} of ${hosts.length} nodes up` : "";
     strip.className = "fw-semibold " + (hosts.length - up >= 2 ? "text-down" : hosts.length - up ? "text-warn" : "text-up");
-  }
-
-  function showRecovery() {
-    const hosts = state.cluster ? state.cluster.hosts : [];
-    const down = hosts.filter(h => !h.up);
-    const board = state.board;
-    const parts = [down.length ? `Still down: ${down.map(h => label(h.address)).join(", ")}.`
-      : hosts.length ? "Every node is up." : ""];
-    if (board) parts.push(`The board reads at ${board.consistency || "no level"}${board.stale ? ", possibly stale" : ""}.`);
-    const writers = ((state.cluster && state.cluster.nodes) || []).filter(n => "writes_per_second" in n.capabilities);
-    if (writers.length) parts.push(`Station updates kept flowing at ${writers[0].capabilities.writes_per_second} writes per second.`);
-    document.getElementById("rc-detail").textContent = parts.join(" ");
   }
 
   // Station positions and risk for the map, read once per board refresh.
@@ -818,7 +704,7 @@
     } catch (error) { /* The map keeps its last stations. */ }
     mapLoading = false;
     drawMap();
-    showWork();
+    showFeeds();
   }
   function stationName(id) {
     const s = mapStations && mapStations.stations.find(x => x.id === id);
@@ -835,7 +721,7 @@
   const MAP_BOUNDS = [[-74.25, 45.25], [-73.15, 45.85]];
   // Below this zoom the moves fold into one bubble per zone, with the trades between zones.
   const MAP_ZONE_ZOOM = 11.2;
-  const MOVES_LISTED = 40;
+  const MOVES_LISTED = 3;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   // The move picked in the list or on the map, its truck, and the zone bubbles.
   let selectedMove = null;
@@ -870,7 +756,9 @@
     ctx.lineTo(4, size - 4); ctx.closePath(); ctx.fillStyle = "#fff"; ctx.fill();
     if (!mapView.hasImage("bx-arrow")) mapView.addImage("bx-arrow", ctx.getImageData(0, 0, size, size), { sdf: true });
     const empty = { type: "FeatureCollection", features: [] };
-    for (const id of ["bx-stations", "bx-moves", "bx-heads", "bx-labels"]) mapView.addSource(id, { type: "geojson", data: empty });
+    for (const id of ["bx-stations", "bx-moves", "bx-heads", "bx-labels", "bx-routes", "bx-stops"]) {
+      mapView.addSource(id, { type: "geojson", data: empty });
+    }
     mapView.addLayer({ id: "bx-calm", type: "circle", source: "bx-stations", filter: ["!", ["get", "risky"]],
       paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 1.8, 15, 4],
         "circle-color": cssColour("var(--tblr-secondary-color)"), "circle-opacity": 0.6 } });
@@ -882,6 +770,14 @@
     const strong = ["interpolate", ["linear"], ["zoom"], MAP_ZONE_ZOOM - 0.2, 0.25, MAP_ZONE_ZOOM + 0.2, 0.9];
     mapView.bxOpacity = { "": strong, "-minor": faint };
     const kept = ["!", ["get", "dropped"]];
+    // Each truck's route through its stops in order, as a thin dashed line in the colour of the
+    // agent planning it. It fades with its moves: a route with a major move as they do, and the
+    // rest as the minor moves. The picked move's route stands out, with its stops ringed.
+    for (const [suffix, filter, opacity] of [["", ["get", "major"], strong], ["-minor", ["!", ["get", "major"]], faint]]) {
+      mapView.addLayer({ id: "bx-routes" + suffix, type: "line", source: "bx-routes", filter,
+        layout: { "line-join": "round" },
+        paint: { "line-color": ["get", "colour"], "line-width": 2.5, "line-opacity": opacity, "line-dasharray": [1.5, 1.5] } });
+    }
     // Moves the AI review dropped stay as thin dashed lines, so the audience sees what it cut.
     mapView.addLayer({ id: "bx-moves-dropped", type: "line", source: "bx-moves", filter: ["get", "dropped"],
       paint: { "line-color": cssColour("var(--tblr-secondary-color)"), "line-width": 1.5, "line-opacity": 0.6,
@@ -934,6 +830,11 @@
         "circle-color": ["get", "colour"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 } });
     mapView.addLayer({ id: "bx-risky-hit", type: "circle", source: "bx-stations", filter: ["get", "risky"],
       paint: { "circle-radius": 14, "circle-color": "#000", "circle-opacity": 0.01 } });
+    // The picked route's stops ring their stations, so each station keeps its own colour. The
+    // moves list and the move's hover note give each move's stop numbers.
+    mapView.addLayer({ id: "bx-stops", type: "circle", source: "bx-stops", filter: ["==", ["get", "route"], ""],
+      paint: { "circle-radius": 12, "circle-opacity": 0, "circle-stroke-width": 3,
+        "circle-stroke-color": ["get", "colour"] } });
     if (!mapView.bxHover) {
       mapView.bxHover = true;
       const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10, maxWidth: "22rem" });
@@ -972,6 +873,9 @@
     const route = el("div", null, "bx-map-route");
     route.append(el("div", `From ${move.from}`), el("div", `To ${move.to}`));
     note.append(route, el("div", `Planned by the agent on ${move.agent}`, "bx-label small"));
+    if (move.truck !== null && move.truck !== undefined && move.pickup) {
+      note.append(el("div", `Truck ${move.truck + 1}: stop ${move.pickup} to stop ${move.drop} of its route`, "small"));
+    }
     if (move.dropped) note.append(el("div", `Dropped by ${reviewer(move)}`, "text-down fw-semibold small"));
     else if (move.rank) note.append(el("div", `Review: do this ${ordinal(move.rank)}`, "fw-semibold small"));
     if (move.reason) note.append(el("div", App.scrub(move.reason), "bx-label small mt-1"));
@@ -1061,6 +965,52 @@
       .flatMap(plan => plan.moves.map(move => ({ ...move, zone: plan.zone, agent: holders[plan.zone] })))
       .filter(move => byId[move.from] && byId[move.to])
       .sort(byReview);
+    // Each truck's stops in route order: a move's pickup and drop say where it sits in them.
+    // Moves the AI review dropped are left out, so a route shows only the moves kept.
+    const routes = {};
+    for (const [rank, move] of planned.entries()) {
+      if ([move.truck, move.pickup_stop, move.drop_stop].some(v => v === null || v === undefined)) continue;
+      if (move.review && move.review.verdict === "drop") continue;
+      const key = `${move.zone}|${move.truck}`;
+      const route = routes[key] || (routes[key] = { key, truck: move.truck, agent: move.agent, stops: [], major: false });
+      route.major = route.major || rank < MAP_MAJOR_MOVES;
+      route.stops[move.pickup_stop] = byId[move.from];
+      route.stops[move.drop_stop] = byId[move.to];
+    }
+    const routeLines = [], stopPoints = [];
+    for (const route of Object.values(routes)) {
+      const colourOf = cssColour(App.colour(route.agent || route.key));
+      route.path = [];
+      // The path follows the stops in route order. Two stops at one station share one ring.
+      const ringed = {};
+      for (const stop of route.stops) {
+        if (!stop) continue;
+        ringed[stop.id] = stop;
+        const last = route.path[route.path.length - 1];
+        if (!last || last[0] !== stop.lon || last[1] !== stop.lat) route.path.push([stop.lon, stop.lat]);
+      }
+      for (const stop of Object.values(ringed)) {
+        stopPoints.push({ type: "Feature", geometry: { type: "Point", coordinates: [stop.lon, stop.lat] },
+          properties: { route: route.key, colour: colourOf } });
+      }
+      // Stops are numbered over the ones kept, and two in a row at one station are one visit, so
+      // they number as one stop, as the path draws them. A station visited again later gets a new
+      // number but keeps its one ring.
+      route.number = {};
+      let count = 0, previous = null;
+      route.stops.forEach((stop, at) => {
+        if (!stop) return;
+        if (stop !== previous) count += 1;
+        route.number[at] = count;
+        previous = stop;
+      });
+      // A route of one pickup and one drop is the move itself, so only longer routes are drawn.
+      route.long = route.stops.filter(Boolean).length > 2 && route.path.length > 1;
+      if (route.long) {
+        routeLines.push({ type: "Feature", geometry: { type: "LineString", coordinates: route.path },
+          properties: { route: route.key, colour: colourOf, major: route.major } });
+      }
+    }
     {
       for (const [rank, move] of planned.entries()) {
         const a = byId[move.from], b = byId[move.to];
@@ -1069,11 +1019,17 @@
         const path = arc(a, b);
         const key = `${move.zone}|${move.from}|${move.to}`;
         const review = reviewOf(move);
-        mapMoveList.push({ key, zone: move.zone, bikes: move.bikes, from: a, to: b, agent: move.agent, path, ...review });
+        const route = routes[`${move.zone}|${move.truck}`];
+        const routed = route && route.long && !(move.review && move.review.verdict === "drop") ? {
+          route: route.key, truck: move.truck, routePath: route.path,
+          pickup: route.number[move.pickup_stop], drop: route.number[move.drop_stop],
+        } : {};
+        mapMoveList.push({ key, zone: move.zone, bikes: move.bikes, from: a, to: b, agent: move.agent, path, ...review, ...routed });
         const width = 1.5 + Math.min(4.5, move.bikes / 4);
         const at = Math.round(path.length * 0.78);
         moves.push({ type: "Feature", geometry: { type: "LineString", coordinates: path },
-          properties: { key, colour, width, major, agent, bikes: move.bikes, from: a.name, to: b.name, ...review } });
+          properties: { key, colour, width, major, agent, bikes: move.bikes, from: a.name, to: b.name, ...review,
+            truck: routed.route ? routed.truck : null, pickup: routed.pickup || null, drop: routed.drop || null } });
         heads.push({ type: "Feature", geometry: { type: "Point", coordinates: path[at] },
           properties: { key, colour, major, size: 0.45 + width / 14,
             bearing: bearing(point(path[at - 1]), point(path[at + 1])) } });
@@ -1083,10 +1039,14 @@
     }
     const risky = all.filter(s => s.rank <= top).length;
     document.getElementById("map-note").textContent =
-      `${all.length} stations in service, ${risky} at risk, and ${moves.length} truck moves planned.`;
+      `${all.length} stations in service, ${risky} at risk, and ${moves.length} truck moves planned`
+      + (routeLines.length ? `, on ${routeLines.length} truck route${routeLines.length === 1 ? "" : "s"}.` : ".");
+    // The route key shows only while a route of more than two stops is drawn.
+    document.getElementById("legend-route").hidden = !routeLines.length;
     if (!mapLoaded) return;
     // A new snapshot with the same stations at risk and the same moves leaves the map still.
-    const drawn = JSON.stringify([stations.map(f => f.properties), moves.map(f => [f.geometry.coordinates[0], f.properties])]);
+    const drawn = JSON.stringify([stations.map(f => f.properties), moves.map(f => [f.geometry.coordinates[0], f.properties]),
+      routeLines.map(f => f.geometry.coordinates)]);
     if (drawn === mapDrawn) return;
     mapDrawn = drawn;
     const collection = features => ({ type: "FeatureCollection", features });
@@ -1094,6 +1054,8 @@
     mapView.getSource("bx-moves").setData(collection(moves));
     mapView.getSource("bx-heads").setData(collection(heads));
     mapView.getSource("bx-labels").setData(collection(labels));
+    mapView.getSource("bx-routes").setData(collection(routeLines));
+    mapView.getSource("bx-stops").setData(collection(stopPoints));
     if (selectedMove && !mapMoveList.some(m => m.key === selectedMove)) selectedMove = null;
     listMoves();
     drawZones(planned, byId);
@@ -1102,8 +1064,9 @@
   // The list beside the map: each move, biggest first, which picks it on the map when pressed.
   function listMoves() {
     const list = document.getElementById("move-list");
+    if (!list) return;
     document.getElementById("move-list-head").textContent = mapMoveList.some(move => move.model)
-      ? "Planned moves, in the order the review chose" : "Planned moves, biggest first";
+      ? "Top planned moves, in the order the AI review chose" : "Top planned moves, biggest first";
     if (!mapMoveList.length) {
       list.replaceChildren(el("li", "No truck moves planned right now.", "bx-label"));
       return;
@@ -1121,6 +1084,7 @@
       const by = el("span", null, "bx-move-by");
       if (move.agent) by.append(nodeMark(move.agent));
       by.append(el("span", move.zone, "bx-label"));
+      if (move.route) by.append(el("span", `Truck ${move.truck + 1} · stops ${move.pickup}→${move.drop}`, "bx-label"));
       button.append(bikes, route, by);
       const who = move.ai ? "AI" : "Rule";
       if (move.dropped) { button.classList.add("dropped"); by.append(el("span", `Dropped by ${who}`, "bx-ai drop")); }
@@ -1141,10 +1105,22 @@
     if (row && !options.fly) row.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "auto" : "smooth" });
     if (!move || !mapView) return;
     if (options.fly) {
-      const lons = move.path.map(p => p[0]), lats = move.path.map(p => p[1]);
-      mapView.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
-        { padding: 90, maxZoom: 15, duration: reducedMotion ? 0 : 900 });
+      // Fits the move's whole route, with padding to suit the map's size. The zone bubbles stay
+      // hidden while a move is picked, so a long route can zoom out past them.
+      const bounds = area => {
+        const lons = area.map(p => p[0]), lats = area.map(p => p[1]);
+        return [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]];
+      };
+      // The zoom buttons sit in the top right, so those sides keep at least their size clear.
+      const side = Math.round(Math.min(90, mapView.getContainer().clientHeight / 6));
+      const buttons = mapView.getContainer().querySelector(".maplibregl-ctrl-top-right");
+      const clear = buttons ? buttons.getBoundingClientRect() : { width: 0, height: 0 };
+      const padding = { top: Math.max(side, Math.round(clear.height) + 12), right: Math.max(side, Math.round(clear.width) + 12),
+        bottom: side, left: side };
+      let camera = mapView.cameraForBounds(bounds(move.route ? move.routePath : move.path), { padding, maxZoom: 15 });
+      if (!camera) return driveTruck(move);
       mapView.once("moveend", () => driveTruck(move));
+      mapView.easeTo({ ...camera, duration: reducedMotion ? 0 : 900 });
     } else {
       driveTruck(move);
     }
@@ -1156,6 +1132,15 @@
     if (!mapLoaded) return;
     const pick = ["==", ["get", "key"], selectedMove || ""];
     mapView.setFilter("bx-moves-picked", pick);
+    const picked = mapMoveList.find(m => m.key === selectedMove);
+    const route = picked && picked.route ? picked.route : "";
+    mapView.setFilter("bx-stops", ["==", ["get", "route"], route]);
+    for (const suffix of ["", "-minor"]) {
+      mapView.setPaintProperty("bx-routes" + suffix, "line-opacity", route
+        ? ["case", ["==", ["get", "route"], route], 0.95, 0.12] : selectedMove ? 0.12 : mapView.bxOpacity[suffix]);
+      mapView.setPaintProperty("bx-routes" + suffix, "line-width",
+        route ? ["case", ["==", ["get", "route"], route], 3, 2.5] : 2.5);
+    }
     mapView.setFilter("bx-moves-picked-glow", pick);
     for (const suffix of ["", "-minor"]) {
       const base = mapView.bxOpacity[suffix];
@@ -1163,6 +1148,7 @@
       mapView.setPaintProperty("bx-moves" + suffix, "line-opacity", opacity);
       mapView.setPaintProperty("bx-heads" + suffix, "icon-opacity", opacity);
     }
+    showZones();
     if (!selectedMove) clearTruck();
   }
   function clearTruck() {
@@ -1176,20 +1162,31 @@
     const truck = el("div", null, "bx-truck");
     truck.innerHTML = '<svg viewBox="0 0 24 16" aria-hidden="true"><path d="M1 2h13v9H1zM14 5h5l4 4v2h-9z"/>'
       + '<circle cx="5" cy="13" r="2"/><circle cx="18" cy="13" r="2"/></svg>';
-    truck.append(el("span", `${move.bikes} bikes`));
-    truckMarker = new maplibregl.Marker({ element: truck }).setLngLat(move.path[0]).addTo(mapView);
-    const last = move.path.length - 1;
-    if (reducedMotion) { truckMarker.setLngLat(move.path[last]); return; }
-    const start = performance.now(), duration = 2600;
+    truck.append(el("span", move.route ? `Truck ${move.truck + 1}` : `${move.bikes} bikes`));
+    // A routed move's truck drives its whole route, stop by stop, and the others drive the move.
+    const path = move.route ? densify(move.routePath) : move.path;
+    truckMarker = new maplibregl.Marker({ element: truck }).setLngLat(path[0]).addTo(mapView);
+    const last = path.length - 1;
+    if (reducedMotion) { truckMarker.setLngLat(path[last]); return; }
+    const start = performance.now(), duration = move.route ? 1800 * (move.routePath.length - 1) : 2600;
     const step = now => {
       const t = Math.min(1, (now - start) / duration);
       const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
       const at = eased * last, i = Math.min(last - 1, Math.floor(at)), f = at - i;
-      const [x1, y1] = move.path[i], [x2, y2] = move.path[i + 1];
+      const [x1, y1] = path[i], [x2, y2] = path[i + 1];
       truckMarker.setLngLat([x1 + (x2 - x1) * f, y1 + (y2 - y1) * f]);
       if (t < 1) truckFrame = requestAnimationFrame(step);
     };
     truckFrame = requestAnimationFrame(step);
+  }
+  // Straight legs between a route's stops, in even steps, so the truck keeps one speed per leg.
+  function densify(stops, steps = 24) {
+    const out = [stops[0]];
+    for (let i = 1; i < stops.length; i++) {
+      const [x1, y1] = stops[i - 1], [x2, y2] = stops[i];
+      for (let k = 1; k <= steps; k++) out.push([x1 + (x2 - x1) * k / steps, y1 + (y2 - y1) * k / steps]);
+    }
+    return out;
   }
   // One bubble per zone at the city view: its moves, bikes and the agent holding it, and
   // dashed lines for the trades between zones.
@@ -1244,15 +1241,88 @@
     mapView.getSource("bx-trades").setData({ type: "FeatureCollection", features: trades });
     showZones();
   }
+  // The bubbles and trades give way while a move is picked, so a long route can show whole.
   function showZones() {
-    const on = mapView.getZoom() < MAP_ZONE_ZOOM;
+    const on = mapView.getZoom() < MAP_ZONE_ZOOM && !selectedMove;
     document.getElementById("map").classList.toggle("bx-zones-on", on);
+    for (const id of ["bx-trades", "bx-trades-hit"]) mapView.setLayoutProperty(id, "visibility", selectedMove ? "none" : "visible");
   }
   function resizeMap() {
     if (mapView) requestAnimationFrame(() => mapView.resize());
   }
 
-  // The agents' planning, trades and anomaly checks, in plain words.
+  // The live screen: one page, and the feature shown picks the caption, the highlighted panels
+  // and the buttons in the bar. Everything else stays on screen and live the whole time.
+  const FEATURES = {
+    agents: { title: "The agents at work",
+      claim: "One AI agent runs on every node. The city is split into zones, each agent plans truck moves for "
+        + "its own, and a language model reviews each plan and explains it." },
+    shard: { title: "Feature 1: Sharding",
+      claim: "Cassandra splits the data by station and day, so no node holds all of it. Each station-day lands on "
+        + "a spot on the ring and is stored on the 3 nodes that follow it, so two stations usually land on "
+        + "different nodes." },
+    scale: { title: "Feature 2: Horizontal scaling",
+      claim: "Nodes join and leave a running cluster. One leaves now: it streams its share of the data to the "
+        + "others, every other node's share grows, and the agents and the board keep running." },
+    repl: { title: "Feature 3: Replication",
+      claim: "Every piece of data has 3 copies. A QUORUM read waits for 2 of them and writes reach 2, so any read "
+        + "overlaps the latest write. The agents' plans and zone leases are stored the same way." },
+    fault: { title: "Feature 4: Fault tolerance",
+      claim: "With one node down every key keeps 2 live copies, so the board stays at QUORUM. A dead agent's zones "
+        + "are claimed by the others within one lease. With two down, some QUORUM reads fail and the board "
+        + "falls back to ONE, marked possibly stale, until the nodes return." },
+  };
+  let focus = "agents";
+  function setFocus(name) {
+    focus = FEATURES[name] ? name : "agents";
+    const live = document.getElementById("s-live");
+    live.dataset.focus = focus;
+    for (const button of live.querySelectorAll("[data-feature]")) {
+      button.setAttribute("aria-pressed", String(button.dataset.feature === focus));
+    }
+    for (const tray of live.querySelectorAll("[data-tray]")) tray.hidden = tray.dataset.tray !== focus;
+    document.getElementById("live-title").textContent = FEATURES[focus].title;
+    document.getElementById("live-claim").textContent = FEATURES[focus].claim;
+    drawRing();
+    showCaption();
+    fitLevels();
+    resizeMap();
+  }
+  // One live line under the caption, about what the feature shown is doing right now.
+  function showCaption() {
+    const out = document.getElementById("live-status");
+    const hosts = state.cluster ? state.cluster.hosts : [];
+    const down = hosts.filter(h => h.up === false);
+    const board = state.board;
+    const quorum = state.cluster && state.cluster.requests && state.cluster.requests.QUORUM;
+    let text = "", warn = false;
+    if (focus === "shard") {
+      const [a, b] = state.shard;
+      text = a && b && !a.error && !b.error
+        ? `Station A is on ${a.replicas.map(r => label(r)).join(", ")}. Station B is on ${b.replicas.map(r => label(r)).join(", ")}.`
+        : "";
+    } else if (focus === "scale") {
+      const moving = scalingStates().filter(s => s.kind === "leaving" || s.kind === "joining");
+      warn = moving.length > 0;
+      text = moving.length ? moving.map(scaleText).join(" ")
+        : hosts.length ? `${hosts.length} nodes in the ring. Each share counts all 3 copies, so the shares add up to 300%.` : "";
+    } else if (focus === "repl") {
+      text = quorum ? `${quorum.successes} QUORUM reads in the last minute, ${quorum.failures} failed.` : "";
+      warn = Boolean(quorum && quorum.failures);
+    } else if (focus === "fault") {
+      text = (down.length ? `Down: ${down.map(h => label(h.address)).join(", ")}. ` : hosts.length ? "Every node is up. " : "")
+        + (board ? `The board reads at ${board.consistency || "no level"}${board.stale ? ", possibly stale" : ""}.` : "");
+      warn = down.length > 0 || Boolean(board && board.stale);
+    } else {
+      const agents = state.agents;
+      text = agents ? `${agents.agents.length} agents hold ${agents.zones.filter(z => z.holder).length} of `
+        + `${agents.zones.length} zones.` : "";
+    }
+    out.textContent = text;
+    out.className = "bx-live-status fw-semibold" + (warn ? " text-warn" : "");
+    fitLevels();
+  }
+  // Trades between zones and the model's anomaly verdicts, newest first, beside the moves.
   function feedItem(main, detail, holder) {
     const item = el("div", null, "bx-feed-item");
     if (holder) item.append(nodeMark(holder));
@@ -1262,44 +1332,26 @@
     item.append(text);
     return item;
   }
-  function showWork() {
+  function showFeeds() {
     const view = state.agents;
     if (!view) return;
     const holders = Object.fromEntries(view.zones.map(z => [z.zone, z.holder]));
-    const moves = view.plans.flatMap(p => p.moves.map(m => ({ ...m, zone: p.zone, stale: p.stale })));
-    document.getElementById("w-agents").textContent = view.agents.length;
-    document.getElementById("w-ai").replaceChildren(App.aiFigures(view.ai));
-    document.getElementById("w-moves").textContent = moves.length;
-    document.getElementById("w-bikes").textContent = moves.reduce((sum, m) => sum + m.bikes, 0);
-    const won = view.tenders.filter(t => t.awarded_to);
-    document.getElementById("w-trades").textContent = view.tenders_error ? "–" : `${won.length} of ${view.tenders.length}`;
-    const plan = document.getElementById("w-plan");
-    const biggest = [...moves].sort((a, b) => b.bikes - a.bikes).slice(0, 5);
-    plan.replaceChildren(...(biggest.length ? biggest.map(m => feedItem(
-      `${m.bikes} bikes from ${stationName(m.from)} to ${stationName(m.to)}`,
-      `${m.zone}${m.stale ? ", possibly stale" : ""}. ${App.scrub(reviewOf(m).reason)}` +
-        (reviewOf(m).model ? ` (reviewed by ${reviewer(reviewOf(m))} at ${reviewOf(m).read || "an unknown level"})` : ""),
-        holders[m.zone]))
-      : [el("div", "No moves planned yet.", "bx-label")]));
-    const tenders = document.getElementById("w-tenders");
-    tenders.replaceChildren(...(view.tenders_error ? [el("div", "Trades can't be read right now.", "bx-label")]
-      : view.tenders.length ? view.tenders.slice(0, 4).map(t => feedItem(
+    const tenders = view.tenders || [];
+    document.getElementById("w-tenders").replaceChildren(...(view.tenders_error ? [el("div", "Trades can't be read right now.", "bx-label")]
+      : tenders.length ? tenders.slice(0, 1).map(t => feedItem(
         `${t.posted_by} needs ${t.bikes} ${t.kind === "bikes" ? "bikes" : "docks"} at ${stationName(t.station_id)}`,
-        t.awarded_to ? `Won by ${t.awarded_to}, ${t.bids.length} bid${t.bids.length === 1 ? "" : "s"}` +
-          (t.bids.length ? `, nearest ${t.bids[0].cost_m} m away` : "") +
-          `. ${t.award_model ? `Chosen by ${App.modelLabel(t.award_model)}` : "Chosen by the rules"}` +
-          (t.award_reason ? `: ${App.scrub(t.award_reason)}` : "")
+        t.awarded_to ? `Won by ${t.awarded_to}, ${t.bids.length} bid${t.bids.length === 1 ? "" : "s"}. `
+          + (t.award_model ? `Chosen by ${App.modelLabel(t.award_model)}` : "Chosen by the rules")
+          + (t.award_reason ? `: ${App.scrub(t.award_reason)}` : "")
           : `Open, ${t.bids.length} bid${t.bids.length === 1 ? "" : "s"} so far`, holders[t.posted_by]))
       : [el("div", "No trades in the last 20 minutes.", "bx-label")]));
-    const verdicts = document.getElementById("w-verdicts");
     const anomalies = view.anomalies || [];
-    const byModel = anomalies.filter(a => a.llm).length;
-    document.getElementById("w-anomalies").textContent = view.anomalies === null ? "Can't be read right now."
-      : `${anomalies.length} today, ${byModel} decided by the language model and ${anomalies.length - byModel} by rules alone`;
-    verdicts.replaceChildren(...(anomalies.length ? anomalies.slice(0, 3).map(a => feedItem(
-      `${stationName(a.station_id)}: ${a.kind}`,
-      `${App.scrub(a.reason || "")} (${a.llm ? modelName(a.model) : "rules only"})`))
-      : [el("div", "No broken stations found today.", "bx-label")]));
+    document.getElementById("w-verdicts").replaceChildren(...(view.anomalies === null ? [el("div", "Can't be read right now.", "bx-label")]
+      : anomalies.length ? anomalies.slice(0, 1).map(a => feedItem(
+        a.zone ? `Zone ${a.zone}: ${a.kind === "surge" ? "demand surge" : a.kind === "event" ? "event nearby" : a.kind}`
+          : `${stationName(a.station_id)}: ${a.kind}`,
+        `${App.scrub(a.reason || "")} (${a.llm ? modelName(a.model) : "rules only"})`, a.zone ? holders[a.zone] : null))
+      : [el("div", "No anomalies found today.", "bx-label")]));
   }
   // "hosted:google/gemini-3.5-flash-lite" reads as "gemini-3.5-flash-lite".
   function modelName(model) {
@@ -1339,8 +1391,24 @@
   }
 
   // Slides: one step on screen, with Next and Back, arrow keys, and the step in the address.
-  const slides = [...document.querySelectorAll(".bx-slide")];
+  // Setup steps and the Click and Watch for lines are for the presenter only. They show only while
+  // Presenter notes is on, which is off on every load, since the audience sees this screen.
+  const allSlides = [...document.querySelectorAll(".bx-slide")];
+  let slides = allSlides;
   let current = 0;
+  function presenter() {
+    return document.getElementById("presenter").checked;
+  }
+  function collectSlides() {
+    slides = allSlides.filter(slide => presenter() || !slide.classList.contains("bx-presenter"));
+  }
+  function setPresenter() {
+    const shown = slides[current];
+    document.body.classList.toggle("presenter", presenter());
+    collectSlides();
+    buildDots();
+    showSlide(Math.max(0, slides.indexOf(shown)), true);
+  }
   // A step with several parts, such as Distributed data, shows one part at a time.
   function partsOf(slide) {
     return [...slide.querySelectorAll(":scope > .bx-part")];
@@ -1364,7 +1432,7 @@
     }
   }
   function buildParts() {
-    for (const slide of slides) {
+    for (const slide of allSlides) {
       const parts = partsOf(slide);
       if (!parts.length) continue;
       const bar = el("div", null, "bx-parts");
@@ -1401,13 +1469,18 @@
   }
   function showSlide(index, push) {
     current = Math.max(0, Math.min(slides.length - 1, index));
-    slides.forEach((slide, i) => slide.classList.toggle("active", i === current));
+    allSlides.forEach(slide => slide.classList.toggle("active", slide === slides[current]));
     const dots = document.getElementById("dots").children;
     [...dots].forEach((dot, i) => {
       dot.classList.toggle("active", i === current);
       dot.setAttribute("aria-current", i === current ? "step" : "false");
     });
     document.getElementById("step-count").textContent = `${current + 1} / ${slides.length}`;
+    // With the presenter notes off there is one page, so the step controls go away.
+    document.body.classList.toggle("bx-single", slides.length === 1);
+    // One page has no Overview button, so a saved Overview would leave no way back.
+    if (slides.length === 1 && !document.body.classList.contains("deck")) setView(true);
+    fitStage();
     updateStepButtons();
     placeRing();
     resizeMap();
@@ -1418,17 +1491,41 @@
   function placeRing() {
     const deck = document.body.classList.contains("deck");
     const visible = slot => !slot.closest(".bx-part[hidden]");
-    const slot = [...(deck ? slides[current] : document.getElementById("s-shard")).querySelectorAll(".ring-slot")]
+    const slot = [...(deck ? slides[current] : document.getElementById("s-live")).querySelectorAll(".ring-slot")]
       .find(visible);
     // A page without the ring keeps it out of sight, rather than below the page.
     const home = slot || document.getElementById("ring-park");
-    if (!home.contains(document.getElementById("ring"))) home.append(document.getElementById("ring"));
+    if (!home.contains(document.getElementById("ring"))) {
+      home.append(document.getElementById("ring"));
+      drawRing();
+    }
+  }
+  // The live screen fills the window below the header and strip, so nothing on it scrolls.
+  function fitStage() {
+    const stage = document.getElementById("s-live");
+    const fit = document.body.classList.contains("deck") && slides[current] === stage;
+    document.documentElement.classList.toggle("bx-fit", fit);
+    if (!fit) return;
+    const top = stage.getBoundingClientRect().top + window.scrollY;
+    document.documentElement.style.setProperty("--bx-stage-top", `${Math.round(top)}px`);
+    fitLevels();
+    resizeMap();
+  }
+  // The reads-by-level table is extra detail: on a screen too short for all of it, leave it out
+  // rather than cut it off.
+  function fitLevels() {
+    const stage = document.getElementById("s-live");
+    stage.classList.remove("bx-levels-off");
+    const panel = stage.querySelector(".bx-live-levels");
+    if (!document.documentElement.classList.contains("bx-fit") || !panel.offsetParent) return;
+    if (panel.scrollHeight > panel.clientHeight + 1) stage.classList.add("bx-levels-off");
   }
   function setView(deck) {
     document.body.classList.toggle("deck", deck);
     document.getElementById("view-deck").setAttribute("aria-pressed", String(deck));
     document.getElementById("view-grid").setAttribute("aria-pressed", String(!deck));
     storageSet("bixi-demo-view", deck ? "" : "grid");
+    fitStage();
     placeRing();
     resizeMap();
   }
@@ -1451,7 +1548,15 @@
   }
   document.addEventListener("keydown", event => {
     if (event.key === "Escape" && selectedMove) { pickMove(null); return; }
-    if (!document.body.classList.contains("deck") || event.altKey || event.ctrlKey || event.metaKey) return;
+    const typing = event.target.closest("input:not([type=checkbox]), select, textarea");
+    const deck = document.body.classList.contains("deck");
+    // The feature keys work in both views, wherever the live screen is visible.
+    if (/^[0-4]$/.test(event.key) && !typing && !event.altKey && !event.ctrlKey && !event.metaKey
+      && (!deck || slides[current].id === "s-live")) {
+      setFocus(["agents", "shard", "scale", "repl", "fault"][Number(event.key)]);
+      return;
+    }
+    if (!deck || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.target.closest("input, select, textarea")) return;
     const keys = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 };
     if (event.key in keys) { event.preventDefault(); step(keys[event.key]); }
@@ -1464,9 +1569,8 @@
   function render() {
     drawRing();
     showStrip();
-    showRecovery();
     drawMap();
-    showWork();
+    showFeeds();
     showLevel();
     showShard();
     showQuorum();
@@ -1475,6 +1579,7 @@
     showScaling();
     showScaleState();
     showPipeline();
+    showCaption();
   }
 
   async function load(path) {
@@ -1545,12 +1650,19 @@
   try { state.lastNodes = JSON.parse(storageGet(LAST_NODES_KEY) || "null"); } catch (error) { /* Ignore. */ }
   App.setNodes(state.lastNodes);
   initMap();
+  collectSlides();
   buildDots();
   buildParts();
   setView(storageGet("bixi-demo-view") !== "grid");
   showSlide(stepFromHash(), false);
   document.getElementById("prev").addEventListener("click", () => step(-1));
   document.getElementById("next").addEventListener("click", () => step(1));
+  // The header and strip change height when they wrap or show a result, so the live screen refits.
+  new ResizeObserver(fitStage).observe(document.getElementById("strip"));
+  new ResizeObserver(fitStage).observe(document.getElementById("shell"));
+  // The stale banner shows above the stage when the board falls back to ONE.
+  new ResizeObserver(fitStage).observe(document.getElementById("banner"));
+  window.addEventListener("resize", fitStage);
   document.getElementById("view-deck").addEventListener("click", () => setView(true));
   document.getElementById("view-grid").addEventListener("click", () => setView(false));
   // Today in Montreal, since station-days use the local day.
@@ -1560,6 +1672,11 @@
   App.live(["cluster", "agents", "board", "ray"], apply, refresh);
   loadStations();
   for (const id of ["armed", "force"]) document.getElementById(id).addEventListener("change", renderControls);
+  document.getElementById("presenter").addEventListener("change", setPresenter);
+  for (const button of document.querySelectorAll("[data-feature]")) {
+    button.addEventListener("click", () => setFocus(button.dataset.feature));
+  }
+  setFocus("agents");
   setTimeout(controlLoop, 300);
   // Join and leave timers count every second, between pushes.
   setInterval(showScaleState, 1000);

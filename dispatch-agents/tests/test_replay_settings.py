@@ -99,3 +99,124 @@ def test_the_reviewed_policy_runs_only_when_asked() -> None:
     """REPLAY_PLAN_REVIEW adds the model-reviewed agents, since it costs tokens."""
     assert not ReplaySettings.from_env(ENV).plan_review
     assert ReplaySettings.from_env(ENV | {"REPLAY_PLAN_REVIEW": "true"}).plan_review
+
+
+def test_trade_advice_runs_only_when_asked() -> None:
+    """REPLAY_TRADE_ADVICE adds the agents with model-picked trades, since it costs tokens."""
+    assert not ReplaySettings.from_env(ENV).trade_advice
+    assert ReplaySettings.from_env(ENV | {"REPLAY_TRADE_ADVICE": "yes"}).trade_advice
+
+
+def test_days_replay_the_same_local_hours_on_each_day() -> None:
+    """Each day in REPLAY_DAYS gets 06:00 to 10:00 Montreal time, in order and once."""
+    settings = ReplaySettings.from_env(ENV | {"REPLAY_DAYS": "2026-08-20, 2026-08-18,2026-08-20"})
+
+    assert settings.windows() == [
+        ("", datetime(2026, 8, 18, 10, tzinfo=UTC), datetime(2026, 8, 18, 14, tzinfo=UTC)),
+        ("", datetime(2026, 8, 20, 10, tzinfo=UTC), datetime(2026, 8, 20, 14, tzinfo=UTC)),
+    ]
+    assert ReplaySettings.from_env(ENV).windows() == [
+        ("", datetime(2026, 8, 12, 10, tzinfo=UTC), datetime(2026, 8, 12, 14, tzinfo=UTC))
+    ]
+    with pytest.raises(ValueError):
+        ReplaySettings.from_env(ENV | {"REPLAY_DAYS": "August 18"})
+
+
+def test_days_with_average_forecasts_are_refused_unless_allowed() -> None:
+    """A day where any station-hour fell back to the averages is not scored by default."""
+    strict = ReplaySettings.from_env(ENV)
+    lenient = ReplaySettings.from_env(ENV | {"REPLAY_ALLOW_AVERAGE_FORECASTS": "true"})
+
+    assert strict.accepts({"model": 4324})
+    assert not strict.accepts({"model": 4000, "average": 324})
+    assert lenient.accepts({"model": 4000, "average": 324})
+
+
+def test_policies_default_to_all_but_central_and_keep_their_order() -> None:
+    """REPLAY_POLICIES picks the policies without a model, and central runs only when named."""
+    assert ReplaySettings.from_env(ENV).policies == ("nothing", "greedy", "bixi-priority", "agents")
+    named = ReplaySettings.from_env(ENV | {"REPLAY_POLICIES": "central,greedy"})
+    assert named.policies == ("greedy", "central")
+    chosen = ReplaySettings.from_env(ENV | {"REPLAY_POLICIES": "agents, nothing"})
+    assert chosen.policies == ("nothing", "agents")
+
+
+def test_unknown_policies_are_refused() -> None:
+    """A misspelt policy fails at start, instead of silently running fewer."""
+    with pytest.raises(ValueError, match="greedi"):
+        ReplaySettings.from_env(ENV | {"REPLAY_POLICIES": "greedi"})
+
+
+def test_window_groups_replay_their_own_hours_on_their_own_days() -> None:
+    """REPLAY_WINDOWS names groups, each with its local hours and days, in that order."""
+    settings = ReplaySettings.from_env(
+        ENV
+        | {
+            "REPLAY_DAYS": "2026-08-18",
+            "REPLAY_WINDOWS": (
+                "mornings@06:00-10:00@2026-08-20; nights@19:00-23:59@2026-07-09,2026-07-02"
+            ),
+        }
+    )
+
+    assert settings.windows() == [
+        ("mornings", datetime(2026, 8, 20, 10, tzinfo=UTC), datetime(2026, 8, 20, 14, tzinfo=UTC)),
+        ("nights", datetime(2026, 7, 2, 23, tzinfo=UTC), datetime(2026, 7, 3, 3, 59, tzinfo=UTC)),
+        ("nights", datetime(2026, 7, 9, 23, tzinfo=UTC), datetime(2026, 7, 10, 3, 59, tzinfo=UTC)),
+    ]
+    for bad in ("nights@19:00@2026-07-02", "nights@23:00-01:00@2026-07-02", "a@06:00-07:00@"):
+        with pytest.raises(ValueError):
+            ReplaySettings.from_env(ENV | {"REPLAY_WINDOWS": bad})
+    with pytest.raises(ValueError):
+        ReplaySettings.from_env(
+            ENV | {"REPLAY_WINDOWS": "a@06:00-07:00@2026-07-02;a@08:00-09:00@2026-07-02"}
+        )
+
+
+def test_zone_alerts_are_off_unless_asked_and_chaining_matches_live() -> None:
+    """The orchestrated agents cost tokens, so they wait to be asked, and trucks chain as live."""
+    settings = ReplaySettings.from_env(ENV)
+    assert not settings.zone_alerts
+    assert settings.moves_per_truck == 3
+    single = ReplaySettings.from_env(
+        ENV | {"REPLAY_ZONE_ALERTS": "true", "AGENT_MOVES_PER_TRUCK": "1"}
+    )
+    assert single.zone_alerts
+    assert single.moves_per_truck == 1
+
+
+def test_truck_loans_run_only_when_named_or_asked() -> None:
+    """The rules' loans run only when named, and the model's only with REPLAY_LOAN_ADVICE."""
+    settings = ReplaySettings.from_env(ENV)
+    assert "agents-loans" not in settings.policies
+    assert not settings.loan_advice
+    named = ReplaySettings.from_env(
+        ENV | {"REPLAY_POLICIES": "agents-loans,agents", "REPLAY_LOAN_ADVICE": "true"}
+    )
+    assert named.policies == ("agents", "agents-loans")
+    assert named.loan_advice
+
+
+def test_hold_back_runs_only_when_named_and_the_model_bids_only_when_asked() -> None:
+    """agents-holdback runs only when named, and agents-ai-bids only with REPLAY_BID_ADVICE."""
+    settings = ReplaySettings.from_env(ENV)
+    assert "agents-holdback" not in settings.policies
+    assert not settings.bid_advice
+    assert settings.bid_hold_back_percent == 50
+    named = ReplaySettings.from_env(
+        ENV
+        | {
+            "REPLAY_POLICIES": "agents-holdback,agents",
+            "REPLAY_BID_ADVICE": "true",
+            "AGENT_BID_HOLD_BACK_PERCENT": "25",
+        }
+    )
+    assert named.policies == ("agents", "agents-holdback")
+    assert named.bid_advice
+    assert named.bid_hold_back_percent == 25
+
+
+def test_live_policy_runs_only_when_asked() -> None:
+    """agents-live costs tokens, so it waits for REPLAY_LIVE."""
+    assert not ReplaySettings.from_env(ENV).live
+    assert ReplaySettings.from_env(ENV | {"REPLAY_LIVE": "true"}).live

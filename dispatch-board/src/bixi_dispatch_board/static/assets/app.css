@@ -223,6 +223,8 @@ body.deck .bx-map { height: calc(100vh - 240px); }
 .bx-legend .sw-docks { background: var(--bx-a); }
 .bx-legend .sw-calm { background: var(--tblr-secondary-color); opacity: .5; width: 8px; height: 8px; margin: 0 11px 0 3px; vertical-align: 1px; }
 .bx-legend .sw-move { border-radius: 2px; height: 4px; width: 22px; background: var(--bx-warn); vertical-align: 3px; }
+.bx-legend .sw-route { border-radius: 0; height: 2px; width: 22px; vertical-align: 4px;
+  background: linear-gradient(90deg, var(--n1) 0 5px, transparent 5px 8px, var(--n2) 8px 13px, transparent 13px 16px, var(--n3) 16px 21px, transparent 21px); }
 .bx-strip .bx-armbar { padding: 2px 8px; border-radius: 6px; }
 
 /* Screen sizes: phones, laptops, a 1080p projector and ultrawide monitors. */
@@ -303,7 +305,8 @@ body.deck .bx-moves { max-height: calc(100vh - 470px); min-height: 180px; }
   background: var(--bx-warn); color: #1b1b1b; font-weight: 700; font-size: .8rem; white-space: nowrap;
   box-shadow: 0 2px 6px rgba(0, 0, 0, .4); pointer-events: none; }
 .bx-truck svg { width: 22px; height: 15px; fill: currentColor; }
-.bx-zone { display: grid; justify-items: center; gap: 0; padding: 3px 9px; border-radius: 10px; font: inherit;
+/* The map's zone bubbles, scoped to the map so the lease tiles elsewhere keep their own look. */
+.bx-map .bx-zone { display: grid; justify-items: center; gap: 0; padding: 3px 9px; border-radius: 10px; font: inherit;
   font-size: .72rem; line-height: 1.3; color: var(--tblr-body-color); background: var(--tblr-bg-surface);
   border: 2px solid var(--bx-warn); box-shadow: 0 2px 8px rgba(0, 0, 0, .35); cursor: pointer; visibility: hidden; }
 .bx-zone-name { font-weight: 700; font-size: .8rem; display: flex; align-items: center; gap: 5px; }
@@ -326,3 +329,166 @@ body.deck .bx-moves { max-height: calc(100vh - 470px); min-height: 180px; }
 .bx-checks li::before { display: inline-block; width: 1.4em; margin-left: -1.4em; font-weight: 700; }
 .bx-checks li.ok::before { content: "✓"; color: var(--bx-up); }
 .bx-checks li.warn::before { content: "!"; color: var(--bx-warn); }
+
+/* Presenter-only text and steps, shown only while Presenter notes is on. */
+body:not(.presenter) .bx-presenter,
+body:not(.presenter) .bx-do,
+body:not(.presenter) .bx-watch,
+body:not(.presenter) .bx-off-hint { display: none !important; }
+
+/* The live demo: feature buttons and a caption on top, the counters always in view, and a bar of
+   buttons at the bottom. "0 The agents" shows the map and the agents' moves. The four distributed
+   features share one view without the map: the ring with each node's share and any join or leave,
+   reads by level and the zones by holder, and the feature shown outlines the panels it is about.
+   In the slide view it fills the window. */
+body.bx-single .bx-dots, body.bx-single .bx-deck-only, body.bx-single #view-deck, body.bx-single #view-grid { display: none !important; }
+.bx-stage { padding: 12px 16px; }
+.bx-features { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.bx-features .btn { font-size: 1.05rem; padding: 6px 14px; border: 1px solid var(--tblr-border-color); }
+.bx-features .btn[aria-pressed="true"] { background: var(--tblr-primary); border-color: var(--tblr-primary); color: #fff; }
+.bx-live-caption { margin-bottom: 8px; }
+.bx-live-caption .bx-title { margin-bottom: 4px; }
+.bx-live-caption .bx-claim { margin: 0 0 2px; max-width: 120ch; }
+.bx-live-status { min-height: 1.4em; }
+body.deck .bx-stage .bx-title { font-size: 1.6rem; }
+body.deck .bx-stage .bx-claim { font-size: 1.05rem; }
+.bx-live-body { display: grid; gap: 12px; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: start; }
+.bx-live-map, .bx-live-side { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.bx-panel { border: 2px solid transparent; border-radius: 10px; padding: 6px 8px; transition: border-color .3s, opacity .3s; }
+.bx-stage .bx-map, body.deck .bx-slide.bx-stage .bx-map { height: 55vh; min-height: 160px; }
+.bx-stage .bx-legend-row { margin: 0; }
+.bx-live-reason { margin: 0; font-size: 1rem; }
+.bx-live-log .bx-log { max-height: 3em; overflow: hidden; }
+.bx-live-counters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 12px; }
+.bx-live-counters .bx-figure { font-size: 1.7rem; line-height: 1.1; overflow-wrap: anywhere; }
+.bx-live-window { grid-column: 1 / -1; }
+.bx-live-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.bx-live-ring { display: flex; align-items: center; justify-content: center; min-height: 0; }
+.bx-stage .ring-slot { width: 100%; height: 100%; min-height: 0; display: flex; justify-content: center; }
+.bx-stage .bx-ring, body.deck .bx-stage .bx-ring { max-width: 100%; max-height: 30vh; width: 100%; height: auto; }
+.bx-stage .bx-ring .node-label { font-size: 24px; }
+.bx-stage .bx-ring .key-label { font-size: 22px; }
+.bx-stage .bx-ring .center-small { font-size: 18px; }
+.bx-live-sharebox { display: flex; flex-direction: column; justify-content: safe center; min-height: 0; }
+.bx-live-shares { display: grid; gap: 4px; font-size: .9rem; }
+.bx-stage .bx-zones { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.bx-stage .bx-zone { padding: 2px 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.bx-stage .bx-zone .name { font-size: .88rem; }
+.bx-stage .bx-zone .who { font-size: .78rem; white-space: nowrap; }
+.bx-live-actions { border-top: 1px solid var(--tblr-border-color); padding: 8px 4px 0; margin-top: 8px; }
+.bx-live-actions .bx-do, .bx-live-actions .bx-watch { margin-bottom: 4px; }
+/* The node buttons sit side by side in the bar, one block per node. */
+.bx-live-actions .bx-controls { grid-template-columns: repeat(auto-fill, minmax(min(100%, 36rem), 1fr)); gap: 4px 24px; }
+.bx-live-actions .bx-ctl { gap: 4px 6px; flex-wrap: nowrap; }
+.bx-live-actions #ctl-scaling { grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); }
+.bx-live-actions .bx-ctl .who { min-width: 4em; }
+.bx-live-actions .bx-ctl .btn { white-space: nowrap; }
+.bx-live-actions .bx-ctl .state { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bx-live-actions #shard-form { margin-bottom: 4px; }
+.bx-live-scstate { display: grid; gap: 2px; margin-top: 6px; font-size: .9rem; line-height: 1.2; }
+.bx-live-scstate:empty { display: none; }
+.bx-levels th, .bx-levels td { padding: 3px 8px; }
+.bx-levels .num { text-align: right; font-variant-numeric: tabular-nums; }
+.bx-live-actions .bx-shard-note { font-size: .85rem; }
+.bx-tray[hidden] { display: none !important; }
+/* The agents page has the map and the moves; the distributed view has the ring, shares, reads by level
+   and zones instead. */
+.bx-stage[data-focus="agents"] .bx-live-top, .bx-stage[data-focus="agents"] .bx-live-levels,
+.bx-stage:not([data-focus="agents"]) .bx-live-work, .bx-stage:not([data-focus="agents"]) .bx-live-map { display: none; }
+.bx-stage:not([data-focus="agents"]) .bx-live-body { grid-template-columns: minmax(0, 1fr); }
+.bx-stage:not([data-focus="agents"]) .bx-live-top { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.bx-live-work { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.bx-live-work .bx-subhead { margin: 0; }
+.bx-stage .bx-moves, body.deck .bx-stage .bx-moves { max-height: 34vh; min-height: 0; }
+.bx-live-feeds { display: grid; gap: 8px; }
+.bx-live-feeds .bx-feed { gap: 4px; }
+html.bx-fit .bx-stage .bx-live-work { flex: 1 1 0; overflow-y: auto; scrollbar-width: auto; scrollbar-color: var(--tblr-secondary-color) transparent; }
+/* On the live screen every move shows its reason, not only the one picked. */
+.bx-stage .bx-move-why { display: block; font-size: .9rem; }
+/* Each route on one line, "A → B", so two or three moves and a trade fit beside the map. */
+.bx-stage .bx-move-route { display: block; white-space: normal; }
+.bx-stage .bx-move-route > span { white-space: normal; overflow: visible; }
+.bx-stage .bx-move-from::before { content: none; }
+.bx-stage .bx-move-to::before { content: " → "; color: var(--tblr-secondary-color); }
+.bx-stage .bx-move-bikes { grid-row: span 2; }
+html.bx-fit .bx-stage .bx-moves, html.bx-fit body.deck .bx-stage .bx-moves { flex: 0 0 auto; max-height: none; overflow: visible; }
+
+.bx-stage[data-focus="shard"] [data-panel="ring"],
+.bx-stage[data-focus="scale"] [data-panel="ring"],
+.bx-stage[data-focus="scale"] [data-panel="shares"],
+.bx-stage[data-focus="repl"] [data-panel="counters"],
+.bx-stage[data-focus="repl"] [data-panel="levels"],
+.bx-stage[data-focus="fault"] [data-panel="ring"],
+.bx-stage[data-focus="fault"] [data-panel="counters"],
+.bx-stage[data-focus="fault"] [data-panel="zones"],
+.bx-stage[data-focus="agents"] [data-panel="map"],
+.bx-stage[data-focus="agents"] [data-panel="work"] { border-color: var(--tblr-primary); }
+
+/* Fitted to the window: the stage is exactly the space below the strip. The bar keeps its height,
+   and the map and ring take what is left. */
+html.bx-fit .page-body { margin-top: 8px !important; margin-bottom: 0 !important; }
+html.bx-fit .bx-stage.active { display: flex; flex-direction: column; margin: 0;
+  height: calc(100vh - var(--bx-stage-top, 160px) - 8px); min-height: 0; overflow: hidden; }
+html.bx-fit .bx-stage .bx-live-body { flex: 1 1 0; min-height: 0; align-items: stretch; overflow: hidden; }
+html.bx-fit .bx-stage .bx-live-map, html.bx-fit .bx-stage .bx-live-side { overflow: hidden; }
+html.bx-fit .bx-stage .bx-map, html.bx-fit body.deck .bx-slide.bx-stage .bx-map { flex: 1 1 0; height: auto; min-height: 80px; }
+html.bx-fit .bx-stage .bx-live-top { flex: 1 1 0; min-height: 0; }
+html.bx-fit .bx-stage .bx-live-ring, html.bx-fit .bx-stage .bx-live-sharebox { overflow: hidden; min-height: 0; }
+html.bx-fit .bx-stage .bx-live-top { grid-template-rows: minmax(0, 1fr); }
+html.bx-fit .bx-live-counters, html.bx-fit .bx-live-zones { flex: 0 0 auto; }
+html.bx-fit .bx-stage .bx-ring, html.bx-fit body.deck .bx-stage .bx-ring { height: 100%; max-height: 100%; width: 100%; }
+html.bx-fit .bx-live-actions { flex: 0 0 auto; }
+/* Fitted, the zones sit under the map, so the ring (or the moves) gets the full height on the right. */
+html.bx-fit .bx-stage .bx-live-body { grid-template-areas: "map counters" "map top" "zones top";
+  grid-template-rows: auto minmax(0, 1fr) auto; row-gap: 8px; }
+html.bx-fit .bx-stage .bx-live-side { display: contents; }
+html.bx-fit .bx-stage .bx-live-map { grid-area: map; }
+html.bx-fit .bx-stage .bx-live-counters { grid-area: counters; }
+html.bx-fit .bx-stage .bx-live-top, html.bx-fit .bx-stage .bx-live-work { grid-area: top; }
+html.bx-fit .bx-stage .bx-live-zones { grid-area: zones; }
+html.bx-fit .bx-stage .bx-live-levels { grid-area: levels; }
+/* The distributed view: the ring and shares on the left, the counters, reads by level and zones on the right. */
+html.bx-fit .bx-stage:not([data-focus="agents"]) .bx-live-body { grid-template-columns: minmax(0, 7fr) minmax(0, 6fr);
+  grid-template-areas: "top counters" "top levels" "zones zones"; grid-template-rows: auto minmax(0, 1fr) auto; }
+html.bx-fit .bx-stage:not([data-focus="agents"]) .bx-live-levels { align-self: start; min-height: 0; max-height: 100%; overflow: hidden; }
+html.bx-fit .bx-stage:not([data-focus="agents"]) .bx-live-top { min-height: 0; overflow: hidden; }
+html.bx-fit .bx-stage.bx-levels-off .bx-live-levels { display: none; }
+/* With the presenter notes on, what to click and what to watch sit side by side, to leave room for the panels. */
+html.bx-fit .bx-tray:has(.bx-do) { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; align-items: start; }
+html.bx-fit .bx-tray:has(.bx-do) > :not(.bx-do):not(.bx-watch) { grid-column: 1 / -1; }
+html.bx-fit body.presenter .bx-live-sharebox .bx-subhead { display: none; }
+/* The stale banner would push the live screen down; the header's level and the caption already say it. */
+html.bx-fit #banner { display: none !important; }
+/* Present mode scales the type with the window. On windows 820 px tall or less: smaller type and title,
+   and no "why they failed" column. */
+html.bx-fit.bx-present { font-size: min(clamp(20px, calc(7.5px + .75vw), 30px), 2.1vh); }
+@media (max-height: 820px) {
+  html.bx-fit { font-size: 14px; }
+  html.bx-fit.bx-present { font-size: 16px; }
+}
+html.bx-fit.bx-present .bx-stage .bx-title { font-size: 1.25rem; margin-bottom: 2px; }
+@media (max-height: 820px) {
+  html.bx-fit .bx-live-counters .bx-figure { font-size: 1.25rem; }
+  html.bx-fit .bx-live-counters .bx-label { font-size: .8rem; line-height: 1.15; }
+  html.bx-fit .bx-live-window, html.bx-fit .bx-live-actions .bx-shard-note { display: none; }
+  html.bx-fit .bx-features .btn { font-size: .95rem; padding: 4px 10px; }
+  html.bx-fit .bx-live-zones #agents, html.bx-fit #map-note, html.bx-fit #map-basemap { display: none !important; }
+  html.bx-fit .bx-stage[data-focus="agents"] .bx-live-counters, html.bx-fit .bx-stage .bx-move-by { display: none; }
+  html.bx-fit .bx-live-actions .bx-do, html.bx-fit .bx-live-actions .bx-watch { font-size: .8rem; padding: 3px 8px; margin-bottom: 2px; }
+  html.bx-fit .bx-stage .bx-claim { font-size: .95rem; }
+  html.bx-fit .bx-stage .bx-title, html.bx-fit.bx-present .bx-stage .bx-title { font-size: 1.1rem; margin-bottom: 2px; }
+  html.bx-fit .bx-live-log { display: none; }
+  html.bx-fit body.presenter .bx-stage .bx-claim { display: none; }
+  html.bx-fit .bx-levels th:nth-child(4), html.bx-fit .bx-levels td:nth-child(4) { display: none; }
+  html.bx-fit .bx-levels th, html.bx-fit .bx-levels td { padding: 1px 8px; }
+  html.bx-fit .bx-live-shares { gap: 0; line-height: 1.15; }
+  html.bx-fit .bx-live-scstate { margin-top: 2px; line-height: 1.1; }
+  html.bx-fit .bx-live-actions .bx-controls { grid-template-columns: repeat(auto-fill, minmax(min(100%, 28rem), 1fr)); gap: 2px 16px; }
+  html.bx-fit .bx-live-actions .bx-ctl .btn { font-size: .72rem; padding: 2px 6px; }
+}
+@media (max-width: 1100px) {
+  .bx-live-body { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .bx-live-top, .bx-live-counters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

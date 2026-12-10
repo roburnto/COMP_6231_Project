@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from bixi_common.domain.station import Station
 
 from bixi_dispatch_agents.domain.award_choice import AwardChoice
+from bixi_dispatch_agents.domain.station_balance import StationBalance
 from bixi_dispatch_agents.domain.tender import Tender
 from bixi_dispatch_agents.domain.tender_bid import TenderBid
 from bixi_dispatch_agents.ports.trade_advisor import TradeAdvisor
@@ -40,9 +41,10 @@ class TradeAwards:
     """Lets an advisor, usually a model, choose each call's winner without slowing planning.
 
     The first time a call is ready to award, it is sent to the advisor on the work queue and
-    stays open. A later cycle awards it to the advisor's pick, if that bid is still there.
-    If the advisor declines, the queue is full, or no answer comes within the wait, the rule
-    picks the nearest bid. The award itself stays a lightweight transaction either way.
+    stays open, unless the queue ran the advisor at once. A later cycle awards it to the
+    advisor's pick, if that bid is still there. If the advisor declines, the queue is full, or
+    no answer comes within the wait, the rule picks the nearest bid. The award itself stays a
+    lightweight transaction either way.
     """
 
     def __init__(self, advisor: TradeAdvisor, queue: WorkQueue, wait: timedelta) -> None:
@@ -73,7 +75,11 @@ class TradeAwards:
         return AwardChoice(best, RULE_REASON.format(cost=best.cost))
 
     def decide(
-        self, tender: Tender, stations: Mapping[str, Station], now: datetime
+        self,
+        tender: Tender,
+        stations: Mapping[str, Station],
+        now: datetime,
+        target: StationBalance | None = None,
     ) -> AwardChoice | None:
         """Return the call's winner, or None to keep it open while the advisor thinks.
 
@@ -81,6 +87,8 @@ class TradeAwards:
             tender: A call ready to award, with at least one bid.
             stations: Every station by ID.
             now: Time of the cycle.
+            target: What the call's station still lacks, with its state, from the poster's
+                plan this cycle, or None if not known.
 
         Returns:
             The advisor's choice once it answered with a bid still on the call, the rule's
@@ -102,7 +110,7 @@ class TradeAwards:
                 """Ask the advisor and keep its answer for the next cycle."""
                 choice = None
                 try:
-                    choice = self._advisor.advise(snapshot, stations)
+                    choice = self._advisor.advise(snapshot, stations, target)
                 finally:
                     with self._lock:
                         request.choice = choice
@@ -112,7 +120,11 @@ class TradeAwards:
                 with self._lock:
                     self._requests.pop(tender.tender_id, None)
                 return self.by_rule(tender)
-            return None
+            with self._lock:
+                answered = request.done
+            # A queue that runs the work at once, as in a replay, has the answer already.
+            if not answered:
+                return None
         with self._lock:
             done, choice = request.done, request.choice
         if done or now - request.asked_at >= self._wait:

@@ -1,5 +1,6 @@
 """Limits on how much an agent may use the model."""
 
+import logging
 import threading
 import time
 from collections import deque
@@ -8,6 +9,7 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 MONTREAL = ZoneInfo("America/Montreal")
+_LOG = logging.getLogger(__name__)
 WINDOW_SECONDS = 60
 
 
@@ -63,6 +65,7 @@ class AiBudget:
         self._others_cost = 0.0
         self._failures = 0
         self._open_until: float | None = None
+        self._last_block: str | None = None
 
     def blocked(self) -> str | None:
         """Say whether a request may be sent now.
@@ -72,18 +75,41 @@ class AiBudget:
             "cluster_cost_cap" or "tokens_per_minute".
         """
         with self._lock:
-            now = self._clock()
-            self._roll_day()
-            self._trim(now)
-            if self._open_until is not None and now < self._open_until:
-                return "breaker_open"
-            if self._cost >= self._cost_cap:
-                return "cost_cap"
-            if self._cost + self._others_cost >= self._cluster_cost_cap:
-                return "cluster_cost_cap"
-            if sum(tokens for _, tokens in self._recent) >= self._tokens_per_minute:
-                return "tokens_per_minute"
-            return None
+            reason = self._check()
+            if reason != self._last_block:
+                # Logged once per change, so the rules taking over is never silent.
+                if reason is None:
+                    _LOG.info("Model requests allowed again after %s", self._last_block)
+                else:
+                    _LOG.warning(
+                        "Model requests blocked by %s (spent %.2f, cluster %.2f, caps %.2f, %.2f)",
+                        reason,
+                        self._cost,
+                        self._cost + self._others_cost,
+                        self._cost_cap,
+                        self._cluster_cost_cap,
+                    )
+                self._last_block = reason
+            return reason
+
+    def _check(self) -> str | None:
+        """Find the guardrail that stops a request now, with the lock held.
+
+        Returns:
+            None, or the guardrail's name.
+        """
+        now = self._clock()
+        self._roll_day()
+        self._trim(now)
+        if self._open_until is not None and now < self._open_until:
+            return "breaker_open"
+        if self._cost >= self._cost_cap:
+            return "cost_cap"
+        if self._cost + self._others_cost >= self._cluster_cost_cap:
+            return "cluster_cost_cap"
+        if sum(tokens for _, tokens in self._recent) >= self._tokens_per_minute:
+            return "tokens_per_minute"
+        return None
 
     def record(self, tokens: int, cost_usd: float, ok: bool) -> None:
         """Count one finished request.

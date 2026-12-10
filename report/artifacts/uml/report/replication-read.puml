@@ -13,10 +13,10 @@ co -> r1 : data read
 co -> r2 : digest read
 r1 --> co : row
 r2 --> co : digest
-alt digests match
+alt match
   co --> rd : row
-else digests differ
-  co -> co : newest\ntimestamp wins
+else else
+  co -> co : digests differ:\nnewest timestamp\nwins
   co -> r2 : read repair
   co --> rd : newest row
 end

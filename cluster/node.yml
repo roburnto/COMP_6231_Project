@@ -249,6 +249,24 @@ services:
       AGENT_MAX_MOVE_M: ${AGENT_MAX_MOVE_M:-5000}
       AGENT_CALLS_PER_ZONE: ${AGENT_CALLS_PER_ZONE:-3}
       AGENT_TENDER_TTL_SECONDS: ${AGENT_TENDER_TTL_SECONDS:-600}
+      # Truck routes: 1 keeps one pickup and one drop per truck trip, and more, 3 by default,
+      # lets a truck chain stops when that serves stations sooner. Zone anomalies (known events
+      # and demand surges, where the hosted model chooses how early a zone acts) are on unless
+      # set to false.
+      AGENT_MOVES_PER_TRUCK: ${AGENT_MOVES_PER_TRUCK:-3}
+      AGENT_ROUTE_MAX_MINUTES: ${AGENT_ROUTE_MAX_MINUTES:-60}
+      AGENT_HANDLING_MINUTES: ${AGENT_HANDLING_MINUTES:-10}
+      AGENT_TRUCK_SPEED_KMH: ${AGENT_TRUCK_SPEED_KMH:-20}
+      AGENT_ZONE_ALERTS: ${AGENT_ZONE_ALERTS:-true}
+      AGENT_TRUCK_LOANS: ${AGENT_TRUCK_LOANS:-model}
+      AGENT_LOAN_MIN_GAP: ${AGENT_LOAN_MIN_GAP:-3}
+      # Who sets each zone's bid offers: model (rule as fallback), rules, or off (all spare).
+      AGENT_BID_ADVICE: ${AGENT_BID_ADVICE:-model}
+      AGENT_BID_HOLD_BACK_PERCENT: ${AGENT_BID_HOLD_BACK_PERCENT:-50}
+      AGENT_BID_ADVICE_MINUTES: ${AGENT_BID_ADVICE_MINUTES:-10}
+      AGENT_SURGE_BIKES: ${AGENT_SURGE_BIKES:-5}
+      AGENT_SURGE_STATIONS: ${AGENT_SURGE_STATIONS:-3}
+      AGENT_SURGE_MINUTES: ${AGENT_SURGE_MINUTES:-10}
       ANOMALY_CYCLE_SECONDS: ${ANOMALY_CYCLE_SECONDS:-60}
       ANOMALY_MAX_SUSPECTS: ${ANOMALY_MAX_SUSPECTS:-3}
       ANOMALY_CANDIDATES: ${ANOMALY_CANDIDATES:-30}
@@ -460,7 +478,8 @@ services:
       - ../results/task-5:/results/task-5
     <<: *hardened
 
-  # Replays a window of real trips under doing nothing, the greedy rules and the agents.
+  # Replays windows of real trips under doing nothing, the rule baselines, a central planner
+  # and the agents, with or without the model.
   dispatch-replay-scorer:
     image: comp6231-bixi/dispatch-agent:0.1
     build:
@@ -470,7 +489,8 @@ services:
     profiles:
       - tools
     command: ["bixi-replay-score"]
-    # The hosted model for REPLAY_PLAN_REVIEW is read from .env, as for the agents.
+    # The hosted model for REPLAY_PLAN_REVIEW, REPLAY_TRADE_ADVICE and REPLAY_ZONE_ALERTS is read
+    # from .env, as for the agents.
     env_file:
       - path: ../.env
         required: false
@@ -487,11 +507,51 @@ services:
       REPLAY_HANDLING_MINUTES: ${REPLAY_HANDLING_MINUTES:-10}
       REPLAY_TRUCK_SPEED_KMH: ${REPLAY_TRUCK_SPEED_KMH:-20}
       REPLAY_PLAN_REVIEW: ${REPLAY_PLAN_REVIEW:-false}
+      REPLAY_TRADE_ADVICE: ${REPLAY_TRADE_ADVICE:-false}
+      REPLAY_DAYS: ${REPLAY_DAYS:-}
+      REPLAY_METRO_GTFS: ${REPLAY_METRO_GTFS:-}
+      REPLAY_ALLOW_AVERAGE_FORECASTS: ${REPLAY_ALLOW_AVERAGE_FORECASTS:-false}
+      REPLAY_POLICIES: ${REPLAY_POLICIES:-}
+      REPLAY_WINDOWS: ${REPLAY_WINDOWS:-}
+      REPLAY_ZONE_ALERTS: ${REPLAY_ZONE_ALERTS:-false}
+      REPLAY_LOAN_ADVICE: ${REPLAY_LOAN_ADVICE:-false}
+      REPLAY_BID_ADVICE: ${REPLAY_BID_ADVICE:-false}
+      AGENT_BID_HOLD_BACK_PERCENT: ${AGENT_BID_HOLD_BACK_PERCENT:-50}
+      REPLAY_LIVE: ${REPLAY_LIVE:-false}
+      AI_COST_CAP_USD: ${AI_COST_CAP_USD:-1}
       AGENT_TRUCK_CAPACITY: ${AGENT_TRUCK_CAPACITY:-20}
       AGENT_TRUCKS_PER_ZONE: ${AGENT_TRUCKS_PER_ZONE:-2}
       AGENT_RISK_THRESHOLD: ${AGENT_RISK_THRESHOLD:-3}
       AGENT_MAX_MOVE_M: ${AGENT_MAX_MOVE_M:-5000}
       AGENT_CALLS_PER_ZONE: ${AGENT_CALLS_PER_ZONE:-3}
+      AGENT_MOVES_PER_TRUCK: ${AGENT_MOVES_PER_TRUCK:-3}
+      AGENT_ROUTE_MAX_MINUTES: ${AGENT_ROUTE_MAX_MINUTES:-60}
+      AGENT_SURGE_BIKES: ${AGENT_SURGE_BIKES:-5}
+      AGENT_SURGE_STATIONS: ${AGENT_SURGE_STATIONS:-3}
+      AGENT_SURGE_MINUTES: ${AGENT_SURGE_MINUTES:-10}
+      AGENT_LOAN_MIN_GAP: ${AGENT_LOAN_MIN_GAP:-3}
+      CASSANDRA_REQUEST_TIMEOUT_SECONDS: ${CASSANDRA_REQUEST_TIMEOUT_SECONDS:-10}
+    volumes:
+      - ../results/task-5:/results/task-5
+      # The metro's GTFS zip for the BIXI-style priority baseline, such as the STM's.
+      - ${GTFS_DATA_HOST_DIR:-../data/raw/gtfs}:/data/raw/gtfs:ro
+    <<: *hardened
+
+  # Scores a model-compare report's verdicts against BIXI's own later station flags.
+  dispatch-anomaly-judge:
+    image: comp6231-bixi/dispatch-agent:0.1
+    build:
+      context: ..
+      dockerfile: dispatch-agents/Dockerfile
+    container_name: comp6231-bixi-dispatch-anomaly-judge
+    profiles:
+      - tools
+    command: ["bixi-judge-anomalies"]
+    environment:
+      <<: *cluster-client
+      RESULTS_DIR: /results/task-5
+      JUDGE_REPORT: ${JUDGE_REPORT:-}
+      JUDGE_WINDOW_HOURS: ${JUDGE_WINDOW_HOURS:-24}
       CASSANDRA_REQUEST_TIMEOUT_SECONDS: ${CASSANDRA_REQUEST_TIMEOUT_SECONDS:-10}
     volumes:
       - ../results/task-5:/results/task-5

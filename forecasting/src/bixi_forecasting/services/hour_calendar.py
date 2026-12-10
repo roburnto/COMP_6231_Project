@@ -1,5 +1,6 @@
-"""Montreal calendar fields for a run of consecutive hours."""
+"""Montreal calendar fields for a set of hours."""
 
+from collections.abc import Sequence
 from datetime import datetime
 
 import numpy as np
@@ -8,7 +9,7 @@ from bixi_forecasting.services.montreal_time import SECONDS_PER_HOUR, ZONE
 
 
 class HourCalendar:
-    """Local weekday, hour, day of year and date for every hour in a range.
+    """Local weekday, hour, day of year and date for every hour in a range or set of hours.
 
     Attributes:
         hours: Hour starts in epoch seconds.
@@ -32,7 +33,38 @@ class HourCalendar:
         """
         if start % SECONDS_PER_HOUR or end % SECONDS_PER_HOUR or end <= start:
             raise ValueError("the range must be a non-empty run of whole hours")
-        self.hours = np.arange(start, end, SECONDS_PER_HOUR, dtype=np.int64)
+        self._fill(np.arange(start, end, SECONDS_PER_HOUR, dtype=np.int64))
+
+    @classmethod
+    def of_hours(cls, hours: Sequence[int]) -> "HourCalendar":
+        """Build a calendar of chosen hours, which need not be consecutive.
+
+        Args:
+            hours: Hour starts in epoch seconds, in any order and possibly repeated.
+
+        Returns:
+            The calendar of the distinct hours, in time order.
+
+        Raises:
+            ValueError: If there are no hours, or one is not aligned to an hour.
+        """
+        unique = np.unique(np.asarray(hours, dtype=np.int64))
+        if not len(unique) or (unique % SECONDS_PER_HOUR).any():
+            raise ValueError("the hours must be a non-empty set of whole hours")
+        calendar = cls.__new__(cls)
+        calendar._fill(unique)
+        return calendar
+
+    def _fill(self, hours: np.ndarray) -> None:
+        """Work out the local fields of sorted hour starts.
+
+        Args:
+            hours: Distinct hour starts in epoch seconds, in time order.
+        """
+        self.hours = hours
+        span = int(hours[-1] - hours[0]) // SECONDS_PER_HOUR + 1
+        # Consecutive hours find a position by arithmetic, which training does millions of times.
+        self._consecutive = span == len(hours)
         local = [datetime.fromtimestamp(int(hour), ZONE) for hour in self.hours]
         self.weekdays = np.array([moment.weekday() for moment in local], dtype=np.int16)
         self.local_hours = np.array([moment.hour for moment in local], dtype=np.int16)
@@ -58,10 +90,14 @@ class HourCalendar:
             hour: Hour start in epoch seconds.
 
         Returns:
-            The index, or None if the hour is outside the range or not aligned.
+            The index, or None if the hour is not in the calendar.
         """
-        offset = hour - int(self.hours[0])
-        if offset % SECONDS_PER_HOUR:
-            return None
-        index = offset // SECONDS_PER_HOUR
-        return index if 0 <= index < len(self.hours) else None
+        if self._consecutive:
+            offset = hour - int(self.hours[0])
+            if offset % SECONDS_PER_HOUR:
+                return None
+            index = offset // SECONDS_PER_HOUR
+            return index if 0 <= index < len(self.hours) else None
+        index = int(np.searchsorted(self.hours, hour))
+        found = index < len(self.hours) and int(self.hours[index]) == hour
+        return index if found else None

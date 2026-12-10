@@ -1,5 +1,6 @@
 @startuml fault-tolerance
 ' UML state machines for how a reader (board or agent) and a lease (zone, suspect or role) react to failures.
+' <U+2003> pads a transition label so it keeps clear of the opposite transition.
 !include ../style.iuml
 top to bottom direction
 
@@ -7,16 +8,16 @@ state "Reader" as reader {
   state "At QUORUM" as Q : fresh output
   state "At ONE" as O : output marked\nstale; no trades
   [*] --> Q
-  Q --> O : fails\n[< 2 up]
-  O --> Q : QUORUM\nworks
+  Q --> O : fails<U+2003><U+2003>\n[< 2 up]<U+2003><U+2003>
+  O --> Q : <U+2003>QUORUM\n<U+2003>works
 }
 
 state "Lease" as lease {
   state Free : no holder
   state Held : renewed each\ncycle by LWT
   [*] --> Free
-  Free --> Held : claim\n[quorum]
-  Held --> Free : TTL ends\n[holder dead\nor no quorum]
+  Free --> Held : claim<U+2003><U+2003>\n[quorum]<U+2003><U+2003>
+  Held --> Free : <U+2003>TTL ends\n<U+2003>[holder dead\n<U+2003>or no quorum]
 }
 
 @enduml
