@@ -88,7 +88,6 @@ The agents are not clearly different from greedy on failed trips, and both basel
 |Fault tolerance|Board with 1, then 2 nodes down|1 down stayed at `QUORUM`. With 2 down, 1,117 of 2,227 `QUORUM` reads failed and it switched to `ONE` with the stale marker|One device, 17 Nov|`CLAUDE.md` Task 2|
 |Fault tolerance|Nodes back after restart|`UN` again about 18 s (capture) to 26 s (Cluster View) after restart|One device, 30 Nov|`results/task-4/capture-fault-20261130T171305Z/`|
 |Fault tolerance|Agent container killed|Its 3 zones taken 28.7 s after the kill, within the 30 s lease|One device, 26 Nov|`CLAUDE.md` Task 5|
-|Fault tolerance|Zones taken over after an agent is killed|28.7 s|One device, 26 Nov|`CLAUDE.md` Task 5|
 |Fault tolerance|Collector role holder killed|Another node took the role 29 s later and resumed after the last stored snapshot|One device, 27 Nov|`CLAUDE.md` Task 4|
 |Fault tolerance|1 and 2 nodes down on the five-node tailnet ring, and recovery time|Measure at rehearsal|Tailnet|None yet|
 
