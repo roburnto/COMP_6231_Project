@@ -27,7 +27,7 @@ The figures are UML, written in PlantUML like `progress/diagrams/`. They come in
 |`uml/report/tender-lifecycle.puml`|State machine|A call between zones: open, deciding, awarded or expired|One column|
 |`uml/report/agent-cycle.puml`|Activity|One cycle of a dispatch agent: renew leases, read, plan, store, queue the review, then loans and trades for zones read at QUORUM|Two columns|
 |`uml/report/contract-net.puml`|Sequence|Call, bid, model pick or nearest bid, and a single award|One column|
-|`uml/slides/our-cluster.puml`|Deployment|Five identical nodes on three hosts, one of them in a VM, on one overlay network, drawn generically (node 5 starts in the ring and leaves live)|Slides only|
+|`uml/slides/our-cluster.puml`|Deployment|Identical nodes (Node 1 to Node N) in one Cassandra ring on one overlay network, with the two external systems. No host or node count, since the design scales|Slides only|
 
 All figures share `uml/style.iuml`: plain UML notation, size 13 text, no colour, and standard stereotypes (`<<device>>`, `<<executionEnvironment>>`, `<<container>>` artifacts). They are laid out by Graphviz, which ships in the renderer image, so render them through `report/docker-compose.yml` rather than a local PlantUML. Message labels sit next to their sender, so they stay off other lifelines. `check.sh` prints the size each report figure's text prints at in PVLDB's one-column (241 pt) and two-column (506 pt) widths. Every figure prints at 7.2 pt or more at its planned width.
 
