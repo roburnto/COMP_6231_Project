@@ -55,7 +55,7 @@ The code reads only `CASSANDRA_CONTACT_POINTS`, `RAY_ADDRESS` and `TRIP_DATA_DIR
 
 ## Where it runs
 
-The demo on 14 December runs five nodes on three machines: nodes 1, 2 and 5 in Docker Desktop on the PC, node 3 in a Debian VM on the Proxmox server, and node 4 in Docker on the laptop. Tailscale joins them, and each node has its own tailnet address through a sidecar.
+The demo on 14 December runs five nodes on three machines: nodes 1, 2 and 5 in Docker Desktop on the PC, node 3 in a VM on the Proxmox server, and node 4 in Docker on the laptop. Tailscale joins them, and each node has its own tailnet address through a sidecar.
 
 ```mermaid
 flowchart TB
@@ -102,8 +102,8 @@ flowchart LR
 ```
 
 - The pipeline splits each CSV at line boundaries, cleans rows, adds IDs and durations, matches trip endpoints to stations by name and then within 100 m, and writes final counts once, so a rerun cannot double count. It matched 95.7% of 2026 and 90.9% of 2025 endpoints.
-- The ring holds only the aggregates (hourly counts, demand, station-pair flows, forecasts), not the raw trip rows, which keeps each node near 90 to 140 MiB. The replay needs the trip rows, so evaluation runs load them on their own cluster, and the tailnet ring does not hold them.
-- The forecast model beat the weekday-and-hour average on August 2026: MAE 1.466 against 1.550 for departures and 1.439 against 1.534 for arrivals. Forecasts exist only for the hours the last forecasting run covered, so they are retrained before a demo.
+- The ring holds only the aggregates (hourly counts, demand, station-pair flows, forecasts), not the raw trip rows, which keeps each node near 90 to 120 MiB. The replay needs the trip rows, so evaluation runs load them on their own cluster, and the tailnet ring does not hold them.
+- On a one-device check on 13 November, the forecast model beat the weekday-and-hour average on August 2026: MAE 1.466 against 1.550 for departures and 1.439 against 1.534 for arrivals. Forecasts exist only for the hours the last forecasting run covered, so they are retrained before a demo.
 - The live feed lists only the stations BIXI keeps in winter, so the December map shows fewer than the 1,113 of the full season.
 
 ## How the four features work
@@ -137,7 +137,7 @@ stateDiagram-v2
 - Every row has 3 copies. A write goes to all three and succeeds on 2 acknowledgements, and a read asks 2. Since 2 + 2 > 3, a `QUORUM` read overlaps the last `QUORUM` write.
 - With one node down, every key still has 2 copies, so `QUORUM` holds and nothing visible changes. With two of four nodes down, a key loses 2 copies half the time, so some reads fail: 1,117 of 2,227 on the one-device cluster. The board then reads at `ONE` and marks its output stale, and the agents label their plans stale and stop trading.
 - A lease claim is a Paxos lightweight transaction, so without quorum nobody can claim. A zone may go unplanned for a while but is never planned by two agents, which favours safety over availability. That is why the demo kills an agent while only one node is down.
-- When nodes return, hints and repair bring them up to date and readers go back to `QUORUM`.
+- When nodes return, Cassandra replays the writes they missed (hinted handoff) and readers go back to `QUORUM`. The demo checks that the updates written during the outage are present.
 
 ## How the agents work
 
@@ -161,7 +161,7 @@ flowchart TD
 ```
 
 - Planning never depends on the model, and nothing waits for it. Every model role has a rule fallback.
-- Zones trade by contract net, with no coordinator, through `dispatch_tenders`: a call, bids, then an award. The model picks which bid wins and writes a reason, and the nearest bid wins when it does not answer. The award is a lightweight transaction (`IF posted_by = ? AND awarded_to = null`), so only one award can ever succeed. Say "the model picks" and keep "Paxos" for why two agents cannot both win.
+- Zones trade by contract net, with no coordinator, through `dispatch_tenders`: a call, bids, then an award. The model chooses which bid wins and writes a reason, and the nearest bid wins when it does not answer. The award is a lightweight transaction (`IF posted_by = ? AND awarded_to = null`), which is Paxos, so it only guarantees that one award succeeds, and the model does not do that.
 - Zones also lend trucks for an hour, claimed by a lightweight transaction in `truck_loans`, and act on events and demand surges as zone anomalies. These and truck chaining are on by default live.
 - The anomaly agent takes up to 3 suspect stations per cycle, one lease each. A model investigates each with read-only tools and writes a verdict to `station_anomalies`. With no model it reports the rules' verdict alone.
 - Every model call has a timeout, a schema check, a token budget, daily cost caps of $1 per agent and $3 per cluster, and a breaker. The default model is Gemini 3.5 Flash Lite through OpenRouter, and a local model through Ollama is optional.
@@ -195,7 +195,7 @@ The numbers come from replays of real trips on a separate four-node evaluation c
 |10 fireworks nights|11.3% with agents, 12.7% with truck loans|
 
 - The agents are not clearly different from a greedy rule on failed trips, since the paired 95% interval includes zero in every group. They beat an emulation of BIXI's own priority rule on mornings and nights, but not clearly on afternoons.
-- Both baselines leave fewer empty-station minutes than the agents in every group. Truck loans decided by rules are the one addition that clearly cut failed trips.
+- Both baselines leave fewer empty-station minutes than the agents in every group. Truck loans decided by rules are the one addition that cut failed trips in every group, narrowly on afternoons.
 - The model ran without a failure, but its effect on outcomes is too small to measure with the windows we ran: about 1% fewer failed trips over 3 mornings. The cost cap cut the later model windows to rules.
 - Replays start from a November snapshot and drift, because trips do not record starting bike counts or truck moves.
 - The 6.8% figure from the 30 November single-morning run is out of date and must not be used.
@@ -214,9 +214,9 @@ The demo at `/demo` has five buttons: the agents, sharding, horizontal scaling, 
 |1:40|Horizontal scaling|Node 5 has left or is leaving, and the other shares grow from 60% to 75%|
 |2:10|Replication|`QUORUM` reads and failures counted over the last minute, and why a read sees the latest write|
 |2:50|Fault tolerance|Stop one node, kill an agent, stop a second node, then restart in reverse|
-|4:30|Recap|One line per feature, then the limits|
+|4:30|Recap|One line per feature on the same screen|
 
-Node control refuses a stop while a node joins or leaves, a leave unless every node is up and 3 would remain, and any stop of the seed node.
+Node control refuses a stop while a node joins or leaves, a leave unless every node is up and 3 would remain, and any stop of the seed node's Cassandra or Ray worker. It also keeps at least 2 Cassandra nodes up unless overridden, and the stops in the fault-tolerance step wait until the leave has finished.
 
 ## Where to look
 
