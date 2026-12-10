@@ -59,7 +59,7 @@ PVLDB puts figure captions below the figure and table captions above the table.
 
 ## Results
 
-Every value comes from a committed run report or from a result recorded in `CLAUDE.md`. "One device" is the single-host environment and "Tailnet" the multi-device one, as `tab:setup` in `tables.tex` describes them. `tables.tex` holds the same values for the report, with the labels `tab:dataset`, `tab:setup`, `tab:replay` and `tab:features`.
+Every value comes from a committed run report or from a result recorded in `CLAUDE.md`. "One device" is the single-host environment and "Multi-device" the one across several devices, as `tab:setup` in `tables.tex` describes them. `tables.tex` holds the same values for the report, with the labels `tab:dataset`, `tab:setup`, `tab:replay` and `tab:features`.
 
 ### Application: replayed rush hour
 
@@ -86,8 +86,8 @@ The agents are not clearly different from greedy on failed trips, and both basel
 |Sharding|Anomaly suspects spread over agents, one lease each|8 suspects cleared in 54.4 s by 1 agent, 30.3 s by 2 and 7 in 5.0 s by 4, with none investigated twice|One device, 1 Dec|`results/task-5/sharding-20261201T143300Z.json`|
 |Scaling|Fifth node joins|About 108 s including Cassandra's fixed 30 s wait, streaming about 120 MiB in 19 s. Each node's share fell from about 75% to 60%|One device, 27 Nov|`CLAUDE.md` Task 4|
 |Scaling|Fifth node leaves (decommission)|72 s|One device, 27 Nov|`CLAUDE.md` Task 4|
-|Scaling|Node 2 joins over the tailnet|About 70 s|Tailnet, 2 Dec|`CLAUDE.md` Task 4|
-|Scaling|Node 5 leaves live|Measure at rehearsal|Tailnet|None yet|
+|Scaling|Node 2 joins over the overlay network|About 70 s|Multi-device, 2 Dec|`CLAUDE.md` Task 4|
+|Scaling|Node 5 leaves live|Measure at rehearsal|Multi-device|None yet|
 |Replication|Latency at 32 concurrent requests, p50 write and read|`ONE` 16.2 and 20.3 ms, `QUORUM` 17.3 and 21.9 ms, `ALL` 17.9 and 23.1 ms|One device, 13 Nov|`results/task-2/consistency-benchmark-20261113T202754Z.json`|
 |Replication|Replicas a `QUORUM` read contacts|2 of 3 (`TRACING ON`)|One device, 13 Nov|`CLAUDE.md` Task 2|
 |Replication|Live writer replay of one hour|About 1,600 writes/s with no failures. A second replay left row counts unchanged|One device, 13 Nov|`results/task-2/replay-20261113T202106Z.json`|
@@ -95,7 +95,7 @@ The agents are not clearly different from greedy on failed trips, and both basel
 |Fault tolerance|Nodes back after restart|`UN` again about 18 s (capture) to 26 s (Cluster View) after restart|One device, 30 Nov|`results/task-4/capture-fault-20261130T171305Z/`|
 |Fault tolerance|Agent container killed|Its 3 zones taken 28.7 s after the kill, within the 30 s lease|One device, 26 Nov|`CLAUDE.md` Task 5|
 |Fault tolerance|Collector role holder killed|Another node took the role 29 s later and resumed after the last stored snapshot|One device, 27 Nov|`CLAUDE.md` Task 4|
-|Fault tolerance|1 and 2 nodes down on the five-node tailnet ring, and recovery time|Measure at rehearsal|Tailnet|None yet|
+|Fault tolerance|1 and 2 nodes down on the five-node multi-device ring, and recovery time|Measure at rehearsal|Multi-device|None yet|
 
 ### AI cost
 
@@ -107,7 +107,7 @@ The agents are not clearly different from greedy on failed trips, and both basel
 
 ## To Measure at Rehearsal
 
-On the tailnet cluster, with `cluster/capture.sh` running and a JSON report written to `results/`:
+On the multi-device cluster, with `cluster/capture.sh` running and a JSON report written to `results/`:
 
 1. Node 5's leave time and each node's share before and after.
 2. `QUORUM` reads succeeded and failed per minute with 1, then 2 nodes down, and the time back to `QUORUM` after restart.

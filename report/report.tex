@@ -138,7 +138,7 @@ Figure~\ref{fig:faults} shows how readers and leases react. With one replica of 
 
 \subsection{Our Deployment}
 
-For the demonstration we run five nodes on three machines (Table~\ref{tab:setup}), covering both containers and virtual machines: three in Docker Desktop on a desktop PC, one in Docker on a laptop, and one in Docker inside a Debian VM on a Proxmox server. Since the machines are on different networks, each node joins a Tailscale overlay network through its own sidecar and gets its own address. Node 1 also runs the Ray head. The model is Gemini 3.5 Flash Lite through OpenRouter, the fastest of five we compared. The trip aggregates are loaded in advance, so each node holds about 90 to 120\,MiB.
+For the demonstration we run five nodes on three machines (Table~\ref{tab:setup}), covering both containers and virtual machines: three in Docker Desktop on a desktop PC, one in Docker on a laptop, and one in Docker inside a Debian VM on a Proxmox server. Since the machines are on different networks, each node joins a private overlay network through its own sidecar and gets its own address. Node 1 also runs the Ray head. The model is Gemini 3.5 Flash Lite through OpenRouter, the fastest of five we compared. The trip aggregates are loaded in advance, so each node holds about 90 to 120\,MiB.
 
 \section{Demo Scenario}
 \label{sec:demo}
