@@ -18,8 +18,6 @@
 \newcommand\vldbpagestyle{plain}
 
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
-% Marks a value that is measured during the rehearsal on the full cluster.
-\newcommand{\rehearsal}{\textit{[measure at rehearsal]}}
 
 \begin{document}
 
@@ -69,7 +67,7 @@ The source code, data, and/or other artifacts have been made available at \url{\
 
 On a weekday morning, BIXI Montr\'eal riders empty the stations in residential areas and fill the ones downtown, so some of its 1,100 stations have no bike to rent and others no dock to return one. Crews rebalance with a few trucks, so they need to know which stations will fail next, not only which have failed.
 
-Our system answers that continuously. It reads every station's live state from the public feed~\cite{bixi-gbfs}, forecasts demand from two years of trip history~\cite{bixi-open-data}, and runs dispatch agents that split the city into zones, plan truck moves, and trade moves between zones. A hosted language model reviews the plans and explains each trade in plain words, but planning never waits on it.
+Our system answers that continuously. It reads every station's live state from the public feed~\cite{bixi-gbfs}, forecasts demand from two years of trip history~\cite{bixi-open-data}, and runs dispatch agents that split the city into zones, plan truck moves, and trade moves between zones. A dispatch agent is an autonomous program, one per node, not a language model: it plans with a min-cost-flow solver. A hosted language model only advises it: it reviews each plan, picks the winner of each trade, sizes offers, chooses lenders, sets how early a zone acts on an event, and investigates suspect stations, each time with a reason, but planning never waits on it, and every model step has a rule fallback.
 
 The agents are the application. They have no coordinator: their memory, plans and claims on work all live in a distributed store, and that store is the subject of this report. It shows four distributed-systems features, one per team member: \textbf{sharding} by consistent hashing~\cite{stoica2001chord}; \textbf{horizontal scaling}, by adding or removing identical nodes while the system runs; \textbf{replication} with quorum reads and writes, so a read sees the latest write~\cite{gifford1979quorum}; and \textbf{fault tolerance}, surviving the loss of nodes and agents and saying so when data may be stale. Section~\ref{sec:system} describes the design for any number of nodes and then our deployment, and Section~\ref{sec:demo} the demonstration.
 
@@ -110,7 +108,7 @@ Cassandra places data by consistent hashing, as in Dynamo~\cite{decandia2007dyna
 
 \subsection{Horizontal Scaling}
 
-Scaling out means starting one more copy of the node definition. The new Cassandra node learns the ring by gossip, takes token ranges and streams their data, and each node's share falls from $3/N$ to $3/(N+1)$. Its agent starts once the join completes, and the agents rebalance to a fair share of zones, the number of zones divided by the live agents. A node leaves by decommissioning: it streams its ranges to their new owners, its agent stops, and the others claim its zones when its leases expire. Reads and writes continue throughout.
+Scaling out means starting one more copy of the node definition. The new Cassandra node learns the ring by gossip, takes token ranges and streams their data, and each node's share falls from $3/N$ to $3/(N+1)$. Its agent starts with it, so it may claim zones while the node is still joining, and the agents rebalance to a fair share of zones, the number of zones divided by the live agents. A node leaves by decommissioning: it streams its ranges to their new owners, its agent stops, and the others claim its zones when its leases expire. Reads and writes continue throughout.
 
 \subsection{Replication and Consistency}
 
@@ -124,7 +122,7 @@ Every row has three replicas and is written and read at \texttt{QUORUM}: a write
   \label{fig:write}
 \end{figure}
 
-On this shared memory the agents coordinate in two ways. Leases on zones, suspects and the collector role are lightweight transactions, which run Paxos~\cite{lamport2001paxos} among the replicas, so a lease never has two holders. Trades follow the contract-net protocol~\cite{smith1980contractnet}: a zone still short after its own moves posts a call, holders of other zones bid, and the poster awards one bid by lightweight transaction, so two agents never both win.
+On this shared memory the agents coordinate in two ways. Leases on zones, suspects and the collector role are lightweight transactions, which run Paxos~\cite{lamport2001paxos} among the replicas, so a lease never has two holders. Trades follow the contract-net protocol~\cite{smith1980contractnet}: a zone still short after its own moves posts a call, holders of other zones bid, and the poster awards one bid by lightweight transaction, so two agents never both win. The model chooses which bid wins and the nearest bid wins when it does not answer; the transaction only guarantees a single award.
 
 \subsection{Fault Tolerance}
 
@@ -140,24 +138,26 @@ Figure~\ref{fig:faults} shows how readers and leases react. With one replica of 
 
 \subsection{Our Deployment}
 
-For the demonstration we run five nodes on three machines (Table~\ref{tab:setup}), covering both containers and virtual machines: three in Docker Desktop on a desktop PC, one in Docker on a laptop, and one in Docker inside a Debian VM on a Proxmox server. Since the machines are on different networks, each node joins a Tailscale overlay network through its own sidecar and gets its own address. Node 1 also runs the Ray head. The model is Gemini 3.5 Flash Lite through OpenRouter, the fastest of five we compared. The trip aggregates are loaded in advance, so each node holds about 90 to 140\,MiB.
+For the demonstration we run five nodes on three machines (Table~\ref{tab:setup}), covering both containers and virtual machines: three in Docker Desktop on a desktop PC, one in Docker on a laptop, and one in Docker inside a Debian VM on a Proxmox server. Since the machines are on different networks, each node joins a Tailscale overlay network through its own sidecar and gets its own address. Node 1 also runs the Ray head. The model is Gemini 3.5 Flash Lite through OpenRouter, the fastest of five we compared. The trip aggregates are loaded in advance, so each node holds about 90 to 120\,MiB.
 
 \section{Demo Scenario}
 \label{sec:demo}
 
-The five-minute demonstration follows the presentation's order, one feature per member, on a web console that every node serves and whose buttons start and stop that node's containers. Node~3, the VM, is asked to join during the presentation, since a join took 70 to 110\,s, and no node is stopped while another joins or leaves.
+The five-minute demonstration follows the presentation's order, one feature per member, on a web console that every node serves and whose buttons start and stop that node's containers. All five nodes are in the ring before the talk, so nothing joins during it, and no node is stopped while another leaves.
 
-\textbf{Story.} A map shows the stations at risk and the agents' truck moves, each with the model's one-line reason, and the trades between zones.
+\textbf{Leave.} At the start, node~5 is told to leave. It streams its data to the others in about 100\,s while the next steps run.
+
+\textbf{Story.} A map, built from the live feed, shows the stations at risk and the agents' truck moves, each with the model's one-line reason and the trades between zones.
 
 \textbf{Sharding.} The console shows the three replicas of two stations' data for today, read from the cluster's metadata; they land on different nodes.
 
-\textbf{Horizontal scaling.} With node~3 in, five nodes each hold about 60\% of the data instead of 75\%, and its agent holds zones. Node~3 then leaves; while it streams its data away, the next step runs, and the shares grow back.
+\textbf{Horizontal scaling.} Node~5 has left or is leaving, and each of the four remaining nodes holds about 75\% of the data instead of 60\%.
 
-\textbf{Replication.} The console shows thousands of quorum reads per minute with none failing during the leave, and why they see the latest write.
+\textbf{Replication.} The console counts the board's quorum reads and failures over the last minute, and explains why a read sees the latest write. No run has yet checked that none fail while a node leaves.
 
-\textbf{Fault tolerance.} We kill one agent and another takes its zones within one lease period. We stop one node and the board stays at \texttt{QUORUM}; we stop a second and the board and agents fall back to \texttt{ONE} with a stale marker. We restart both and they return to \texttt{QUORUM}.
+\textbf{Fault tolerance.} Once the leave is over, we stop one node and the board stays at \texttt{QUORUM}. With it down, we kill one agent and another takes its zones within one lease period. We stop a second node, and the board and agents fall back to \texttt{ONE} with a stale marker. We restart both nodes and the agent, and they return to \texttt{QUORUM}.
 
-\textbf{Results.} Table~\ref{tab:features} gives the measurements behind each feature, mostly from the single-host environment. Node~3's join and leave times, quorum reads with one and two of five nodes down, recovery time and the model's cost per hour come from the timed rehearsal \rehearsal. Table~\ref{tab:replay} scores the application on the busiest August 2026 weekday morning, 29,401 trips: against doing nothing, the agents cut full station-minutes by 16.3\% and failed trips by 6.8\%, more than a greedy rule, but empty station-minutes by only 7.7\% against its 18.4\%, likely because they also spend trucks on stations forecast to fill. Starting bike counts come from a November snapshot, so the replay drifts. The Ray head has no failover, but only batch jobs depend on it.
+\textbf{Results.} Table~\ref{tab:features} gives the measurements behind each feature, mostly from the single-host environment. The timings of the leave, the outage and the recovery on the five-node ring have not been measured yet. Table~\ref{tab:replay} scores the application on 20 replayed windows of real 2026 trips on a separate four-node evaluation cluster. Against doing nothing, the agents had 4.1\% fewer failed trips on five August mornings, 13.3\% on five afternoons and 11.3\% on ten fireworks nights. That is not clearly different from a greedy rule (paired 95\% intervals include zero), and both the greedy rule and an emulation of BIXI's own priority rule leave fewer empty station-minutes. Lending trucks between zones, decided by rules, cut failed trips further in every group. The model ran without failure, but its effect was too small to measure, and a cost cap cut the later model windows to rules. Starting bike counts come from a November snapshot, so the replay drifts. The Ray head has no failover, but only batch jobs depend on it.
 
 \section{Conclusion}
 
