@@ -1,0 +1,31 @@
+@startuml component
+' UML component view of one node and the data they share. Every node runs the same set of components.
+!include ../style.iuml
+top to bottom direction
+
+package "Node (one per device or VM, identical)" {
+  [Feed collector\n(one elected holder)] as COL
+  [Data store node] as DB
+  [Compute worker] as RAY
+  [Dispatch agent] as AG
+  [Board] as BD
+  [Node control\n(optional)] as CTL
+}
+
+database "Replicated store\n(all nodes together)" as ST
+cloud "Station feed" as FEED
+cloud "Hosted language model\n(optional)" as LLM
+actor "Dispatcher" as U
+
+FEED --> COL : poll
+FEED -[hidden]right-> U
+COL --> DB : write snapshots
+DB -- ST : holds a share
+AG --> DB : read state and forecasts,\nwrite plans, leases, tenders
+AG ..> LLM : advice only
+BD --> DB : read
+U --> BD : view
+RAY --> DB : batch jobs\n(train, load)
+CTL ..> DB : start and stop\nthis node's containers\n(store, agent, worker)
+
+@enduml

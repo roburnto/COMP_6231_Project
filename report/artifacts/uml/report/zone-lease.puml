@@ -1,0 +1,30 @@
+@startuml zone-lease
+' UML state machines for the dispatch agent and for the lease on one zone, which the agents share.
+!include ../style.iuml
+top to bottom direction
+
+state "Dispatch agent" as agent {
+  state Idle : no zones yet
+  state Planning : holds leases,\nplans every cycle
+  state Stopped
+  [*] --> Idle
+  Idle --> Planning : claim a free zone\n[QUORUM]
+  Planning --> Planning : cycle: read, plan,\nrenew, trade
+  Planning --> Idle : all leases lost
+  Planning --> Stopped : killed
+}
+
+state "Lease on a zone" as lease {
+  state Free : no holder
+  state Held : renewed each cycle
+  state Expiring : TTL counts down
+  [*] --> Free
+  Free --> Held : claim (LWT)
+  Held --> Held : renew
+  Held --> Free : released\n[over its share or clean stop]
+  Held --> Expiring : holder stops renewing
+  Expiring --> Held : renewed in time
+  Expiring --> Free : TTL ends
+}
+
+@enduml
