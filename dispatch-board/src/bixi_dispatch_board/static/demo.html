@@ -67,6 +67,10 @@
     </section>
 
     <section class="card bx-slide bx-stage" id="s-live" data-title="Live demo" data-focus="agents" aria-labelledby="live-title">
+      <div class="bx-nodestrip" role="group" aria-label="Nodes in the ring">
+        <span class="bx-label fw-semibold">Ring</span>
+        <div class="bx-controls" id="ctl-scaling"></div>
+      </div>
       <div class="bx-features" role="group" aria-label="Features">
         <button type="button" class="btn" data-feature="agents"><span class="bx-part-n">0</span>The agents</button>
         <button type="button" class="btn" data-feature="shard"><span class="bx-part-n">1</span>Sharding</button>
@@ -159,9 +163,8 @@
             spread all the way round. So the lines, not how close a diamond sits to a node, show where the copies are.</p>
         </div>
         <div class="bx-tray" data-tray="scale" hidden>
-          <div class="bx-do"><span>Click:</span> at the very start of the demo, switch the scaling node out of the ring: press its switch, then press again within 5 s to confirm. It takes a minute or two, so go on to the agents and sharding while the line under the shares counts it.</div>
+          <div class="bx-do"><span>Click:</span> at the very start of the demo, press node 5's switch in the Nodes bar above, then press again within 5 s to confirm. It takes a minute or two, so go on to the agents and sharding while the line under the shares counts it.</div>
           <div class="bx-watch">Watch for: the node fading out of the ring and every other share growing.</div>
-          <div class="bx-controls" id="ctl-scaling"></div>
         </div>
         <div class="bx-tray" data-tray="repl" hidden>
           <div class="bx-do"><span>Click:</span> nothing. Point at the QUORUM counters.</div>
@@ -701,14 +704,33 @@
     const force = document.getElementById("force").checked;
     const states = Object.fromEntries(scalingStates().map(s => [s.id, s]));
     const rows = [];
-    const entries = Object.entries(control.status)
-      .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
-    for (const [nodeId, node] of entries) {
-      if (node.unreachable || node.error || !states[nodeId]) continue;
-      const join = node.actions.find(a => a.name === "node-join");
-      const leave = node.actions.find(a => a.name === "node-leave");
-      // A node that may not leave has no switch, so only the node the demo takes out shows one.
-      if (!join || !leave) continue;
+    const hosts = state.cluster ? state.cluster.hosts : [];
+    const ids = [...new Set([...Object.keys(control.status), ...ringIds()])]
+      .sort((x, y) => x.localeCompare(y, undefined, { numeric: true }));
+    for (const nodeId of ids) {
+      const node = control.status[nodeId];
+      const usable = node && !node.unreachable && !node.error;
+      const join = usable ? node.actions.find(a => a.name === "node-join") : null;
+      const leave = usable ? node.actions.find(a => a.name === "node-leave") : null;
+      // A node that may not leave shows its state on a locked switch, so every node is on the bar
+      // and only the one the demo takes out can be pressed.
+      if (!join || !leave || !states[nodeId]) {
+        const host = hosts.find(h => App.nodeId(h.address) === nodeId);
+        const down = Boolean(host) && host.up === false;
+        const text = down ? "Down" : host ? "In ring" : "Out of ring";
+        const locked = el("button", null, "bx-toggle " + (host && !down ? "on" : "off"));
+        locked.type = "button";
+        locked.disabled = true;
+        locked.setAttribute("role", "switch");
+        locked.setAttribute("aria-checked", String(Boolean(host) && !down));
+        locked.append(el("span", null, "bx-track"), el("span", text));
+        locked.title = node && node.protected ? "Seed and Ray head: never stopped"
+          : "Leave is enabled only on the node the demo takes out";
+        const lockedLine = el("div", null, "bx-ctl");
+        lockedLine.append(el("span", label(nodeId), "who"), locked);
+        rows.push(lockedLine);
+        continue;
+      }
       const s = states[nodeId];
       const running = Boolean((node.containers[leave.container] || {}).running);
       let text, kind, action = null;
@@ -1361,23 +1383,23 @@
   // The live screen: one page, and the feature shown picks the caption, the highlighted panels
   // and the buttons in the bar. Everything else stays on screen and live the whole time.
   const FEATURES = {
-    agents: { title: "The agents at work",
-      claim: "One AI agent runs on every node. The city is split into zones, each agent plans truck moves for "
-        + "its own, and a language model reviews each plan and explains it." },
+    agents: { title: "The dispatch agents at work",
+      claim: "One dispatch agent runs on every node and owns a share of the city's zones through a lease. Each "
+        + "solves its zone's truck moves as a min-cost flow, then a language model reviews the plan and says "
+        + "why each move comes where it does." },
     shard: { title: "Feature 1: Sharding",
-      claim: "Cassandra splits the data by station and day, so no node holds all of it. Each station-day lands on "
-        + "a spot on the ring and is stored on the 3 nodes that follow it, so two stations usually land on "
-        + "different nodes." },
+      claim: "Each station-day key is hashed to a token. Every node owns many small token ranges, so a key's 3 "
+        + "replicas are the next 3 distinct nodes round the ring, and two keys usually land on different sets." },
     scale: { title: "Feature 2: Horizontal scaling",
-      claim: "Nodes join and leave a running cluster. One leaves now: it streams its share of the data to the "
-        + "others, every other node's share grows, and the agents and the board keep running." },
+      claim: "A node leaves a live ring by streaming the ranges it owns to their new owners. Every remaining "
+        + "node's share grows, while reads, writes and the dispatch agents carry on." },
     repl: { title: "Feature 3: Replication",
-      claim: "Every piece of data has 3 copies. A QUORUM read waits for 2 of them and writes reach 2, so any read "
-        + "overlaps the latest write. The agents' plans and zone leases are stored the same way." },
+      claim: "Replication factor 3, QUORUM is 2. A write goes to all 3 replicas and succeeds when 2 acknowledge, and a read asks 2. "
+        + "Since 2 + 2 is more than 3, every read overlaps the latest write. Plans and zone leases use the same path." },
     fault: { title: "Feature 4: Fault tolerance",
-      claim: "With one node down every key keeps 2 live copies, so the board stays at QUORUM. A dead agent's zones "
-        + "are claimed by the others within one lease. With two down, some QUORUM reads fail and the board "
-        + "falls back to ONE, marked possibly stale, until the nodes return." },
+      claim: "One node down still leaves 2 replicas of every key, so QUORUM holds. A dead agent's zone leases "
+        + "expire after 30 s and another agent claims them. With two down, some QUORUM reads fail, so the "
+        + "board drops to ONE and marks its data possibly stale." },
   };
   let focus = "agents";
   function setFocus(name) {

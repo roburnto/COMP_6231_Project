@@ -22,8 +22,8 @@ logger = logging.getLogger(__name__)
 
 TASK = "plan_review"
 RULES = "rules"
-RULES_REASON = "No model answered, so the solver's order stands: "
-MAX_REASON_CHARS = 200
+RULES_REASON = "No model answered, so the solver's order stands. "
+MAX_REASON_CHARS = 500
 
 INSTRUCTIONS = (
     "You review the truck moves a solver planned for one zone of BIXI bike share in "
@@ -33,7 +33,9 @@ INSTRUCTIONS = (
     "add a move or change one. Drop a move only when the facts show it will not help, for "
     "example when the station it serves is not really at risk, or when its origin is about "
     "to need its own bikes. Answer with every move exactly once, kept moves first in the "
-    "order to do them, each with one short plain-language sentence a dispatcher can read. "
+    "order to do them, each with two plain sentences a dispatcher can read aloud: what the "
+    "move does for the station at risk, and why it sits at that place in the order, compared "
+    "with the move before it or after it. Name the stations, and use only the facts you are given. "
     "The zone's truck trips this cycle bound how many moves start now, in the order you give."
     + SCORING_GOALS
 )
@@ -63,7 +65,7 @@ def answer_schema(count: int) -> dict[str, Any]:
                     "properties": {
                         "move": {"type": "integer", "minimum": 1, "maximum": count},
                         "keep": {"type": "boolean"},
-                        "reason": {"type": "string", "minLength": 1, "maxLength": 300},
+                        "reason": {"type": "string", "minLength": 1, "maxLength": 480},
                     },
                     "required": ["move", "keep", "reason"],
                 },
