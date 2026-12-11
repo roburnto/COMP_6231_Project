@@ -55,7 +55,7 @@
           <h2 class="bx-title" id="h-start">Before you start</h2>
           <p class="bx-claim">The talk runs from its own slides. This console walks the live demo: the agents at
             work, then the four features in the talk's order. Each step says what to click and what to watch.</p>
-          <div class="bx-do"><span>Click:</span> Demo mode on. Every node starts in the ring. If one is waiting outside it, press Join the cluster at least 2 minutes before the talk.</div>
+          <div class="bx-do"><span>Click:</span> Demo mode on. Every node starts in the ring. If one is waiting outside it, press its Join button here, or its switch under Horizontal scaling, at least 2 minutes before the talk.</div>
           <div class="bx-watch">Watch for: every check below green before the demo begins.</div>
           <ul class="bx-checks" id="start-checks"></ul>
           <div class="bx-controls" id="ctl-join"></div>
@@ -505,7 +505,7 @@
     const checks = [];
     if (hosts.length) checks.push([up === hosts.length, `${up} of ${hosts.length} nodes in the ring are up.`]);
     for (const s of states) {
-      checks.push([s.kind === "in", scaleText(s) + (s.kind === "out" ? " Press Join the cluster now: the cluster starts with every node in the ring." : "")]);
+      checks.push([s.kind === "in", scaleText(s) + (s.kind === "out" ? " Press its Join button now, or its switch under Horizontal scaling: the cluster starts with every node in the ring." : "")]);
     }
     if (agentIds) {
       const inRing = new Set(ringIds());
