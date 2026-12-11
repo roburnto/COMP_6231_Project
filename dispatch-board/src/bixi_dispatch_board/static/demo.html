@@ -1501,12 +1501,12 @@
     const sentence = App.scrub(text)
       .replace(/^Contract net:\s*/, "")
       .replace(/\s*\((?:hosted:|local:)?[^()]*(?:gemini|gpt|claude|qwen|glm|deepseek|llama)[^()]*\)\s*$/i, "")
-      .replace(/\.\s+\S+(?: via \S+)? chose it:\s*/, ". The model picked this bid. ")
+      .replace(/\.\s+\S+(?: via \S+)? chose it:\s*(\S)/, (_, c) => ". The model picked this bid. " + c.toUpperCase())
       .replace(/\b(has|have) 0 minutes? (?:until|to) (empty|full)\b/gi, (_, v, x) => `${/^has$/i.test(v) ? "is" : "are"} already ${x}`)
       .replace(/\bin 0 minutes? (?:until|to) (?:empty|full)\b/gi, "right now")
       .replace(/\s+(?:with|at) 0 minutes? (?:until|to) (empty|full)(\s*[.,;])?/gi, (_, x, p) => `, which is already ${x}${p ? p.trim() : ","}`)
       .replace(/\b0 minutes? (?:until|to) (empty|full)\b/gi, "already $1")
-      .replace(/(^|[.!?]\s+)([a-z])/g, (_, a, c) => a + c.toUpperCase());
+      .replace(/^[a-z]/, c => c.toUpperCase());
     return /[.!?]$/.test(sentence) ? sentence : sentence + ".";
   }
 
