@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 TASK = "bid"
 RULES = "rules"
-RULE_REASON = "Rule: offer at most {share}% of the {spare} spare, keep the rest"
+RULE_REASON = "The rules offer at most {share}% of the {spare} spare and keep the rest."
 MONTREAL = ZoneInfo("America/Montreal")
 # Decisions kept for the replay report, so a reason can be quoted without a huge file.
 MAX_DECISIONS = 40

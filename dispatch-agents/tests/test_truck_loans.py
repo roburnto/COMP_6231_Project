@@ -153,7 +153,8 @@ def test_the_rules_prefer_the_lender_with_fewest_left_short() -> None:
 
     assert [loan.lender for loan in service.loans(NOW)] == ["west"]
     assert service.decisions[0]["reason"] == (
-        "Rule: zone west leaves fewest stations short (0) among zones within reach"
+        "The rules picked zone west because it leaves the fewest stations short (0) "
+        "among the zones within reach."
     )
 
 

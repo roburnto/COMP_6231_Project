@@ -1012,8 +1012,7 @@
     const head = el("div", null, "d-flex align-items-center gap-2 fw-bold");
     head.append(`${trade.giver} gives ${trade.taker} ${trade.bikes} ${trade.kind === "docks" ? "docks" : "bikes"}`,
       App.decider(trade.model));
-    note.append(head, el("div", trade.model ? "Chosen by the model" : "Chosen by the rules: the nearest bid wins",
-      "bx-label small"));
+    note.append(head);
     if (trade.reason) note.append(el("div", plainReason(trade.reason), "small mt-1"));
     return note;
   }
@@ -1480,8 +1479,8 @@
       : tenders.length ? tenders.slice(0, 1).map(t => feedItem(
         `${t.posted_by} needs ${t.bikes} ${t.kind === "bikes" ? "bikes" : "docks"} at ${stationName(t.station_id)}`,
         t.awarded_to ? `Won by ${t.awarded_to}, ${t.bids.length} bid${t.bids.length === 1 ? "" : "s"}. `
-          + (t.award_model && t.award_model !== "rules" ? "Chosen by the model" : "Chosen by the rules")
-          + (t.award_reason ? `: ${App.scrub(t.award_reason)}` : "")
+          + (t.award_reason ? plainReason(t.award_reason)
+            : t.award_model && t.award_model !== "rules" ? "The model picked the winner." : "The rules picked the winner.")
           : `Open, ${t.bids.length} bid${t.bids.length === 1 ? "" : "s"} so far`, holders[t.posted_by]))
       : [el("div", "No trades in the last 20 minutes.", "bx-label")]));
     const anomalies = view.anomalies || [];
@@ -1500,8 +1499,11 @@
   // its name is cut out of the sentence, and a hosted model's label never shows.
   function plainReason(text) {
     return App.scrub(text)
+      .replace(/^Contract net:\s*/, "")
       .replace(/\s*\((?:hosted:|local:)?[^()]*(?:gemini|gpt|claude|qwen|glm|deepseek|llama)[^()]*\)\s*$/i, "")
-      .replace(/\.\s+\S+(?: via \S+)? chose it:\s*/, ". The model chose it: ");
+      .replace(/\.\s+\S+(?: via \S+)? chose it:\s*/, ". The model picked it because ")
+      .replace(/\b(?:in|with|at) 0 minutes? (?:until|to) (empty|full)\b/gi, "already $1")
+      .replace(/\b0 minutes? (?:until|to) (empty|full)\b/gi, "already $1");
   }
   // Who reviewed a move, in words: the model's short name, or the rules when no model answered.
   function reviewer(move) {
