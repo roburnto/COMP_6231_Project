@@ -1370,7 +1370,7 @@
       if (!from || !to || tender.awarded_to === tender.posted_by) continue;
       trades.push({ type: "Feature", geometry: { type: "LineString", coordinates: [from, to] },
         properties: { width: 1.5 + Math.min(3, tender.bikes / 6), giver: tender.awarded_to, taker: tender.posted_by,
-          bikes: tender.bikes, kind: tender.kind, reason: tender.award_reason || "", model: tender.award_model || "" } });
+          bikes: tender.bikes, kind: tender.kind, reason: tender.award_reason || "", model: tender.award_model && tender.award_model !== "rules" ? tender.award_model : "" } });
 
     }
     mapView.getSource("bx-trades").setData({ type: "FeatureCollection", features: trades });
@@ -1480,7 +1480,7 @@
       : tenders.length ? tenders.slice(0, 1).map(t => feedItem(
         `${t.posted_by} needs ${t.bikes} ${t.kind === "bikes" ? "bikes" : "docks"} at ${stationName(t.station_id)}`,
         t.awarded_to ? `Won by ${t.awarded_to}, ${t.bids.length} bid${t.bids.length === 1 ? "" : "s"}. `
-          + (t.award_model ? "Chosen by the model" : "Chosen by the rules")
+          + (t.award_model && t.award_model !== "rules" ? "Chosen by the model" : "Chosen by the rules")
           + (t.award_reason ? `: ${App.scrub(t.award_reason)}` : "")
           : `Open, ${t.bids.length} bid${t.bids.length === 1 ? "" : "s"} so far`, holders[t.posted_by]))
       : [el("div", "No trades in the last 20 minutes.", "bx-label")]));
