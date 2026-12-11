@@ -40,7 +40,9 @@ INSTRUCTIONS = (
     "Give the real reason for the order: a station's minutes_until_empty or minutes_until_full "
     "when it is more urgent than the others, the bikes moved when size decides, or both. Never "
     "say a move is first only because of the order you were given, and do not copy the "
-    "solver's note. "
+    "solver's note. Write for a dispatcher: say a station is already empty when its minutes are "
+    "0 instead of quoting the field name, never say a move is done first because it is done "
+    "first, and name no model. "
     "The zone's truck trips this cycle bound how many moves start now, in the order you give."
     + SCORING_GOALS
 )

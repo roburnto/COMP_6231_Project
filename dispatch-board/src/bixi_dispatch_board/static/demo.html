@@ -1012,7 +1012,7 @@
     const head = el("div", null, "d-flex align-items-center gap-2 fw-bold");
     head.append(`${trade.giver} gives ${trade.taker} ${trade.bikes} ${trade.kind === "docks" ? "docks" : "bikes"}`,
       App.decider(trade.model));
-    note.append(head, el("div", trade.model ? `Chosen by ${App.modelLabel(trade.model)}` : "Chosen by the rules: the nearest bid wins",
+    note.append(head, el("div", trade.model ? "Chosen by the model" : "Chosen by the rules: the nearest bid wins",
       "bx-label small"));
     if (trade.reason) note.append(el("div", plainReason(trade.reason), "small mt-1"));
     return note;
@@ -1480,7 +1480,7 @@
       : tenders.length ? tenders.slice(0, 1).map(t => feedItem(
         `${t.posted_by} needs ${t.bikes} ${t.kind === "bikes" ? "bikes" : "docks"} at ${stationName(t.station_id)}`,
         t.awarded_to ? `Won by ${t.awarded_to}, ${t.bids.length} bid${t.bids.length === 1 ? "" : "s"}. `
-          + (t.award_model ? `Chosen by ${App.modelLabel(t.award_model)}` : "Chosen by the rules")
+          + (t.award_model ? "Chosen by the model" : "Chosen by the rules")
           + (t.award_reason ? `: ${App.scrub(t.award_reason)}` : "")
           : `Open, ${t.bids.length} bid${t.bids.length === 1 ? "" : "s"} so far`, holders[t.posted_by]))
       : [el("div", "No trades in the last 20 minutes.", "bx-label")]));
@@ -1489,7 +1489,7 @@
       : anomalies.length ? anomalies.slice(0, 1).map(a => feedItem(
         a.zone ? `Zone ${a.zone}: ${a.kind === "surge" ? "demand surge" : a.kind === "event" ? "event nearby" : a.kind}`
           : `${stationName(a.station_id)}: ${a.kind}`,
-        `${App.scrub(a.reason || "")} (${a.llm ? modelName(a.model) : "rules only"})`, a.zone ? holders[a.zone] : null))
+        `${App.scrub(a.reason || "")} (${a.llm ? "by the model" : "rules only"})`, a.zone ? holders[a.zone] : null))
       : [el("div", "No anomalies found today.", "bx-label")]));
   }
   // "hosted:google/gemini-3.5-flash-lite" reads as "gemini-3.5-flash-lite".
@@ -1505,7 +1505,7 @@
   }
   // Who reviewed a move, in words: the model's short name, or the rules when no model answered.
   function reviewer(move) {
-    return move.ai ? move.model : "the rules";
+    return move.ai ? "the model" : "the rules";
   }
   // A move's AI review, once the agents' plan review has run: its order, whether it was
   // dropped, its reason and the model. Without one, the planner's own reason shows.
