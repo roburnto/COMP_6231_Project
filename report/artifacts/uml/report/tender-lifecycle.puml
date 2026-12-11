@@ -16,7 +16,7 @@ Expired --> [*]
 
 note right of Awarded
   The award is a lightweight
-  transaction, so one bid wins.
+  transaction, so at most one bid wins.
 end note
 
 @enduml

@@ -120,7 +120,7 @@ Each agent holds some of the nine zones, which are groups of city districts. Eve
 ![One planning cycle](../report/artifacts/out/report/agent-cycle.svg)
 
 - Planning never depends on the model, and nothing waits for it. Every model role has a rule fallback.
-- Zones trade by contract net, with no coordinator: a call, bids, then an award. The model chooses which bid wins and writes a reason, and the nearest bid wins when it does not answer. The award is a lightweight transaction, which is Paxos, so it only guarantees that one award succeeds. The model does not do that.
+- Zones trade by contract net, with no coordinator: a call, bids, then an award. The model chooses which bid wins and writes a reason, and the nearest bid wins when it does not answer. The award is a lightweight transaction, which is Paxos, so it only guarantees at most one award succeeds, never exactly one: a failed award is tried again on the next cycle. The model does not do that.
 - Zones also lend trucks for an hour, claimed by a lightweight transaction, and act on events and demand surges. These and truck chaining (up to 3 stops per truck) are on by default live.
 - The anomaly part takes up to 3 suspect stations per cycle, one lease each. A model investigates each with read-only tools and writes a verdict. With no model it reports the rules' verdict alone.
 - Every model call has a timeout, a schema check, a token budget, daily cost caps of $1 per agent and $3 per cluster, and a breaker that hands decisions to the rules after repeated failures.

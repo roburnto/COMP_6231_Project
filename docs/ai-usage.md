@@ -28,13 +28,13 @@ Say "dispatch agents" for the programs and "the model" for the language model, a
 
 The results line, from the final evaluation in the report:
 
-> In replays of 20 real windows, the agents, without the model's roles, had 4% to 13% fewer failed trips than doing nothing: 4.1% on mornings, 13.3% on event afternoons and 11.3% on fireworks nights. That is not clearly different from a simple greedy rule, and the model's own effect is too small to measure with the windows we ran.
+> In replays of 20 real windows, agents that could lend trucks between zones cut the most failed trips on average in every group against doing nothing: 5.3% on mornings, 14.4% on afternoons and 12.7% on nights, and more than a simple greedy rule on mornings and nights. Those loans were chosen by rules, not the model. The agents alone also had fewer failed trips than greedy on mornings and nights.
 
-Say aloud that the cost cap cut the later model windows, and that the numbers come from replays on a separate four-node evaluation cluster, not from the live five-node ring.
+Keep the caveats for questions, not the spoken line: the paired intervals against greedy include zero for the agents alone and for loans on afternoons, greedy and BIXI's rule leave fewer empty-station minutes, the model's own effect is too small to measure, the cost cap cut the later model windows to rules, and the numbers come from replays on a separate four-node evaluation cluster, not from the live five-node ring. Do not call any difference significant or clearly better unless its interval excludes zero.
 
 ## Things not to say
 
-- That the AI beats the greedy rule or BIXI's own rule. It does not clearly beat greedy. It beats BIXI's rule on failed trips only on mornings and nights, not afternoons. Both baselines leave fewer empty-station minutes.
+- That the model beats the greedy rule or BIXI's own rule, or that any difference is significant when its interval includes zero. State the numbers, say which policy had fewer failed trips, and say the model's own effect was too small to measure. Truck loans beat BIXI's rule on failed trips on mornings and nights, not afternoons, and both baselines leave fewer empty-station minutes.
 - The 6.8% figure from the 30 November run. It predates the truck and bike-count fixes and is replaced by the final evaluation (20 windows, not one morning).
 - That the model plans the trucks or that anything waits for it. The solver's plan is always written first.
 - That the model ran in every evaluation window. The cluster's cost cap was reached partway through the fourth model window and later requests fell back to the rules.
