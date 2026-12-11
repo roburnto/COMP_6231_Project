@@ -168,12 +168,12 @@ The demo console at `/demo` has five buttons: the agents, sharding, horizontal s
 
 |Time|Step|What happens|
 |-|-|-|
-|0:00|Leave|Press Leave the cluster on node 5. It streams its data out in about 100 s, not yet timed on this network|
+|0:00|Leave|Press Leave the cluster on node 5. It streams its data out in about 77 s in a rehearsal on the five nodes, and node 5 is out of the ring after about 45 s|
 |0:15|The agents|The map, truck moves and one move's reason|
 |0:50|Sharding|Two station-days land on two different sets of 3 nodes|
-|1:40|Horizontal scaling|Node 5 has left or is leaving, and the other shares grow from 60% to 75%|
+|1:40|Horizontal scaling|Node 5 has left or is leaving, and the other shares grow from 60% to about 70 to 85% each|
 |2:10|Replication|Quorum reads and failures counted over the last minute, and why a read sees the latest write|
-|2:50|Fault tolerance|Stop one node, kill an agent, stop a second node, then restart in reverse|
+|2:50|Fault tolerance|Stop node 3, kill an agent, stop node 2, then restart in reverse|
 |4:30|Recap|One line per feature on the same screen|
 
 Node control refuses a stop while a node joins or leaves, a leave unless every node is up and 3 would remain, and any stop of the seed node's store or compute worker. It also keeps at least 2 store nodes up unless overridden, and the stops in the fault-tolerance step wait until the leave has finished. The live feed lists only the stations BIXI keeps in winter, so the December map shows fewer than the 1,113 of the full season.
