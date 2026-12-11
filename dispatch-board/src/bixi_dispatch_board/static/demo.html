@@ -36,7 +36,7 @@
       </label>
     </div>
   </div>
-  <div class="container-xl bx-last" id="last-action" aria-live="polite"></div>
+  <div class="container-xl bx-last" id="last-action" aria-live="polite">Nothing pressed yet.</div>
 </div>
 <main class="page-body mt-3">
 <div class="container-xl">
@@ -159,7 +159,7 @@
             spread all the way round. So the lines, not how close a diamond sits to a node, show where the copies are.</p>
         </div>
         <div class="bx-tray" data-tray="scale" hidden>
-          <div class="bx-do"><span>Click:</span> at the very start of the demo, Leave the cluster on the scaling node. It takes a minute or two, so go on to the agents and sharding while the line under the shares counts it.</div>
+          <div class="bx-do"><span>Click:</span> at the very start of the demo, Leave the cluster on the scaling node, and press it a second time within 5 s to confirm. It takes a minute or two, so go on to the agents and sharding while the line under the shares counts it.</div>
           <div class="bx-watch">Watch for: the node fading out of the ring and every other share growing.</div>
           <div class="bx-controls" id="ctl-scaling"></div>
         </div>
@@ -259,11 +259,14 @@
     // Replica lines go under the nodes, and only while Sharding is the feature shown.
     const sharding = focus === "shard";
     let replicaLines = false;
-    [["A", state.shard[0], "var(--bx-a)"], ["B", state.shard[1], "var(--bx-b)"]].forEach(([key, result, stroke]) => {
+    // A key's marker sits beside its first replica, since the nodes are spaced evenly and not by
+    // token, so the key's own token angle would put it beside a node that need not hold it.
+    [["A", state.shard[0], "var(--bx-a)", -0.2], ["B", state.shard[1], "var(--bx-b)", 0.2]].forEach(([key, result, stroke, shift]) => {
       if (!sharding || !result || result.error) return;
-      const a = tokenAngle(result.token);
-      if (a === null) return;
-      const x = cx + r * Math.cos(a), y = c + r * Math.sin(a);
+      const primary = place[result.replicas[0]];
+      if (!primary) return;
+      const a = primary[2] + shift;
+      const x = cx + (r - 32) * Math.cos(a), y = c + (r - 32) * Math.sin(a);
       replicaLines = true;
       for (const replica of result.replicas) {
         const p = place[replica];
@@ -272,7 +275,7 @@
       }
       ring.append(svg("rect", { x: x - 7, y: y - 7, width: 14, height: 14, rx: 2, fill: stroke,
         transform: `rotate(45 ${x} ${y})` }));
-      const lx = cx + (r - 26) * Math.cos(a), ly = c + (r - 26) * Math.sin(a) + 4;
+      const lx = cx + (r - 52) * Math.cos(a), ly = c + (r - 52) * Math.sin(a) + 4;
       ring.append(svg("text", { x: lx, y: ly, "text-anchor": "middle", class: "key-label", fill: stroke,
         stroke: "var(--tblr-bg-surface)", "stroke-width": 5, "paint-order": "stroke" }, key));
     });
@@ -456,7 +459,11 @@
       if (!join) continue;
       const cassandra = (node.containers || {})[join.container] || {};
       const since = at => Math.max(0, Math.round((Date.now() - at) / 1000));
-      if (control.leaving[id]) out.push({ id, kind: "leaving", seconds: since(control.leaving[id]) });
+      // The leave request returns only when the node's data has all moved, which is later than
+      // the node dropping out of the ring, so once it is out of the ring the label says so.
+      if (control.leaving[id]) {
+        out.push({ id, kind: inRing.has(id) ? "leaving" : "finishing", seconds: since(control.leaving[id]) });
+      }
       else if (inRing.has(id)) out.push({ id, kind: "in" });
       else if (cassandra.running) {
         const started = Date.parse(cassandra.started_at || "");
@@ -470,6 +477,7 @@
     const time = s.seconds === null || s.seconds === undefined ? "" : ` ${s.seconds} s so far.`;
     if (s.kind === "leaving") return `${name} is leaving the ring, streaming its data to the others.${time}`;
     if (s.kind === "joining") return `${name} is joining the ring, streaming its share.${time} It appears in the ring when streaming ends.`;
+    if (s.kind === "finishing") return `${name} has left the ring, and its data is still moving to the others.${time}`;
     if (s.kind === "in") return `${name} is in the ring.`;
     return `${name} is outside the ring, waiting to join.`;
   }
@@ -477,6 +485,7 @@
   function shortScaleText(s) {
     const time = s.seconds === null || s.seconds === undefined ? "" : `, ${s.seconds} s so far`;
     if (s.kind === "leaving") return `${label(s.id)} leaving${time}`;
+    if (s.kind === "finishing") return `${label(s.id)} left the ring, finishing${time}`;
     if (s.kind === "joining") return `${label(s.id)} joining${time}`;
     return `${label(s.id)} outside the ring`;
   }
@@ -485,7 +494,7 @@
     const box = document.getElementById("sc-state");
     // Only a node outside the ring, joining or leaving is news: the ring already shows the rest.
     box.replaceChildren(...states.filter(s => s.kind !== "in").map(s => el("div", shortScaleText(s),
-      s.kind === "joining" || s.kind === "leaving" ? "text-warn" : "")));
+      ["joining", "leaving", "finishing"].includes(s.kind) ? "text-warn" : "")));
     const agentIds = state.agents ? state.agents.agents.map(a => a.agent) : null;
     showStartChecks(states, agentIds);
     showCaption();
@@ -534,7 +543,9 @@
   }
 
   // Node control: each node announces its control URL, and the page polls each one's status.
-  const control = { status: {}, busy: false, log: [], leaving: {} };
+  // Busy is kept per node: one node's slow stop must not grey out the others. The node's own
+  // guard still refuses actions that must not overlap.
+  const control = { status: {}, busy: {}, stopping: new Set(), log: [], leaving: {}, sure: null };
   function controlNodes() {
     return knownNodes().filter(n => n.capabilities.control_url)
       .map(n => ({ id: n.node_id, url: n.capabilities.control_url.replace(/\/$/, "") }))
@@ -575,7 +586,8 @@
     const node = control.status[nodeId];
     const force = document.getElementById("force").checked && action.stops_cassandra;
     followUntil = Date.now() + 20000;
-    control.busy = true;
+    control.busy[nodeId] = true;
+    if (action.stops_cassandra) control.stopping.add(nodeId);
     renderControls();
     addLog(`${label(nodeId)}: ${action.label}…`);
     if (action.name === "node-leave") control.leaving[nodeId] = Date.now();
@@ -593,7 +605,8 @@
       addLog(`${label(nodeId)}: ${action.label} failed: ${error}`, true);
     } finally {
       delete control.leaving[nodeId];
-      control.busy = false;
+      delete control.busy[nodeId];
+      control.stopping.delete(nodeId);
       followUntil = Date.now() + 20000;
       pollControl();
     }
@@ -629,9 +642,29 @@
         let refused = action.refused;
         // The ring guard is the one refusal the force switch lifts.
         if (refused && force && action.stops_cassandra && refused.includes("QUORUM")) refused = null;
-        button.disabled = !armed || control.busy || Boolean(refused);
+        // Two stops at once could each pass the node's own check for enough nodes left, so a stop or
+        // leave waits for the one running on another node. Starts and agent buttons never wait.
+        const otherStop = action.stops_cassandra && [...control.stopping].some(id => id !== nodeId);
+        button.disabled = !armed || Boolean(control.busy[nodeId]) || otherStop || Boolean(refused);
         button.title = refused ? App.scrub(refused) : armed ? `Runs on ${label(nodeId)}` : "Switch on Demo mode first";
-        button.addEventListener("click", () => act(nodeId, action));
+        // An action that asks for confirmation takes a second press within a few seconds, so a
+        // stray click cannot make a node leave.
+        const key = `${nodeId}:${action.name}`;
+        const sure = action.confirm && control.sure && control.sure.key === key && control.sure.until > Date.now();
+        if (sure) {
+          button.textContent = `Press again to ${action.label.toLowerCase()}`;
+          button.classList.add("btn-danger");
+        }
+        button.addEventListener("click", () => {
+          if (action.confirm && !(control.sure && control.sure.key === key && control.sure.until > Date.now())) {
+            control.sure = { key, until: Date.now() + 5000 };
+            renderControls();
+            setTimeout(renderControls, 5100);
+            return;
+          }
+          control.sure = null;
+          act(nodeId, action);
+        });
         line.append(button);
       }
       line.append(el("span", App.scrub(container.status) + (container.exit_code && !container.running ? ` (exit ${container.exit_code})` : ""), "state"));
@@ -1039,7 +1072,7 @@
     }
     const risky = all.filter(s => s.rank <= top).length;
     document.getElementById("map-note").textContent =
-      `${all.length} stations in service, ${risky} at risk, and ${moves.length} truck moves planned`
+      `${all.length} stations in service, the ${risky} most at risk marked, and ${moves.length} truck moves planned`
       + (routeLines.length ? `, on ${routeLines.length} truck route${routeLines.length === 1 ? "" : "s"}.` : ".");
     // The route key shows only while a route of more than two stops is drawn.
     document.getElementById("legend-route").hidden = !routeLines.length;
@@ -1302,7 +1335,7 @@
         ? `Station A is on ${a.replicas.map(r => label(r)).join(", ")}. Station B is on ${b.replicas.map(r => label(r)).join(", ")}.`
         : "";
     } else if (focus === "scale") {
-      const moving = scalingStates().filter(s => s.kind === "leaving" || s.kind === "joining");
+      const moving = scalingStates().filter(s => ["leaving", "joining", "finishing"].includes(s.kind));
       warn = moving.length > 0;
       text = moving.length ? moving.map(scaleText).join(" ")
         : hosts.length ? `${hosts.length} nodes in the ring. Each share counts all 3 copies, so the shares add up to 300%.` : "";
@@ -1315,8 +1348,10 @@
       warn = down.length > 0 || Boolean(board && board.stale);
     } else {
       const agents = state.agents;
+      const hostsDown = hosts.filter(h => h.up === false).length;
       text = agents ? `${agents.agents.length} agents hold ${agents.zones.filter(z => z.holder).length} of `
-        + `${agents.zones.length} zones.` : "";
+        + `${agents.zones.length} zones.`
+        + (hostsDown ? " With nodes down, an agent that can't reach a quorum can't announce itself, so it may be missing from the list while it still runs." : "") : "";
     }
     out.textContent = text;
     out.className = "bx-live-status fw-semibold" + (warn ? " text-warn" : "");

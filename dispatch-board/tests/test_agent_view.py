@@ -401,3 +401,39 @@ def test_ai_endpoint_gives_only_the_metrics_with_the_read_level() -> None:
 
     assert set(body) == {"generated_at", "consistency", "stale", "error", "ai"}
     assert body["consistency"] == "ONE" and body["stale"]
+
+
+def test_a_zone_that_loses_its_holder_stays_listed_as_unclaimed() -> None:
+    """An expired lease has no row, but a zone seen before is still listed, with no holder."""
+    reader = FakeReader()
+    refresher = AgentRefresher(CassandraAgentSource(FakeSession(), reader), clock=lambda: NOW)
+    first = refresher.refresh()
+    assert first is not None and first.zones
+    held = {z["zone"] for z in first.zones}
+    gone = sorted(held)[0]
+    original = reader.run
+
+    def without(statement: str, values: Any, operation: str, consistency: str) -> Any:
+        """Answer as before, minus the lease of one zone.
+
+        Args:
+            statement: The CQL.
+            values: Bound values.
+            operation: The operation name.
+            consistency: The level.
+
+        Returns:
+            The rows.
+        """
+        rows = original(statement, values, operation, consistency)
+        if operation == "scan_leases":
+            return [r for r in rows if r.lease != f"zone:{gone}"]
+        return rows
+
+    reader.run = without  # type: ignore[method-assign]
+    second = refresher.refresh()
+
+    assert second is not None
+    by_zone = {z["zone"]: z for z in second.zones}
+    assert set(by_zone) == held
+    assert by_zone[gone]["holder"] is None and by_zone[gone]["ttl"] is None

@@ -45,8 +45,9 @@
             <tbody id="zones"></tbody>
           </table>
         </div>
-        <div class="card-footer bx-label">A dead agent stops renewing, so its zones expire and other agents
-          claim them.</div>
+        <div class="card-footer bx-label">A dead agent stops renewing, so its zones expire (within 30 s) and other agents
+          claim them. A zone nobody holds shows with no holder. With nodes down, an agent that can't
+          reach a quorum can't announce itself, so it may be missing here while it still runs.</div>
       </section>
     </div>
     <div class="col-lg-4">
