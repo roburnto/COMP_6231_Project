@@ -72,7 +72,7 @@ Two sources feed the cluster: the trip history, processed once in batch, and the
 ### Sharding and horizontal scaling
 
 - A row's partition key is hashed to a token. The node that owns the token holds the row, and the next two nodes on the ring hold the other two copies. Any node can coordinate a request.
-- With N nodes, each holds about 3/N of the data: 60% with five, 75% with four.
+- With N nodes, each holds about 3/N of the data: about 60% with five and about 75% with four on average (the five-node rehearsal measured 70 to 85% each after the leave).
 - A node that joins takes token ranges and streams their data from the current owners. A node that leaves streams its ranges to their new owners. Nothing else restarts.
 - The agents shard their work the same way. Each zone and each anomaly suspect has its own lease, so the work spreads over the agents with no master. A joining node's agent starts with the node and claims a fair share of zones.
 
