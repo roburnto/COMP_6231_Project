@@ -21,7 +21,8 @@ TASK = "loan"
 RULES = "rules"
 NONE = "none"
 RULE_REASON = (
-    "Rule: zone {lender} leaves fewest stations short ({unserved}) among zones within reach"
+    "The rules picked zone {lender} because it leaves the fewest stations short ({unserved}) "
+    "among the zones within reach."
 )
 # Zones farther apart than this never lend to each other, since the drive would eat the hour.
 MAX_LEND_KM = 20.0

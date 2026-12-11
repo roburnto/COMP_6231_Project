@@ -118,7 +118,7 @@ def test_the_rule_decides_when_the_model_declines_is_late_or_the_queue_is_full()
     ):
         assert choice is not None
         assert (choice.bid, choice.model) == (NEAR, None)
-        assert choice.reason == "Rule: the nearest bid wins, at 220 m"
+        assert choice.reason == "The rules picked the nearest bid, which is 220 m away."
 
 
 def test_a_pick_takes_the_bidders_current_bid_or_falls_back_if_it_is_gone() -> None:
@@ -223,7 +223,7 @@ def test_contract_net_without_a_model_stores_the_rule_as_the_chooser() -> None:
 
     stored = next(iter(store.calls.values()))
     assert (stored.awarded_to, stored.award_model) == ("plateau", "rules")
-    assert stored.award_reason == "Rule: the nearest bid wins, at 222 m"
+    assert stored.award_reason == "The rules picked the nearest bid, which is 222 m away."
     assert "chose it" not in awarded[0].moves[0].reason
     assert (report.awards_by_model, report.awards_by_rules) == (0, 1)
 

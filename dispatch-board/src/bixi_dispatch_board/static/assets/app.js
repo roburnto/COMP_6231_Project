@@ -80,7 +80,7 @@
   function decider(model) {
     const ai = Boolean(model) && model !== "rules";
     const badge = el("span", ai ? "AI" : "Rule", "bx-ai" + (ai ? "" : " rule"));
-    badge.title = ai ? "Chosen by the model" : "Chosen by the rules";
+    badge.title = ai ? "The model picked this" : "The rules picked this";
     return badge;
   }
   function modelLabel(model) {

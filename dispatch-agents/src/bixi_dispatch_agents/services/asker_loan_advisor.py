@@ -19,8 +19,8 @@ INSTRUCTIONS = (
     "centre is from the borrower's. A lent truck leaves "
     "its own zone with one truck fewer until the hour ends, and a far lender loses time "
     "driving over. Choose the lender whose truck helps riders most overall, or answer none if "
-    "no loan is worth it. Write the reason for a dispatcher, in plain words, naming the zones."
-    + SCORING_GOALS
+    "no loan is worth it. Write the reason for a dispatcher, in plain words, naming the "
+    "zones, as one or two complete sentences that make sense on their own." + SCORING_GOALS
 )
 
 

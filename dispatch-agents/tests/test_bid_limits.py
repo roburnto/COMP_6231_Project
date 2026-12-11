@@ -180,7 +180,14 @@ def test_the_bidder_offers_only_its_limit_and_tells_the_poster_why() -> None:
 def test_the_award_question_quotes_a_model_bidders_reason() -> None:
     """The poster's model sees what the bidder's model said, and not the rule's text."""
     said = TenderBid("plateau", "near", 4, 220.0, reason="Keep 5 for fireworks.", offered_by="m")
-    ruled = TenderBid("east", "far", 4, 900.0, reason="Rule: offer at most 50%", offered_by="rules")
+    ruled = TenderBid(
+        "east",
+        "far",
+        4,
+        900.0,
+        reason="The rules offer at most 50% of the spare.",
+        offered_by="rules",
+    )
 
     assert "zone plateau says: Keep 5 for fireworks." in AskerTradeAdvisor._summary(said, STATIONS)
     assert "says" not in AskerTradeAdvisor._summary(ruled, STATIONS)

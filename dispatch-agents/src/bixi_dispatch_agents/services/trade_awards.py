@@ -19,7 +19,7 @@ from bixi_dispatch_agents.ports.work_queue import WorkQueue
 logger = logging.getLogger(__name__)
 
 TASK = "trade"
-RULE_REASON = "Rule: the nearest bid wins, at {cost:.0f} m"
+RULE_REASON = "The rules picked the nearest bid, which is {cost:.0f} m away."
 
 
 @dataclass
