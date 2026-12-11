@@ -175,3 +175,18 @@ def test_each_reason_says_why_the_move_sits_where_it_does() -> None:
     assert "goes first because it moves the most bikes" in moves[0].reason
     assert f"takes {moves[0].bikes} bikes from" in moves[0].reason
     assert "comes after the move of" in moves[1].reason or "as many bikes" in moves[1].reason
+
+
+def test_reasons_never_show_negative_projections_and_say_when_a_station_runs_out() -> None:
+    """A station forecast below zero reads as 0.0, with the minutes until it runs out."""
+    stations = [station("busy", 45.500), station("full", 45.501)]
+    statuses = {"busy": status(3, 17), "full": status(17, 3)}
+    forecasts = {"busy": DemandForecast(departures=6.0, arrivals=0.0)}
+    planner = MovePlanner(truck_capacity=20, trucks=1, risk_threshold=3, max_move_m=5000)
+
+    moves = planner.plan(stations, statuses, forecasts).moves
+
+    assert moves
+    assert "-" not in moves[0].reason.split(" The truck takes")[0]
+    assert "projected to have 0.0 within the hour" in moves[0].reason
+    assert "running out of bikes in about 30 min" in moves[0].reason

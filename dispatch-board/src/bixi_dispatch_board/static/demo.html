@@ -163,7 +163,7 @@
             spread all the way round. So the lines, not how close a diamond sits to a node, show where the copies are.</p>
         </div>
         <div class="bx-tray" data-tray="scale" hidden>
-          <div class="bx-do"><span>Click:</span> at the very start of the demo, press node 5's switch in the Nodes bar above, then press again within 5 s to confirm. It takes a minute or two, so go on to the agents and sharding while the line under the shares counts it.</div>
+          <div class="bx-do"><span>Click:</span> at the very start of the demo, press node 5's switch in the Ring bar above, then press again within 5 s to confirm. It takes a minute or two, so go on to the agents and sharding while the line under the shares counts it.</div>
           <div class="bx-watch">Watch for: the node fading out of the ring and every other share growing.</div>
         </div>
         <div class="bx-tray" data-tray="repl" hidden>
@@ -727,7 +727,9 @@
         locked.title = node && node.protected ? "Seed and Ray head: never stopped"
           : "Leave is enabled only on the node the demo takes out";
         const lockedLine = el("div", null, "bx-ctl");
-        lockedLine.append(el("span", label(nodeId), "who"), locked);
+        lockedLine.append(el("span", label(nodeId), "who"));
+        if (node && node.protected) lockedLine.append(el("span", "seed", "bx-label small"));
+        lockedLine.append(locked);
         rows.push(lockedLine);
         continue;
       }
@@ -995,8 +997,8 @@
       note.append(el("div", `Truck ${move.truck + 1}: stop ${move.pickup} to stop ${move.drop} of its route`, "small"));
     }
     if (move.dropped) note.append(el("div", `Dropped by ${reviewer(move)}`, "text-down fw-semibold small"));
-    else if (move.rank) note.append(el("div", `Review: do this ${ordinal(move.rank)}`, "fw-semibold small"));
-    if (move.reason) note.append(el("div", App.scrub(move.reason), "bx-label small mt-1"));
+    else if (move.rank) note.append(el("div", `Review: do this ${ordinal(move.rank)} in its zone`, "fw-semibold small"));
+    if (move.reason) note.append(el("div", plainReason(move.reason), "bx-label small mt-1"));
     if (move.model) {
       const by = el("div", null, "d-flex align-items-center gap-2 bx-label small mt-1");
       by.append(`Reviewed by ${reviewer(move)}`, App.decider(move.ai ? move.model : null));
@@ -1012,7 +1014,7 @@
       App.decider(trade.model));
     note.append(head, el("div", trade.model ? `Chosen by ${App.modelLabel(trade.model)}` : "Chosen by the rules: the nearest bid wins",
       "bx-label small"));
-    if (trade.reason) note.append(el("div", App.scrub(trade.reason), "small mt-1"));
+    if (trade.reason) note.append(el("div", plainReason(trade.reason), "small mt-1"));
     return note;
   }
   function stationNote(station) {
@@ -1184,7 +1186,7 @@
     const list = document.getElementById("move-list");
     if (!list) return;
     document.getElementById("move-list-head").textContent = mapMoveList.some(move => move.model)
-      ? "Top planned moves, in the order the AI review chose" : "Top planned moves, biggest first";
+      ? "Top planned moves, ranked within each zone" : "Top planned moves, biggest first";
     if (!mapMoveList.length) {
       list.replaceChildren(el("li", "No truck moves planned right now.", "bx-label"));
       return;
@@ -1206,9 +1208,13 @@
       button.append(bikes, route, by);
       const who = move.ai ? "AI" : "Rule";
       if (move.dropped) { button.classList.add("dropped"); by.append(el("span", `Dropped by ${who}`, "bx-ai drop")); }
-      else if (move.rank) by.append(el("span", `${who} #${move.rank}`, "bx-ai" + (move.ai ? "" : " rule")));
+      else if (move.rank) {
+        const rank = el("span", `${who} #${move.rank}`, "bx-ai" + (move.ai ? "" : " rule"));
+        rank.title = `Ranked within ${move.zone}, not across the city`;
+        by.append(rank);
+      }
       if (move.read) by.append(readBadge(move.read));
-      if (move.reason) button.append(el("span", App.scrub(move.reason) + (move.model ? ` (${reviewer(move)})` : ""), "bx-move-why"));
+      if (move.reason) button.append(el("span", plainReason(move.reason), "bx-move-why"));
       button.addEventListener("click", () => pickMove(move.key, { fly: true, toggle: true }));
       item.append(button);
       return item;
@@ -1489,6 +1495,13 @@
   // "hosted:google/gemini-3.5-flash-lite" reads as "gemini-3.5-flash-lite".
   function modelName(model) {
     return String(model || "model").split(/[:/]/).pop();
+  }
+  // A move's reason as the dispatcher reads it: the model that wrote it is shown by its badge, so
+  // its name is cut out of the sentence, and a hosted model's label never shows.
+  function plainReason(text) {
+    return App.scrub(text)
+      .replace(/\s*\((?:hosted:|local:)?[^()]*(?:gemini|gpt|claude|qwen|glm|deepseek|llama)[^()]*\)\s*$/i, "")
+      .replace(/\.\s+\S+(?: via \S+)? chose it:\s*/, ". The model chose it: ");
   }
   // Who reviewed a move, in words: the model's short name, or the rules when no model answered.
   function reviewer(move) {
