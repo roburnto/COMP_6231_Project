@@ -481,24 +481,24 @@ def test_audit_log_appends_json_lines(tmp_path: Path) -> None:
 
 def test_settings_protect_the_ray_head_and_announce_the_node_address() -> None:
     """The node RAY_ADDRESS names is protected, and the URL comes from NODE_IP."""
-    base = {"NODE_NUMBER": "1", "CASSANDRA_CONTACT_POINTS": "100.78.168.35"}
+    base = {"NODE_NUMBER": "1", "CASSANDRA_CONTACT_POINTS": "100.64.0.1"}
 
     head = ControlSettings.from_env(
-        {**base, "NODE_IP": "100.78.168.35", "RAY_ADDRESS": "100.78.168.35:6379"}
+        {**base, "NODE_IP": "100.64.0.1", "RAY_ADDRESS": "100.64.0.1:6379"}
     )
     other = ControlSettings.from_env(
         {
             **base,
             "NODE_NUMBER": "2",
-            "NODE_IP": "100.82.23.124",
-            "RAY_ADDRESS": "100.78.168.35:6379",
+            "NODE_IP": "100.64.0.2",
+            "RAY_ADDRESS": "100.64.0.1:6379",
         }
     )
     local = ControlSettings.from_env(
         {**base, "CONTROL_PUBLIC_URL": "http://127.0.0.1:8181", "CONTROL_PROTECTED": "true"}
     )
 
-    assert head.protected and head.public_url == "http://100.78.168.35:8095"
+    assert head.protected and head.public_url == "http://100.64.0.1:8095"
     assert head.node_id == "node-1"
     assert not other.protected
     assert local.protected and local.public_url == "http://127.0.0.1:8181"

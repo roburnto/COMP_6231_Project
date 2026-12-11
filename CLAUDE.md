@@ -321,7 +321,7 @@ The capture command, `cluster/capture.sh`, was built and checked on the one-devi
 - A join capture picked up the fifth node partway through, with `UJ` in 5 samples, 10 `netstats` samples in `JOINING` mode with the files streamed, and ownership falling from about 75% to 60%.
 - A sample takes about 5 s with four nodes, since each `nodetool` call starts a JVM, and about 8 s while nodes restart.
 
-On 2026-12-02 the plan became node 1 in Docker Desktop on the PC (192.168.0.147) and node 3 in a homelab VM on the Proxmox server (192.168.0.210, roburnto/homelab#54), with node 2 on the laptop later.
+On 2026-12-02 the plan became node 1 in Docker Desktop on the PC (192.168.1.11) and node 3 in a homelab VM on the Proxmox server (192.168.1.13, roburnto/homelab#54), with node 2 on the laptop later.
 
 - `cluster/published.yml` (first named `desktop.yml`) runs node 1 in Docker Desktop, which has no host networking to the LAN. Every service shares one container's network, which publishes the node's ports and adds `NODE_IP` to its loopback, so services see the PC's address as local, as with `lan.yml`.
 - Ray's ports are pinned in `cluster/node.yml`, one set each for the worker, the head and a job's driver, since they can share an address. `cluster/desktop-firewall.ps1` allows them on the PC from the other nodes only.
@@ -336,8 +336,8 @@ On 2026-12-02 node 1 was started on the PC, alone, with `UN` in `nodetool status
 
 Later on 2026-12-02 Roberto moved node 2 from the laptop to the PC, beside node 1, so the laptop runs only node 4. The tailnet was then checked on real devices, at home:
 
-- Node 1 moved from the LAN overlay to `tailnet.yml` on the PC, on a fresh Cassandra volume, as `comp6231-node-1.tailc5390c.ts.net` (100.78.168.35), with the Ray head and its worker.
-- Node 3 joined from `bixi-vm` as `comp6231-node-3` (100.95.72.118), then node 2 from the PC as `comp6231-node-2` (100.82.23.124) in about 70 s. `nodetool status` showed all three `UN`, and Ray had 4 nodes: the head and the three workers.
+- Node 1 moved from the LAN overlay to `tailnet.yml` on the PC, on a fresh Cassandra volume, as `comp6231-node-1.example-tailnet.ts.net` (100.64.0.1), with the Ray head and its worker.
+- Node 3 joined from the Proxmox VM as `comp6231-node-3` (100.64.0.3), then node 2 from the PC as `comp6231-node-2` (100.64.0.2) in about 70 s. `nodetool status` showed all three `UN`, and Ray had 4 nodes: the head and the three workers.
 - While node 2 joined, the agents' `QUORUM` lease scans timed out. Afterwards both agents read at `QUORUM` with no failures, and node 1's agent took a zone from node 2 in 17.3 s.
 - Each node's single-use auth key goes in `cluster/tailscale-<n>.env`, or `.env` for a machine's only node, and is used only at the first join.
 - Node 4 on the laptop has not joined yet, and no data is loaded on the new ring.

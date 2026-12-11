@@ -154,7 +154,7 @@ flowchart TB
     RL["Runner: laptop<br/>Ansible control node"]
     PC["PC<br/>nodes 1, 2 and 5"]
     LT["Laptop<br/>node 4"]
-    N3["bixi-vm on Proxmox<br/>node 3"]
+    N3["the Proxmox VM<br/>node 3"]
     CT -- "PRs, work orders<br/>as issue comments" --> CR
     CT -- "Deployment request" --> HR
     CT -. "cross-repo asks,<br/>work orders" .-> C

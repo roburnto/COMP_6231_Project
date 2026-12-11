@@ -19,19 +19,19 @@ ANSWER = {
             "total": 3,
             "result": [
                 {
-                    "node_ip": "100.95.72.118",
+                    "node_ip": "100.64.0.3",
                     "state": "DEAD",
                     "is_head_node": False,
                     "resources_total": {"CPU": 2.0},
                 },
                 {
-                    "node_ip": "100.78.168.35",
+                    "node_ip": "100.64.0.1",
                     "state": "ALIVE",
                     "is_head_node": True,
                     "resources_total": {"memory": 1.0},
                 },
                 {
-                    "node_ip": "100.82.23.124",
+                    "node_ip": "100.64.0.2",
                     "state": "ALIVE",
                     "is_head_node": False,
                     "resources_total": {"CPU": 4.0},
@@ -59,13 +59,13 @@ def test_source_reads_every_node_with_the_head_first() -> None:
         urls.append(url)
         return json.dumps(ANSWER).encode()
 
-    nodes = RayDashboardSource("http://100.78.168.35:8265/", fetch=fetch).nodes()
+    nodes = RayDashboardSource("http://100.64.0.1:8265/", fetch=fetch).nodes()
 
-    assert urls == ["http://100.78.168.35:8265/api/v0/nodes?detail=1&limit=1000"]
+    assert urls == ["http://100.64.0.1:8265/api/v0/nodes?detail=1&limit=1000"]
     assert nodes == [
-        RayNode("100.78.168.35", True, True, 0.0),
-        RayNode("100.82.23.124", True, False, 4.0),
-        RayNode("100.95.72.118", False, False, 2.0),
+        RayNode("100.64.0.1", True, True, 0.0),
+        RayNode("100.64.0.2", True, False, 4.0),
+        RayNode("100.64.0.3", False, False, 2.0),
     ]
 
 
@@ -119,8 +119,8 @@ def test_dashboard_url_comes_from_ray_address() -> None:
     assert BoardSettings.from_env(base).ray_dashboard_url is None
     assert BoardSettings.from_env({**base, "RAY_ADDRESS": "auto"}).ray_dashboard_url is None
     assert (
-        BoardSettings.from_env({**base, "RAY_ADDRESS": "100.78.168.35:6379"}).ray_dashboard_url
-        == "http://100.78.168.35:8265"
+        BoardSettings.from_env({**base, "RAY_ADDRESS": "100.64.0.1:6379"}).ray_dashboard_url
+        == "http://100.64.0.1:8265"
     )
     assert (
         BoardSettings.from_env(

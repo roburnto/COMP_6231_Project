@@ -17,12 +17,12 @@
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\cluster\desktop-firewall.ps1
-    powershell -ExecutionPolicy Bypass -File .\cluster\desktop-firewall.ps1 -RemoteAddress 192.168.0.210,<node2-lan-ip>
+    powershell -ExecutionPolicy Bypass -File .\cluster\desktop-firewall.ps1 -RemoteAddress 192.168.1.13,<node2-lan-ip>
     powershell -ExecutionPolicy Bypass -File .\cluster\desktop-firewall.ps1 -Remove
 #>
 #Requires -RunAsAdministrator
 param(
-    [string[]]$RemoteAddress = @('192.168.0.210'),
+    [string[]]$RemoteAddress = @('192.168.1.13'),
     [switch]$Remove
 )
 
