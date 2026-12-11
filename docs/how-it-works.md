@@ -168,7 +168,7 @@ The demo console at `/demo` has five buttons: the agents, sharding, horizontal s
 
 |Time|Step|What happens|
 |-|-|-|
-|0:00|Leave|Press Leave the cluster on node 5. It streams its data out in about 77 s in a rehearsal on the five nodes, and node 5 is out of the ring after about 45 s|
+|0:00|Leave|Press Leave the cluster on node 5, then press it again within 5 s to confirm. It streams its data out in about 77 s in a rehearsal on the five nodes, and node 5 is out of the ring after about 45 s|
 |0:15|The agents|The map, truck moves and one move's reason|
 |0:50|Sharding|Two station-days land on two different sets of 3 nodes|
 |1:40|Horizontal scaling|Node 5 has left or is leaving, and the other shares grow from 60% to about 70 to 85% each|
