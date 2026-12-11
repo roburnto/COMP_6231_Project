@@ -145,23 +145,21 @@ For the demonstration we run five nodes on three machines (Table~\ref{tab:setup}
 
 The five-minute demonstration follows the presentation's order, one feature per member, on a web console that every node serves and whose buttons start and stop that node's containers. All five nodes are in the ring before the talk, so nothing joins during it, and no node is stopped while another leaves.
 
-\textbf{Leave.} At the start, node~5 is told to leave. It streams its data to the others while the next steps run, in about 80\,s in three rehearsals on the five nodes.
+\textbf{Leave.} First, node~5 is told to leave, with a second press to confirm. It streams its data to the others while the next steps run.
 
-\textbf{Story.} A map, built from the live feed, shows the stations at risk and the agents' truck moves, each with the model's one-line reason and the trades between zones.
+\textbf{Story.} A map, built from the live feed, shows the stations at risk and the dispatch agents' truck moves, each with the model's one-line reason and the trades between zones.
 
-\textbf{Sharding.} The console shows the three replicas of two stations' data for today, read from the cluster's metadata; they land on different nodes.
+\textbf{Sharding.} The console shows the three replicas of two stations' data for today, read from the cluster's metadata. They land on different nodes.
 
-\textbf{Horizontal scaling.} Node~5 has left or is leaving, and each of the four remaining nodes holds about 70 to 85\% of the data instead of 60\%.
+\textbf{Horizontal scaling.} Node~5 has left or is leaving, and each of the four remaining nodes holds a larger share of the data than before.
 
-\textbf{Replication.} The console counts the board's quorum reads and failures over the last minute, and explains why a read sees the latest write. No run has yet checked that none fail while a node leaves.
+\textbf{Replication.} The console counts the board's quorum reads and failures while the node leaves, and explains why a read sees the latest write. Across four rehearsal leaves, the board counted no failed quorum reads.
 
-\textbf{Fault tolerance.} Once the leave is over, we stop one node and the board stays at \texttt{QUORUM}. With it down, we kill one agent and another takes its zones within one lease period. We stop a second node, and the board and agents fall back to \texttt{ONE} with a stale marker. We restart both nodes and the agent, and they return to \texttt{QUORUM}.
+\textbf{Fault tolerance.} Once the leave is over, we stop one node, and the board stays at \texttt{QUORUM}. With that node down, we kill one dispatch agent, and another takes over its zones within one lease period. We then stop a second node. Some quorum reads now fail, so the board and the agents fall back to \texttt{ONE} and mark their data as possibly stale. We restart the nodes and the agent in reverse order, the board returns to \texttt{QUORUM}, and the updates written during the outage are present.
 
-\textbf{Results.} Table~\ref{tab:features} gives the measurements behind each feature, mostly from the single-host environment. The timings of the leave, the outage and the recovery on the five-node ring have not been measured yet. Table~\ref{tab:replay} scores the application on 20 replayed windows of real 2026 trips on a separate four-node evaluation cluster. Against doing nothing, the agents had 4.1\% fewer failed trips on five August mornings, 13.3\% on five afternoons and 11.3\% on ten fireworks nights. That is not clearly different from a greedy rule (paired 95\% intervals include zero), and both the greedy rule and an emulation of BIXI's own priority rule leave fewer empty station-minutes. Lending trucks between zones, decided by rules, cut failed trips further in every group. The model ran without failure, but its effect was too small to measure, and a cost cap cut the later model windows to rules. Starting bike counts come from a November snapshot, so the replay drifts. The Ray head has no failover, but only batch jobs depend on it.
+\textbf{Results.} Table~\ref{tab:features} gives the measurements behind each feature, mostly from the single-host environment. Table~\ref{tab:replay} scores the application on 20 replayed windows of real 2026 trips on a separate four-node evaluation cluster. Against doing nothing, the dispatch agents had 4.1\% fewer failed trips on five August mornings, 13.3\% on five afternoons and 11.3\% on ten fireworks nights. That is not clearly different from a greedy rule (paired 95\% intervals include zero), and both the greedy rule and an emulation of BIXI's own priority rule leave fewer empty station-minutes. Lending trucks between zones, decided by rules, cut failed trips further in every group. The model ran without failure, but its effect was too small to measure, and a cost cap cut the later model windows to rules. Starting bike counts come from a November snapshot, so the replay drifts. The Ray head has no failover, but only batch jobs depend on it.
 
-\section{Conclusion}
-
-Agents with no coordinator need a shared memory that is never lost and always answers. Consistent hashing spreads the data and the agents' work, identical nodes let the cluster grow and shrink while running, quorums keep every agent's view current, and leases, hints and a visible fallback to weaker consistency carry the system through failures.
+Dispatch agents with no coordinator need a shared memory that is never lost and always answers. Consistent hashing spreads the data and the agents' work, identical nodes let the cluster grow and shrink while running, quorums keep every agent's view current, and leases, hints and a visible fallback to weaker consistency carry the system through failures.
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}

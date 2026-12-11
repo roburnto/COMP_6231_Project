@@ -37,7 +37,7 @@ services:
       # A fixed UDP port, published below, so other nodes can reach this one directly instead of
       # through a Tailscale relay. Docker Desktop's NAT hides the port Tailscale would pick.
       TS_TAILSCALED_EXTRA_ARGS: --port=${TS_PORT:-4164${NODE_NUMBER}}
-      # The address and port other nodes should try, such as 192.168.0.147:41641 for node 1 on the
+      # The address and port other nodes should try, such as 192.168.1.11:41641 for node 1 on the
       # PC: the machine's LAN address and the published port. Empty leaves it to Tailscale.
       TS_DEBUG_PRETENDPOINT: ${TS_ENDPOINT:-}
       NODE_IP: ${NODE_IP:?set to the node's tailnet address, or pending before its first start}
