@@ -1,12 +1,19 @@
 """Reading hourly counts and average demand from Cassandra."""
 
+import logging
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from typing import Any
 
 from cassandra.cluster import Session
 from cassandra.concurrent import execute_concurrent_with_args
 
 from bixi_forecasting.services.montreal_time import utc_hour
+
+logger = logging.getLogger(__name__)
+
+# Times a read is sent again if the driver gives a wrong number of results.
+READ_TRIES = 3
 
 
 def _epoch(moment: datetime) -> int:
@@ -42,6 +49,37 @@ class CassandraHistoryReader:
             "WHERE station_id = ?"
         )
 
+    def _concurrent(self, statement: Any, params: Sequence[tuple]) -> list[Any]:
+        """Run one read per parameter set, sending them again if the results do not match.
+
+        Reads change nothing, so a wrong number of results from the driver is answered by
+        reading again, and not by stopping a training run.
+
+        Args:
+            statement: The prepared statement.
+            params: Statement values, one tuple per read.
+
+        Returns:
+            One (success, rows or error) pair per parameter set, in order.
+
+        Raises:
+            RuntimeError: If every try gave a wrong number of results.
+        """
+        for attempt in range(READ_TRIES):
+            results = execute_concurrent_with_args(
+                self._session, statement, params, concurrency=self._concurrency
+            )
+            if len(results) == len(params):
+                return results
+            logger.warning(
+                "The driver gave %d results for %d reads (try %d of %d)",
+                len(results),
+                len(params),
+                attempt + 1,
+                READ_TRIES,
+            )
+        raise RuntimeError(f"The driver gave {len(results)} results for {len(params)} reads")
+
     def station_ids(self) -> list[str]:
         """List every station that has hourly counts.
 
@@ -65,9 +103,7 @@ class CassandraHistoryReader:
             Each station's counts keyed by hour start. Hours with no trips are absent.
         """
         params = [(station_id, utc_hour(start), utc_hour(end)) for station_id in station_ids]
-        results = execute_concurrent_with_args(
-            self._session, self._select_counts, params, concurrency=self._concurrency
-        )
+        results = self._concurrent(self._select_counts, params)
         counts: dict[str, dict[int, tuple[int, int]]] = {}
         for station_id, (success, rows) in zip(station_ids, results, strict=True):
             if not success:
@@ -89,11 +125,8 @@ class CassandraHistoryReader:
         Returns:
             Each station's weekday, hour, average departures and average arrivals.
         """
-        results = execute_concurrent_with_args(
-            self._session,
-            self._select_demand,
-            [(station_id,) for station_id in station_ids],
-            concurrency=self._concurrency,
+        results = self._concurrent(
+            self._select_demand, [(station_id,) for station_id in station_ids]
         )
         demand: dict[str, list[tuple[int, int, float, float]]] = {}
         for station_id, (success, rows) in zip(station_ids, results, strict=True):

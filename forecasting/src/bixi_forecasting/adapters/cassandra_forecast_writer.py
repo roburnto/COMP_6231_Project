@@ -88,7 +88,8 @@ class CassandraForecastWriter:
             params: Statement values, one tuple per row.
 
         Raises:
-            Exception: As for write.
+            Exception: As for write, or RuntimeError if the driver keeps giving a wrong number
+                of results.
         """
         pending = params
         for attempt in range(self._retries + 1):
@@ -99,6 +100,21 @@ class CassandraForecastWriter:
                 concurrency=self._concurrency,
                 raise_on_first_error=False,
             )
+            if len(results) != len(pending):
+                # The inserts are idempotent, so a result count the driver should never give is
+                # answered by sending the whole batch again, not by crashing a long run.
+                logger.warning(
+                    "The driver gave %d results for %d forecast rows, sending the batch again",
+                    len(results),
+                    len(pending),
+                )
+                if attempt == self._retries:
+                    raise RuntimeError(
+                        f"The driver gave {len(results)} results for {len(pending)} rows "
+                        f"after {self._retries + 1} tries"
+                    )
+                self._sleep(self._backoff_seconds * 2**attempt)
+                continue
             failed = [
                 (p, result) for p, (ok, result) in zip(pending, results, strict=True) if not ok
             ]

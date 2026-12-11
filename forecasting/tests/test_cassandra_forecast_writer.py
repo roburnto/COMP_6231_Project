@@ -111,3 +111,37 @@ def test_an_error_retrying_cannot_fix_is_raised_at_once(monkeypatch: pytest.Monk
     with pytest.raises(SyntaxException):
         CassandraForecastWriter(FakeSession(), 4, sleep=lambda _: None).write(ROWS)
     assert len(calls) == 1
+
+
+def test_a_wrong_number_of_results_sends_the_whole_batch_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Idempotent inserts are sent again when the driver gives an extra result."""
+    calls: list[list[str]] = []
+    send = fake_send({}, calls)
+
+    def extra_once(session, statement, params, concurrency, raise_on_first_error):
+        results = send(session, statement, params, concurrency, raise_on_first_error)
+        return results + [(True, None)] if len(calls) == 1 else results
+
+    monkeypatch.setattr(cassandra_forecast_writer, "execute_concurrent_with_args", extra_once)
+    pauses: list[float] = []
+
+    written = CassandraForecastWriter(FakeSession(), 4, sleep=pauses.append).write(ROWS)
+
+    assert written == 5
+    assert len(calls) == 2 and calls[0] == calls[1]
+    assert pauses == [2.0]
+
+
+def test_a_count_that_never_matches_fails_the_write(monkeypatch: pytest.MonkeyPatch) -> None:
+    """After the last retry the mismatch is raised, so the run is not reported as written."""
+    send = fake_send({}, [])
+
+    def always_extra(session, statement, params, concurrency, raise_on_first_error):
+        return send(session, statement, params, concurrency, raise_on_first_error) + [(True, None)]
+
+    monkeypatch.setattr(cassandra_forecast_writer, "execute_concurrent_with_args", always_extra)
+
+    with pytest.raises(RuntimeError, match="results"):
+        CassandraForecastWriter(FakeSession(), 4, retries=1, sleep=lambda _: None).write(ROWS)
