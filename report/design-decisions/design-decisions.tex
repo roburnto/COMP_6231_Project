@@ -178,7 +178,7 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
 \begin{decision}{Contract net instead of a coordinator}
   \item[Chosen.] A zone that is still short posts a call, other zones bid, and the poster awards one bid with a lightweight transaction.
   \item[Alternative.] A coordinator that assigns moves between zones.
-  \item[Why not the alternative.] A coordinator would be a single point of failure and a bottleneck that grows with the number of zones. With contract net, the work of posting, bidding and awarding is spread over every agent, and the transaction means two zones cannot both win.
+  \item[Why not the alternative.] A coordinator would be a single point of failure and a bottleneck that grows with the number of zones. With contract net, the work of posting, bidding and awarding is spread over every agent, and the transaction means at most one zone wins.
   \item[Published.] The Contract Net Protocol~\cite{contractnet}.
   \item[Evidence.] Measured: 283 calls, 187 bids and 105 awards in 2.5 minutes with three agents and no coordinator.
   \item[Limits.] Distances are straight lines, so some awarded moves cross the river.
