@@ -545,7 +545,7 @@
   // Node control: each node announces its control URL, and the page polls each one's status.
   // Busy is kept per node: one node's slow stop must not grey out the others. The node's own
   // guard still refuses actions that must not overlap.
-  const control = { status: {}, busy: {}, log: [], leaving: {}, sure: null };
+  const control = { status: {}, busy: {}, stopping: new Set(), log: [], leaving: {}, sure: null };
   function controlNodes() {
     return knownNodes().filter(n => n.capabilities.control_url)
       .map(n => ({ id: n.node_id, url: n.capabilities.control_url.replace(/\/$/, "") }))
@@ -587,6 +587,7 @@
     const force = document.getElementById("force").checked && action.stops_cassandra;
     followUntil = Date.now() + 20000;
     control.busy[nodeId] = true;
+    if (action.stops_cassandra) control.stopping.add(nodeId);
     renderControls();
     addLog(`${label(nodeId)}: ${action.label}…`);
     if (action.name === "node-leave") control.leaving[nodeId] = Date.now();
@@ -605,6 +606,7 @@
     } finally {
       delete control.leaving[nodeId];
       delete control.busy[nodeId];
+      control.stopping.delete(nodeId);
       followUntil = Date.now() + 20000;
       pollControl();
     }
@@ -640,7 +642,10 @@
         let refused = action.refused;
         // The ring guard is the one refusal the force switch lifts.
         if (refused && force && action.stops_cassandra && refused.includes("QUORUM")) refused = null;
-        button.disabled = !armed || Boolean(control.busy[nodeId]) || Boolean(refused);
+        // Two stops at once could each pass the node's own check for enough nodes left, so a stop or
+        // leave waits for the one running on another node. Starts and agent buttons never wait.
+        const otherStop = action.stops_cassandra && [...control.stopping].some(id => id !== nodeId);
+        button.disabled = !armed || Boolean(control.busy[nodeId]) || otherStop || Boolean(refused);
         button.title = refused ? App.scrub(refused) : armed ? `Runs on ${label(nodeId)}` : "Switch on Demo mode first";
         // An action that asks for confirmation takes a second press within a few seconds, so a
         // stray click cannot make a node leave.
