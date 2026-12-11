@@ -10,6 +10,7 @@ from bixi_common.domain.demand_forecast import DemandForecast
 from bixi_common.domain.station import Station
 from bixi_common.domain.station_status import StationStatus
 
+from bixi_dispatch_agents.domain.depletion import minutes_until_empty
 from bixi_dispatch_agents.domain.plan_result import PlanResult
 from bixi_dispatch_agents.domain.planned_move import PlannedMove
 from bixi_dispatch_agents.domain.projection import Projection
@@ -321,6 +322,23 @@ class MovePlanner:
         return explained
 
     @staticmethod
+    def _runs_out(minutes: int | None, what: str = "bikes") -> str:
+        """Say when a count reaches zero at the forecast rate, if within the hour.
+
+        Args:
+            minutes: Minutes until zero, or None when it does not within the hour.
+            what: "bikes" or "docks".
+
+        Returns:
+            A clause to append to the sentence, or an empty string.
+        """
+        if minutes is None:
+            return ""
+        if minutes == 0:
+            return f", and has no {what} now"
+        return f", running out of {what} in about {minutes} min at the forecast rate"
+
+    @staticmethod
     def _move(
         donor: Projection, receiver: Projection, bikes: int, graph: nx.DiGraph
     ) -> PlannedMove:
@@ -336,14 +354,18 @@ class MovePlanner:
             The move.
         """
         if receiver.empty_risk:
+            soon = minutes_until_empty(receiver.bikes, receiver.projected_bikes - receiver.bikes)
             reason = (
-                f"{receiver.station.name} is projected to have "
-                f"{receiver.projected_bikes:.1f} bikes within the hour."
+                f"{receiver.station.name} has {receiver.bikes} bikes and is projected to have "
+                f"{max(0.0, receiver.projected_bikes):.1f} within the hour"
+                f"{MovePlanner._runs_out(soon)}."
             )
         else:
+            soon = minutes_until_empty(donor.docks, donor.projected_docks - donor.docks)
             reason = (
-                f"{donor.station.name} is projected to have "
-                f"{donor.projected_docks:.1f} docks within the hour."
+                f"{donor.station.name} has {donor.docks} free docks and is projected to have "
+                f"{max(0.0, donor.projected_docks):.1f} within the hour"
+                f"{MovePlanner._runs_out(soon, 'docks')}."
             )
         distance = graph[("from", donor.station.station_id)][("to", receiver.station.station_id)]
         return PlannedMove(

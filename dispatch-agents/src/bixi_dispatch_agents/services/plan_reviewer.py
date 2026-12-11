@@ -10,6 +10,7 @@ from bixi_common.domain.station import Station
 from bixi_common.domain.station_status import StationStatus
 
 from bixi_dispatch_agents.domain.agent_run_report import AgentRunReport
+from bixi_dispatch_agents.domain.depletion import minutes_until_empty
 from bixi_dispatch_agents.domain.move_review import DROP, KEEP, MoveReview
 from bixi_dispatch_agents.domain.plan_review import PlanReview
 from bixi_dispatch_agents.domain.planned_move import PlannedMove
@@ -36,6 +37,10 @@ INSTRUCTIONS = (
     "order to do them, each with two plain sentences a dispatcher can read aloud: what the "
     "move does for the station at risk, and why it sits at that place in the order, compared "
     "with the move before it or after it. Name the stations, and use only the facts you are given. "
+    "Give the real reason for the order: a station's minutes_until_empty or minutes_until_full "
+    "when it is more urgent than the others, the bikes moved when size decides, or both. Never "
+    "say a move is first only because of the order you were given, and do not copy the "
+    "solver's note. "
     "The zone's truck trips this cycle bound how many moves start now, in the order you give."
     + SCORING_GOALS
 )
@@ -288,12 +293,19 @@ class PlanReviewer:
             station = stations.get(station_id)
             status = statuses.get(station_id)
             forecast = forecasts.get(station_id)
+            net = 0.0 if forecast is None else forecast.arrivals - forecast.departures
             return {
                 "name": station.name if station else station_id,
                 "bikes": None if status is None else status.bikes_available,
                 "docks": None if status is None else status.docks_available,
                 "forecast_departures": None if forecast is None else round(forecast.departures, 1),
                 "forecast_arrivals": None if forecast is None else round(forecast.arrivals, 1),
+                "minutes_until_empty": None
+                if status is None
+                else minutes_until_empty(status.bikes_available, net),
+                "minutes_until_full": None
+                if status is None
+                else minutes_until_empty(status.docks_available, -net),
             }
 
         return {
@@ -305,7 +317,7 @@ class PlanReviewer:
                     "to": describe(move.to_station_id),
                     "bikes": move.bikes,
                     "distance_m": move.distance_m,
-                    "solver_reason": move.reason,
+                    "solver_note": move.reason.split(" The truck takes")[0],
                 }
                 for number, move in enumerate(moves, start=1)
             ],

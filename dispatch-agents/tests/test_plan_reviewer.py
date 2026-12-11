@@ -78,6 +78,8 @@ def test_the_model_reorders_and_drops_only_the_solver_moves() -> None:
         "docks": 19,
         "forecast_departures": 6.0,
         "forecast_arrivals": 1.0,
+        "minutes_until_empty": 12,
+        "minutes_until_full": None,
     }
     assert (report.plan_reviews, report.review_dropped_moves) == (1, 1)
 
