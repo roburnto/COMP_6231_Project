@@ -337,7 +337,7 @@ On 2026-12-02 node 1 was started on the PC, alone, with `UN` in `nodetool status
 Later on 2026-12-02 Roberto moved node 2 from the laptop to the PC, beside node 1, so the laptop runs only node 4. The tailnet was then checked on real devices, at home:
 
 - Node 1 moved from the LAN overlay to `tailnet.yml` on the PC, on a fresh Cassandra volume, as `comp6231-node-1.example-tailnet.ts.net` (100.64.0.1), with the Ray head and its worker.
-- Node 3 joined from `bixi-vm` as `comp6231-node-3` (100.64.0.3), then node 2 from the PC as `comp6231-node-2` (100.64.0.2) in about 70 s. `nodetool status` showed all three `UN`, and Ray had 4 nodes: the head and the three workers.
+- Node 3 joined from the Proxmox VM as `comp6231-node-3` (100.64.0.3), then node 2 from the PC as `comp6231-node-2` (100.64.0.2) in about 70 s. `nodetool status` showed all three `UN`, and Ray had 4 nodes: the head and the three workers.
 - While node 2 joined, the agents' `QUORUM` lease scans timed out. Afterwards both agents read at `QUORUM` with no failures, and node 1's agent took a zone from node 2 in 17.3 s.
 - Each node's single-use auth key goes in `cluster/tailscale-<n>.env`, or `.env` for a machine's only node, and is used only at the first join.
 - Node 4 on the laptop has not joined yet, and no data is loaded on the new ring.

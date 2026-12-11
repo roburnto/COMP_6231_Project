@@ -140,6 +140,12 @@ Figure~\ref{fig:faults} shows how readers and leases react. With one replica of 
 
 For the demonstration we run five nodes on three machines (Table~\ref{tab:setup}), covering both containers and virtual machines: three in Docker Desktop on a desktop PC, one in Docker on a laptop, and one in Docker inside a Debian VM on a Proxmox server. Since the machines are on different networks, each node joins a private overlay network through its own sidecar and gets its own address. Node 1 also runs the Ray head. The model is Gemini 3.5 Flash Lite through OpenRouter, the fastest of five we compared. The trip aggregates are loaded in advance, so each node holds about 90 to 120\,MiB.
 
+\subsection{Results and Limits}
+
+Table~\ref{tab:features} gives the measurements behind each feature, mostly from the single-host environment. Table~\ref{tab:replay} scores the application on 20 replayed windows of real 2026 trips on a separate four-node evaluation cluster. Against doing nothing, the dispatch agents had 4.1\% fewer failed trips on five August mornings, 13.3\% on five afternoons and 11.3\% on ten fireworks nights. That is not clearly different from a greedy rule (paired 95\% intervals include zero), and both the greedy rule and an emulation of BIXI's own priority rule leave fewer empty station-minutes. Lending trucks between zones, decided by rules, cut failed trips further in every group. The model ran without failure, but its effect was too small to measure, and a cost cap cut the later model windows to rules. Starting bike counts come from a November snapshot, so the replay drifts. The Ray head has no failover, but only batch jobs depend on it.
+
+Dispatch agents with no coordinator need a shared memory that is never lost and always answers. Consistent hashing spreads the data and the agents' work, identical nodes let the cluster grow and shrink while running, quorums keep every agent's view current, and leases, hints and a visible fallback to weaker consistency carry the system through failures.
+
 \section{Demo Scenario}
 \label{sec:demo}
 
@@ -156,10 +162,6 @@ The five-minute demonstration follows the presentation's order, one feature per 
 \textbf{Replication.} The console counts the board's quorum reads and failures while the node leaves, and explains why a read sees the latest write. Across four rehearsal leaves, the board counted no failed quorum reads.
 
 \textbf{Fault tolerance.} Once the leave is over, we stop one node, and the board stays at \texttt{QUORUM}. With that node down, we kill one dispatch agent, and another takes over its zones within one lease period. We then stop a second node. Some quorum reads now fail, so the board and the agents fall back to \texttt{ONE} and mark their data as possibly stale. We restart the nodes and the agent in reverse order, the board returns to \texttt{QUORUM}, and the updates written during the outage are present.
-
-\textbf{Results.} Table~\ref{tab:features} gives the measurements behind each feature, mostly from the single-host environment. Table~\ref{tab:replay} scores the application on 20 replayed windows of real 2026 trips on a separate four-node evaluation cluster. Against doing nothing, the dispatch agents had 4.1\% fewer failed trips on five August mornings, 13.3\% on five afternoons and 11.3\% on ten fireworks nights. That is not clearly different from a greedy rule (paired 95\% intervals include zero), and both the greedy rule and an emulation of BIXI's own priority rule leave fewer empty station-minutes. Lending trucks between zones, decided by rules, cut failed trips further in every group. The model ran without failure, but its effect was too small to measure, and a cost cap cut the later model windows to rules. Starting bike counts come from a November snapshot, so the replay drifts. The Ray head has no failover, but only batch jobs depend on it.
-
-Dispatch agents with no coordinator need a shared memory that is never lost and always answers. Consistent hashing spreads the data and the agents' work, identical nodes let the cluster grow and shrink while running, quorums keep every agent's view current, and leases, hints and a visible fallback to weaker consistency carry the system through failures.
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}

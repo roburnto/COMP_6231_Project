@@ -210,7 +210,7 @@ The demo happens at school, with replication factor 3, so one node can stop whil
 |-|-|-|
 |1|Docker Desktop on the PC at home, seed and Ray head|In the ring throughout|
 |2|Docker Desktop on the PC at home, beside node 1|In the ring throughout|
-|3|The homelab's `bixi-vm` on Proxmox at home (roburnto/homelab#54)|In the ring throughout|
+|3|The homelab's the Proxmox VM on Proxmox at home (roburnto/homelab#54)|In the ring throughout|
 |4|The laptop, at school|In the ring throughout|
 |5|Docker Desktop on the PC at home, beside nodes 1 and 2|From the start, then leaves live for the scaling step|
 
