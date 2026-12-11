@@ -1,5 +1,6 @@
 """Planning truck moves inside a zone as a min-cost flow."""
 
+import dataclasses
 import math
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -117,7 +118,7 @@ class MovePlanner:
         moves.sort(key=lambda m: (-m.bikes, m.distance_m, m.from_station_id, m.to_station_id))
         # Each truck makes one trip per cycle, so only the largest moves get a truck, and the
         # rest is left short or spare for contract net.
-        moves = moves[: self._trucks]
+        moves = self._explained(moves[: self._trucks], by_id)
         shortages, spares = self._leftovers(donors, receivers, moves)
         return PlanResult(
             tuple(moves), at_risk, shortages, spares, max(0, self._trucks - len(moves))
@@ -277,6 +278,49 @@ class MovePlanner:
         return max(0, min(projection.docks, missing))
 
     @staticmethod
+    def _explained(
+        moves: Sequence[PlannedMove], by_id: Mapping[str, Projection]
+    ) -> list[PlannedMove]:
+        """Rewrite each move's reason as sentences that also say why it sits where it does.
+
+        Args:
+            moves: The kept moves, largest first.
+            by_id: Projection of each station by ID.
+
+        Returns:
+            The same moves, in the same order, with the reason rewritten.
+        """
+        explained = []
+        for position, move in enumerate(moves):
+            donor = by_id[move.from_station_id].station.name
+            receiver = by_id[move.to_station_id].station.name
+            if position == 0:
+                order = (
+                    "It goes first because it moves the most bikes of this zone's moves"
+                    if len(moves) > 1
+                    else "It is the only move this zone's trucks can make this cycle"
+                )
+            else:
+                before = moves[position - 1]
+                if before.bikes > move.bikes:
+                    order = f"It comes after the move of {before.bikes} bikes, since it moves fewer"
+                else:
+                    order = (
+                        f"It moves as many bikes as the move before it, but over "
+                        f"{move.distance_m} m, so it is ranked after it"
+                    )
+            explained.append(
+                dataclasses.replace(
+                    move,
+                    reason=(
+                        f"{move.reason} The truck takes {move.bikes} bikes from {donor} to "
+                        f"{receiver}, {move.distance_m} m away. {order}."
+                    ),
+                )
+            )
+        return explained
+
+    @staticmethod
     def _move(
         donor: Projection, receiver: Projection, bikes: int, graph: nx.DiGraph
     ) -> PlannedMove:
@@ -294,12 +338,12 @@ class MovePlanner:
         if receiver.empty_risk:
             reason = (
                 f"{receiver.station.name} is projected to have "
-                f"{receiver.projected_bikes:.1f} bikes within the hour"
+                f"{receiver.projected_bikes:.1f} bikes within the hour."
             )
         else:
             reason = (
                 f"{donor.station.name} is projected to have "
-                f"{donor.projected_docks:.1f} docks within the hour"
+                f"{donor.projected_docks:.1f} docks within the hour."
             )
         distance = graph[("from", donor.station.station_id)][("to", receiver.station.station_id)]
         return PlannedMove(

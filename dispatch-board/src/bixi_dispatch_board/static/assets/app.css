@@ -354,6 +354,8 @@ body:not(.presenter) .bx-off-hint { display: none !important; }
    In the slide view it fills the window. */
 body.bx-single .bx-dots, body.bx-single .bx-deck-only, body.bx-single #view-deck, body.bx-single #view-grid { display: none !important; }
 .bx-stage { padding: 12px 16px; }
+.bx-nodestrip { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.bx-nodestrip .bx-controls { display: flex; gap: 6px 16px; flex-wrap: wrap; }
 .bx-features { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .bx-features .btn { font-size: 1.05rem; padding: 6px 14px; border: 1px solid var(--tblr-border-color); }
 .bx-features .btn[aria-pressed="true"] { background: var(--tblr-primary); border-color: var(--tblr-primary); color: #fff; }
@@ -415,7 +417,7 @@ body.deck .bx-stage .bx-claim { font-size: 1.05rem; }
 .bx-live-feeds .bx-feed { gap: 4px; }
 html.bx-fit .bx-stage .bx-live-work { flex: 1 1 0; overflow-y: auto; scrollbar-width: auto; scrollbar-color: var(--tblr-secondary-color) transparent; }
 /* On the live screen every move shows its reason, not only the one picked. */
-.bx-stage .bx-move-why { display: block; font-size: .9rem; }
+.bx-stage .bx-move-why { display: block; font-size: 1rem; line-height: 1.35; color: var(--tblr-body-color); }
 /* Each route on one line, "A → B", so two or three moves and a trade fit beside the map. */
 .bx-stage .bx-move-route { display: block; white-space: normal; }
 .bx-stage .bx-move-route > span { white-space: normal; overflow: visible; }

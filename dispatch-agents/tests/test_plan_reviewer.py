@@ -95,6 +95,7 @@ def test_an_answer_that_misses_or_invents_a_move_leaves_the_plan_to_the_rules() 
     for review in reviews:
         assert review is not None and review.model == "rules"
         assert PlanReviewer.apply(MOVES, review) == list(MOVES)
+    assert reviews[0].moves[1].reason.startswith("No model answered, so the solver's order")
     assert reviews[0].moves[1].reason.endswith("Cote runs out of bikes")
     assert report.reviews_invalid == 3
 

@@ -155,3 +155,23 @@ def test_a_higher_threshold_for_one_cycle_acts_on_more_stations() -> None:
 
     assert usual.moves == ()
     assert [(m.from_station_id, m.to_station_id) for m in early.moves] == [("rich", "low")]
+
+
+def test_each_reason_says_why_the_move_sits_where_it_does() -> None:
+    """With two trucks, the first reason says it is largest and the second says it follows it."""
+    stations = [
+        station("e1", 45.500),
+        station("e2", 45.510),
+        station("d1", 45.501),
+        station("d2", 45.511),
+    ]
+    statuses = {"e1": status(0, 20), "e2": status(8, 12), "d1": status(19, 1), "d2": status(19, 1)}
+    forecasts = {"e2": DemandForecast(departures=6.0, arrivals=0.0)}
+    planner = MovePlanner(truck_capacity=20, trucks=2, risk_threshold=3, max_move_m=5000)
+
+    moves = planner.plan(stations, statuses, forecasts).moves
+
+    assert len(moves) == 2
+    assert "goes first because it moves the most bikes" in moves[0].reason
+    assert f"takes {moves[0].bikes} bikes from" in moves[0].reason
+    assert "comes after the move of" in moves[1].reason or "as many bikes" in moves[1].reason
