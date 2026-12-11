@@ -122,7 +122,7 @@ Every row has three replicas and is written and read at \texttt{QUORUM}: a write
   \label{fig:write}
 \end{figure}
 
-On this shared memory the agents coordinate in two ways. Leases on zones, suspects and the collector role are lightweight transactions, which run Paxos~\cite{lamport2001paxos} among the replicas, so a lease never has two holders. Trades follow the contract-net protocol~\cite{smith1980contractnet}: a zone still short after its own moves posts a call, holders of other zones bid, and the poster awards one bid by lightweight transaction, so at most one agent wins. The model chooses which bid wins and the nearest bid wins when it does not answer; the transaction only guarantees at most one award, and a failed award is tried again on the next cycle.
+On this shared memory the agents coordinate in two ways. Leases on zones, suspects and the collector role are lightweight transactions, which run Paxos~\cite{lamport2001paxos} among the replicas, so at most one agent holds a lease at a time. Trades follow the contract-net protocol~\cite{smith1980contractnet}: a zone still short after its own moves posts a call, holders of other zones bid, and the poster awards one bid by lightweight transaction, so at most one agent wins. The model chooses which bid wins and the nearest bid wins when it does not answer; the transaction only guarantees at most one award, and a failed award is tried again on the next cycle.
 
 \subsection{Fault Tolerance}
 
