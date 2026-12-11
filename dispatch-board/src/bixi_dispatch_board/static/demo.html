@@ -1394,8 +1394,8 @@
       claim: "A node leaves a live ring by streaming the ranges it owns to their new owners. Every remaining "
         + "node's share grows, while reads, writes and the dispatch agents carry on." },
     repl: { title: "Feature 3: Replication",
-      claim: "Replication factor 3, QUORUM is 2. A write reaches 2 replicas and a read asks 2, and since "
-        + "2 + 2 is more than 3, every read overlaps the latest write. Plans and zone leases use the same path." },
+      claim: "Replication factor 3, QUORUM is 2. A write goes to all 3 replicas and succeeds when 2 acknowledge, and a read asks 2. "
+        + "Since 2 + 2 is more than 3, every read overlaps the latest write. Plans and zone leases use the same path." },
     fault: { title: "Feature 4: Fault tolerance",
       claim: "One node down still leaves 2 replicas of every key, so QUORUM holds. A dead agent's zone leases "
         + "expire after 30 s and another agent claims them. With two down, some QUORUM reads fail, so the "

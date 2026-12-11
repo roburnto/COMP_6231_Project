@@ -298,7 +298,7 @@ class MovePlanner:
                 order = (
                     "It goes first because it moves the most bikes of this zone's moves"
                     if len(moves) > 1
-                    else "It is the only move this zone's trucks can make this cycle"
+                    else "It is the only move planned for this zone this cycle"
                 )
             else:
                 before = moves[position - 1]
@@ -306,8 +306,8 @@ class MovePlanner:
                     order = f"It comes after the move of {before.bikes} bikes, since it moves fewer"
                 else:
                     order = (
-                        f"It moves as many bikes as the move before it, but over "
-                        f"{move.distance_m} m, so it is ranked after it"
+                        f"It moves as many bikes as the move before it, over "
+                        f"{move.distance_m} m, which is no shorter, so it is ranked after it"
                     )
             explained.append(
                 dataclasses.replace(
