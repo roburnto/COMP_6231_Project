@@ -313,7 +313,7 @@ class NodeController:
                     "Create it once with: docker compose --profile jobs create"
                 )
             return f"{action.container} does not exist on this machine"
-        if action.operation in (STOP, KILL) and not state.running:
+        if action.operation in (STOP, KILL, LEAVE) and not state.running:
             return f"{action.container} is not running"
         if action.operation in (START, JOIN) and state.running:
             return f"{action.container} is already running"

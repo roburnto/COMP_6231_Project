@@ -651,3 +651,15 @@ def test_a_failed_agent_start_still_reports_the_join() -> None:
 
     assert result.ok
     assert "but starting" in result.message and "no such image" in result.message
+
+
+def test_leave_is_refused_on_a_node_whose_cassandra_is_not_running() -> None:
+    """A node already out of the ring, or stopped, cannot be asked to decommission."""
+    engine = FakeEngine({CASSANDRA: False})
+    controller, _ = _controller(engine)
+
+    result = controller.run("node-leave", confirm="node-2")
+
+    assert not result.ok
+    assert "not running" in result.message
+    assert engine.calls == []

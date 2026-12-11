@@ -159,7 +159,7 @@
             spread all the way round. So the lines, not how close a diamond sits to a node, show where the copies are.</p>
         </div>
         <div class="bx-tray" data-tray="scale" hidden>
-          <div class="bx-do"><span>Click:</span> at the very start of the demo, Leave the cluster on the scaling node, and press it a second time within 5 s to confirm. It takes a minute or two, so go on to the agents and sharding while the line under the shares counts it.</div>
+          <div class="bx-do"><span>Click:</span> at the very start of the demo, switch the scaling node out of the ring: press its switch, then press again within 5 s to confirm. It takes a minute or two, so go on to the agents and sharding while the line under the shares counts it.</div>
           <div class="bx-watch">Watch for: the node fading out of the ring and every other share growing.</div>
           <div class="bx-controls" id="ctl-scaling"></div>
         </div>
@@ -692,6 +692,67 @@
     }
     document.getElementById(targetId).replaceChildren(...rows);
   }
+  // One switch per node that may leave the ring. It shows whether the node is in the ring, from
+  // the live ring and its container, and its press does the one thing that can change it: leave
+  // (a second press confirms) when the node is in, join when it is out. While a join or leave
+  // runs it shows that, and cannot be pressed.
+  function scalingRows(targetId) {
+    const armed = document.getElementById("armed").checked;
+    const force = document.getElementById("force").checked;
+    const states = Object.fromEntries(scalingStates().map(s => [s.id, s]));
+    const rows = [];
+    const entries = Object.entries(control.status)
+      .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
+    for (const [nodeId, node] of entries) {
+      if (node.unreachable || node.error || !states[nodeId]) continue;
+      const join = node.actions.find(a => a.name === "node-join");
+      const leave = node.actions.find(a => a.name === "node-leave");
+      // A node that may not leave has no switch, so only the node the demo takes out shows one.
+      if (!join || !leave) continue;
+      const s = states[nodeId];
+      const running = Boolean((node.containers[leave.container] || {}).running);
+      let text, kind, action = null;
+      if (s.kind === "leaving") { text = "Leaving…"; kind = "pending"; }
+      else if (s.kind === "finishing") { text = "Left the ring, finishing…"; kind = "pending"; }
+      else if (s.kind === "joining" || (s.kind === "out" && control.busy[nodeId])) { text = "Joining…"; kind = "pending"; }
+      else if (s.kind === "in" && running) { text = "In ring"; kind = "on"; action = leave; }
+      else if (s.kind === "in") { text = "In ring, stopped"; kind = "on"; }
+      else { text = "Out of ring"; kind = "off"; action = join; }
+      const button = el("button", null, "bx-toggle " + kind);
+      button.type = "button";
+      button.setAttribute("role", "switch");
+      button.setAttribute("aria-checked", String(kind === "on"));
+      const key = action ? `${nodeId}:${action.name}` : "";
+      const sure = action && action.confirm && control.sure && control.sure.key === key && control.sure.until > Date.now();
+      button.append(el("span", null, "bx-track"), el("span", sure ? "Press again to leave" : text));
+      if (sure) button.classList.add("sure");
+      let refused = action ? action.refused : null;
+      // The ring guard is the one refusal the force switch lifts.
+      if (refused && force && action.stops_cassandra && refused.includes("QUORUM")) refused = null;
+      const otherStop = action && action.stops_cassandra && [...control.stopping].some(id => id !== nodeId);
+      button.disabled = !armed || !action || Boolean(control.busy[nodeId]) || otherStop || Boolean(refused);
+      button.title = !armed ? "Switch on Demo mode first"
+        : refused ? App.scrub(refused)
+        : !action ? (kind === "pending" ? "Wait until it finishes" : "Start Cassandra first")
+        : action === leave ? `Press twice to take ${label(nodeId)} out of the ring` : `Puts ${label(nodeId)} back in the ring`;
+      button.addEventListener("click", () => {
+        if (!action) return;
+        // A leave takes a second press within a few seconds, so a stray click cannot start it.
+        if (action.confirm && !(control.sure && control.sure.key === key && control.sure.until > Date.now())) {
+          control.sure = { key, until: Date.now() + 5000 };
+          renderControls();
+          setTimeout(renderControls, 5100);
+          return;
+        }
+        control.sure = null;
+        act(nodeId, action);
+      });
+      const line = el("div", null, "bx-ctl");
+      line.append(el("span", label(nodeId), "who"), button);
+      rows.push(line);
+    }
+    document.getElementById(targetId).replaceChildren(...rows);
+  }
   function renderControls() {
     const count = Object.keys(control.status).length;
     const reachable = Object.values(control.status).filter(n => !n.unreachable && !n.error).length;
@@ -713,7 +774,7 @@
     controlRows("ctl-pipeline", ["pipeline-run"]);
     controlRows("ctl-join", ["node-join"], (id, node) => canJoin(node) && !(known && ring.has(id)));
     controlRows("ctl-prep", ["agent-kill"], (id, node) => canJoin(node) && !(known && ring.has(id)));
-    controlRows("ctl-scaling", ["node-join", "node-leave"], (id, node) => canJoin(node));
+    scalingRows("ctl-scaling");
     showScaleState();
   }
 
@@ -758,6 +819,8 @@
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   // The move picked in the list or on the map, its truck, and the zone bubbles.
   let selectedMove = null;
+  // The map view before the first move was picked, so putting the pick down returns to it.
+  let viewBeforePick = null;
   let truckMarker = null;
   let truckFrame = 0;
   let zoneMarkers = [];
@@ -1089,7 +1152,7 @@
     mapView.getSource("bx-labels").setData(collection(labels));
     mapView.getSource("bx-routes").setData(collection(routeLines));
     mapView.getSource("bx-stops").setData(collection(stopPoints));
-    if (selectedMove && !mapMoveList.some(m => m.key === selectedMove)) selectedMove = null;
+    if (selectedMove && !mapMoveList.some(m => m.key === selectedMove)) { selectedMove = null; restoreView(); }
     listMoves();
     drawZones(planned, byId);
     applyPick();
@@ -1133,6 +1196,7 @@
   function pickMove(key, options = {}) {
     selectedMove = options.toggle && key === selectedMove ? null : key;
     applyPick();
+    if (!selectedMove) restoreView();
     const move = mapMoveList.find(m => m.key === selectedMove);
     const row = selectedMove && document.querySelector(`.bx-move[data-key="${CSS.escape(selectedMove)}"]`);
     if (row && !options.fly) row.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "auto" : "smooth" });
@@ -1150,6 +1214,9 @@
       const clear = buttons ? buttons.getBoundingClientRect() : { width: 0, height: 0 };
       const padding = { top: Math.max(side, Math.round(clear.height) + 12), right: Math.max(side, Math.round(clear.width) + 12),
         bottom: side, left: side };
+      if (!viewBeforePick) {
+        viewBeforePick = { center: mapView.getCenter(), zoom: mapView.getZoom(), bearing: mapView.getBearing(), pitch: mapView.getPitch() };
+      }
       let camera = mapView.cameraForBounds(bounds(move.route ? move.routePath : move.path), { padding, maxZoom: 15 });
       if (!camera) return driveTruck(move);
       mapView.once("moveend", () => driveTruck(move));
@@ -1157,6 +1224,13 @@
     } else {
       driveTruck(move);
     }
+  }
+  // Puts the map back where it was before the first move was picked, if a pick moved it.
+  function restoreView() {
+    if (!viewBeforePick || !mapView) { viewBeforePick = null; return; }
+    const view = viewBeforePick;
+    viewBeforePick = null;
+    mapView.easeTo({ ...view, duration: reducedMotion ? 0 : 700 });
   }
   function applyPick() {
     for (const button of document.querySelectorAll(".bx-move")) {
@@ -1308,6 +1382,8 @@
   let focus = "agents";
   function setFocus(name) {
     focus = FEATURES[name] ? name : "agents";
+    // Leaving the agents step puts a picked move down, so the map is back to the whole city.
+    if (focus !== "agents" && selectedMove) pickMove(null);
     const live = document.getElementById("s-live");
     live.dataset.focus = focus;
     for (const button of live.querySelectorAll("[data-feature]")) {
