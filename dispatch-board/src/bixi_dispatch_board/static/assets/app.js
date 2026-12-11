@@ -78,8 +78,9 @@
   }
   // Who chose a trade or ordered a plan: a model, shown by its short name, or the rules.
   function decider(model) {
-    const badge = el("span", model ? "AI" : "Rule", "bx-ai" + (model ? "" : " rule"));
-    badge.title = model ? `Chosen by ${String(model).split(/[:/]/).pop()}` : "Chosen by the rules";
+    const ai = Boolean(model) && model !== "rules";
+    const badge = el("span", ai ? "AI" : "Rule", "bx-ai" + (ai ? "" : " rule"));
+    badge.title = ai ? "Chosen by the model" : "Chosen by the rules";
     return badge;
   }
   function modelLabel(model) {
