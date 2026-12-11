@@ -1501,9 +1501,10 @@
     return App.scrub(text)
       .replace(/^Contract net:\s*/, "")
       .replace(/\s*\((?:hosted:|local:)?[^()]*(?:gemini|gpt|claude|qwen|glm|deepseek|llama)[^()]*\)\s*$/i, "")
-      .replace(/\.\s+\S+(?: via \S+)? chose it:\s*/, ". The model picked it because ")
-      .replace(/\b(?:in|with|at) 0 minutes? (?:until|to) (empty|full)\b/gi, "already $1")
-      .replace(/\b0 minutes? (?:until|to) (empty|full)\b/gi, "already $1");
+      .replace(/\.\s+\S+(?: via \S+)? chose it:\s*(\S)/, (_, c) => ". The model picked it because " + c.toLowerCase())
+      .replace(/\b(has|have) 0 minutes? (?:until|to) (empty|full)\b/gi, (_, v, x) => `${/^has$/i.test(v) ? "is" : "are"} already ${x}`)
+      .replace(/\bin 0 minutes? (?:until|to) (?:empty|full)\b/gi, "right now")
+      .replace(/\b(?:with|at)?\s*0 minutes? (?:until|to) (empty|full)\b/gi, "already $1");
   }
   // Who reviewed a move, in words: the model's short name, or the rules when no model answered.
   function reviewer(move) {
