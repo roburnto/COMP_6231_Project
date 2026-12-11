@@ -145,13 +145,13 @@ For the demonstration we run five nodes on three machines (Table~\ref{tab:setup}
 
 The five-minute demonstration follows the presentation's order, one feature per member, on a web console that every node serves and whose buttons start and stop that node's containers. All five nodes are in the ring before the talk, so nothing joins during it, and no node is stopped while another leaves.
 
-\textbf{Leave.} At the start, node~5 is told to leave. It streams its data to the others in about 100\,s while the next steps run.
+\textbf{Leave.} At the start, node~5 is told to leave. It streams its data to the others while the next steps run, in about 77\,s in a rehearsal on the five nodes.
 
 \textbf{Story.} A map, built from the live feed, shows the stations at risk and the agents' truck moves, each with the model's one-line reason and the trades between zones.
 
 \textbf{Sharding.} The console shows the three replicas of two stations' data for today, read from the cluster's metadata; they land on different nodes.
 
-\textbf{Horizontal scaling.} Node~5 has left or is leaving, and each of the four remaining nodes holds about 75\% of the data instead of 60\%.
+\textbf{Horizontal scaling.} Node~5 has left or is leaving, and each of the four remaining nodes holds about 70 to 85\% of the data instead of 60\%.
 
 \textbf{Replication.} The console counts the board's quorum reads and failures over the last minute, and explains why a read sees the latest write. No run has yet checked that none fail while a node leaves.
 
