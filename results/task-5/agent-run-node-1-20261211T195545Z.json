@@ -1,0 +1,93 @@
+{
+  "agent_id": "node-1",
+  "deployment": "laptops",
+  "started_at": "2026-12-11T18:02:09.017988+00:00",
+  "ended_at": "2026-12-11T19:55:45.208332+00:00",
+  "cycles": 682,
+  "cycle_ms": {
+    "p50": 695.471,
+    "p95": 1078.486,
+    "p99": 1434.295,
+    "max": 1918.128
+  },
+  "plan_ms": {
+    "p50": 298.905,
+    "p95": 471.22,
+    "p99": 592.713,
+    "max": 788.583
+  },
+  "plans": 1468,
+  "stale_plans": 6,
+  "failed_zones": 0,
+  "moves": 9003,
+  "bikes_moved": 46143,
+  "mean_drift_bikes": 0.016,
+  "takeovers": [
+    {
+      "zone": "plateau",
+      "previous_holder": "node-2",
+      "claimed_at": "2026-12-11T18:02:20.132145+00:00",
+      "seconds": 16.027
+    },
+    {
+      "zone": "southwest",
+      "previous_holder": "node-5",
+      "claimed_at": "2026-12-11T18:07:00.121234+00:00",
+      "seconds": 16.846
+    },
+    {
+      "zone": "south-shore",
+      "previous_holder": "node-4",
+      "claimed_at": "2026-12-11T18:09:10.115588+00:00",
+      "seconds": 31.185
+    },
+    {
+      "zone": "south-shore",
+      "previous_holder": "node-4",
+      "claimed_at": "2026-12-11T18:59:20.011394+00:00",
+      "seconds": 39.771
+    },
+    {
+      "zone": "sherbrooke",
+      "previous_holder": "node-5",
+      "claimed_at": "2026-12-11T19:35:19.935819+00:00",
+      "seconds": 30.172
+    }
+  ],
+  "contract_net": {
+    "calls": 523,
+    "bids": 404,
+    "bids_by_model": 238,
+    "bids_by_rules": 166,
+    "awards": 413,
+    "awards_by_model": 413,
+    "awards_by_rules": 0,
+    "traded_moves": 654,
+    "traded_bikes": 1075
+  },
+  "anomaly": {
+    "cycles": 114,
+    "suspects": 0,
+    "anomalies_by_model": 0,
+    "anomalies_by_rules": 0,
+    "cleared": 0,
+    "model_unavailable": 0,
+    "no_verdict": 0,
+    "tool_calls": 0,
+    "tool_errors": 0,
+    "model_requests": 0,
+    "model_ms": null,
+    "by_model": {},
+    "prompt_tokens": 0,
+    "completion_tokens": 0
+  },
+  "plan_review": {
+    "reviewed": 199,
+    "reused": 1135,
+    "failed": 0,
+    "invalid": 0,
+    "dropped_moves": 594,
+    "store_failures": 0,
+    "not_queued": 0
+  }
+}
