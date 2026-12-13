@@ -42,7 +42,7 @@
     Feature & Measurement & Value & Setting \\
     \midrule
     Sharding & Replicas of 4 station-days & Different keys gave different replica sets, matching \texttt{nodetool getendpoints} & Single host \\
-    Scaling & Node joins, then leaves & About 108\,s (share per node 75\% to 60\%), then 72\,s; a join took about 70\,s across devices & Single host \\
+    Scaling & Node joins, then leaves & About 108\,s (share per node 75\% to 60\%), then 72\,s; a join took about 70\,s across devices & Single host; one join also multi-device \\
     Replication & p50 write and read & \texttt{ONE} 16 and 20\,ms, \texttt{QUORUM} 17 and 22\,ms, \texttt{ALL} 18 and 23\,ms & Single host \\
     Fault tolerance & 2 nodes down & 1,117 of 2,227 \texttt{QUORUM} reads failed and the board switched to \texttt{ONE} & Single host \\
     Fault tolerance & Agent killed & Its zones taken by another agent in 28.7\,s & Single host \\
