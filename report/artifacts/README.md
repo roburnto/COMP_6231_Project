@@ -55,7 +55,7 @@ PVLDB puts figure captions below the figure and table captions above the table.
 |Preparation|Each CSV is split at line boundaries. Each row is cleaned and given a UUIDv5 ID and a duration. Trip endpoints are matched to stations by exact name, then normalized name, then nearest station within 100 m. Counts are written once per station and hour, so a rerun cannot double count|`pipeline/`|
 |Match rate|95.7% of 2026 endpoints and 90.9% of 2025 endpoints. All 23,753,414 input rows reconcile to loaded, skipped and unmatched counts|`results/task-1/trip-load-20261130T183107Z.json`|
 |Stored|1,113 stations, 5,890,271 hourly counts, 181,776 weekday-hour demand rows and 8,256,838 station-pair flows, with live status and forecasts. The per-trip table was emptied on 3 December 2026, so each node holds about 90 to 120 MiB|`results/task-1/`, `CLAUDE.md`|
-|Load time|966 s on one device with 2026 trip rows (30 Nov), and 1,307 s across the real devices, aggregates only (2 Dec)|`results/task-1/trip-load-20261130T183107Z.json`, `results/task-1/trip-load-20261202T215942Z.json`|
+|Load time|966 s on one device (30 Nov), and 1,307 s across the real devices (2 Dec), both with 2026 trip rows, which were truncated later|`results/task-1/trip-load-20261130T183107Z.json`, `results/task-1/trip-load-20261202T215942Z.json`|
 
 ## Results
 

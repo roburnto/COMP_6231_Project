@@ -6,7 +6,7 @@ Every figure here is a UML diagram kept as PlantUML source in `report/artifacts/
 
 ## What it is
 
-A live dispatch system for a city bike-share. Some stations run out of bikes and others out of free docks, and a few trucks rebalance them. The system reads every station's state from a public feed every 10 seconds, forecasts demand from two years of trips, and runs dispatch agents that plan truck moves before a station fails.
+A live dispatch system for a city bike-share. Some stations run out of bikes and others out of free docks, and a few trucks rebalance them. The system reads every station's state from a public feed every 10 seconds, forecasts demand from trips in 2025 and 2026, and runs dispatch agents that plan truck moves before a station fails.
 
 The agents are the story. Four distributed-systems features keep them running:
 
