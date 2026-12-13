@@ -1,0 +1,62 @@
+{
+  "agent_id": "node-5",
+  "deployment": "laptops",
+  "started_at": "2026-12-11T20:48:44.221062+00:00",
+  "ended_at": "2026-12-11T21:29:39.945939+00:00",
+  "cycles": 246,
+  "cycle_ms": {
+    "p50": 407.381,
+    "p95": 582.668,
+    "p99": 765.614,
+    "max": 1096.336
+  },
+  "plan_ms": {
+    "p50": 344.886,
+    "p95": 476.908,
+    "p99": 603.683,
+    "max": 715.943
+  },
+  "plans": 246,
+  "stale_plans": 0,
+  "failed_zones": 0,
+  "moves": 121,
+  "bikes_moved": 177,
+  "mean_drift_bikes": 0.013,
+  "takeovers": [],
+  "contract_net": {
+    "calls": 129,
+    "bids": 11,
+    "bids_by_model": 5,
+    "bids_by_rules": 6,
+    "awards": 65,
+    "awards_by_model": 65,
+    "awards_by_rules": 0,
+    "traded_moves": 77,
+    "traded_bikes": 122
+  },
+  "anomaly": {
+    "cycles": 41,
+    "suspects": 0,
+    "anomalies_by_model": 0,
+    "anomalies_by_rules": 0,
+    "cleared": 0,
+    "model_unavailable": 0,
+    "no_verdict": 0,
+    "tool_calls": 0,
+    "tool_errors": 0,
+    "model_requests": 0,
+    "model_ms": null,
+    "by_model": {},
+    "prompt_tokens": 0,
+    "completion_tokens": 0
+  },
+  "plan_review": {
+    "reviewed": 5,
+    "reused": 116,
+    "failed": 0,
+    "invalid": 0,
+    "dropped_moves": 0,
+    "store_failures": 0,
+    "not_queued": 0
+  }
+}

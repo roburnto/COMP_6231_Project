@@ -1,0 +1,75 @@
+{
+  "agent_id": "node-5",
+  "deployment": "laptops",
+  "started_at": "2026-12-11T20:19:59.088911+00:00",
+  "ended_at": "2026-12-11T20:48:41.823439+00:00",
+  "cycles": 173,
+  "cycle_ms": {
+    "p50": 798.149,
+    "p95": 1081.556,
+    "p99": 1210.322,
+    "max": 1539.562
+  },
+  "plan_ms": {
+    "p50": 349.854,
+    "p95": 490.701,
+    "p99": 589.525,
+    "max": 850.13
+  },
+  "plans": 344,
+  "stale_plans": 0,
+  "failed_zones": 0,
+  "moves": 1030,
+  "bikes_moved": 3647,
+  "mean_drift_bikes": 0.018,
+  "takeovers": [
+    {
+      "zone": "rosemont-villeray",
+      "previous_holder": "node-1",
+      "claimed_at": "2026-12-11T20:20:09.351729+00:00",
+      "seconds": 12.579
+    },
+    {
+      "zone": "plateau",
+      "previous_holder": "node-2",
+      "claimed_at": "2026-12-11T20:20:09.351729+00:00",
+      "seconds": 12.773
+    }
+  ],
+  "contract_net": {
+    "calls": 194,
+    "bids": 15,
+    "bids_by_model": 4,
+    "bids_by_rules": 11,
+    "awards": 113,
+    "awards_by_model": 113,
+    "awards_by_rules": 0,
+    "traded_moves": 152,
+    "traded_bikes": 286
+  },
+  "anomaly": {
+    "cycles": 29,
+    "suspects": 0,
+    "anomalies_by_model": 0,
+    "anomalies_by_rules": 0,
+    "cleared": 0,
+    "model_unavailable": 0,
+    "no_verdict": 0,
+    "tool_calls": 0,
+    "tool_errors": 0,
+    "model_requests": 0,
+    "model_ms": null,
+    "by_model": {},
+    "prompt_tokens": 0,
+    "completion_tokens": 0
+  },
+  "plan_review": {
+    "reviewed": 28,
+    "reused": 144,
+    "failed": 0,
+    "invalid": 0,
+    "dropped_moves": 0,
+    "store_failures": 0,
+    "not_queued": 0
+  }
+}
