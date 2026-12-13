@@ -523,15 +523,15 @@ The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simul
 \section{How AI was used to build this}
 
 \begin{decision}{AI coding tools inside a fixed process}
-  \item[Chosen.] Claude Code and Codex drafted most of the code, tests, docs and figures. The wording the team uses to say this is in \code{docs/ai-usage.md}.
+  \item[Chosen.] Claude Code and Codex drafted most of the code, tests, docs and figures. The wording used to say this is in \code{docs/ai-usage.md}.
   \item[Alternatives.] Write everything by hand, or let the tools ship changes on their own.
-  \item[Why not the alternatives.] Writing by hand costs time the team spent on design and testing instead. Letting the tools ship alone would leave no one accountable for what merges or runs. So the tools work inside the rules in \code{AGENTS.md}:
+  \item[Why not the alternatives.] Writing by hand costs time that went to design and testing instead. Letting the tools ship alone would leave no one accountable for what merges or runs. So the tools work inside the rules in \code{AGENTS.md}:
     \begin{itemize}[itemsep=0.1em]
       \item No commit or push unless asked, no secrets, and no workflow runs.
       \item A plan request gets a plan only. Nothing is built until a person says build.
       \item The session that builds a change never approves it. A separate Reviewer checks every claim against code or data and renders every figure.
       \item Since 30 November every change went branch, pull request, and from 2 December (pull request 12) each one also linked an issue. Of the 65 pull requests merged in all as of pull request 119 on 3 December, 64 were merged from Roberto's account and 1 from a teammate's. None came from a bot account, and merging is Roberto's to do.
-      \item Nothing changes on the real machines without a go-ahead Roberto types himself.
+      \item Nothing changes on the real machines without a go-ahead typed by the project owner.
     \end{itemize}
   \item[People's decisions.] Recorded with name and date in \code{CLAUDE.md}: keeping only aggregates on the ring, starting with all five nodes and having node 5 leave live, and the device layout.
   \item[Limits.] The Reviewer rule dates from 3 December, and pull requests 102 and 105 merged with their review still pending. Before 28 November, 38 commits went to \code{main} without a pull request.
