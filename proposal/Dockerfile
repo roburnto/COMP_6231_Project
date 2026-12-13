@@ -3,6 +3,7 @@ FROM debian:12.11-slim
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends \
         latexmk \
+        lmodern \
         texlive-latex-base \
         texlive-latex-recommended \
         texlive-latex-extra \
