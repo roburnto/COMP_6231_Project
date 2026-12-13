@@ -116,7 +116,7 @@ The demo is on 14 December 2026. The presentation and demo are 5 minutes each. T
 3. 0:15 to 0:50, the agents: the map with the stations at risk, the agents' truck moves and one move's AI reason.
 4. 0:50 to 1:40, sharding: two station-days land on different sets of 3 nodes.
 5. 1:40 to 2:10, horizontal scaling: node 5 has left or is leaving, and every other share grows.
-6. 2:10 to 2:50, replication: `QUORUM` reads and their failures, counted live while node 5 left, with why a read sees the latest write. In all four of the 2026-12-11 rehearsal leaves, node 1's board counted 0 failed `QUORUM` reads.
+6. 2:10 to 2:50, replication: `QUORUM` reads and their failures, counted live while node 5 left, with why a read sees the latest write. In the 2026-12-11 rehearsal leaves, node 1's board counted 0 failed `QUORUM` reads (no log is committed).
 7. 2:50 to 4:30, fault tolerance: stop one node, node 3 first because it takes 25 to 35 s to stop, during which that node's own buttons and every other stop wait while starts and agent buttons stay available, and the board keeps updating at `QUORUM`. With that one node down, kill an agent container, and another claims its zones in about 30 s. Claims need `QUORUM`, so this comes before the second stop. Stop a second node (node 2) and some `QUORUM` queries fail, so the board switches to `ONE` and marks its data as possibly stale, and new plans are marked `ONE`. Restart the second node, then the first, then the agent, and confirm the station updates written during the outage are present. The stops wait until the leave has finished.
 8. 4:30 to 5:00: recap on the same screen.
 
@@ -195,7 +195,7 @@ Checked on 2026-11-09 against the live feeds and the full 2026 archive. The sche
 ### Next Steps
 
 1. Update the registration sheet (add Ray, dataset size 4.7 GB), and mention Cassandra to the TAs, since it is not on their list.
-2. GBFS recording is paused, with about 57 hours recorded between 9 and 13 November. Resume it if a full week is needed.
+2. GBFS recording is stopped, with 206 files (335 MB) and about 110 hours recorded on 12 days between 9 November and 11 December, counted on 13 December on the PC. Resume it if more is needed.
 3. Choose who takes each task below. None are assigned yet.
 4. Build the foundational layer first: Task 1's arrondissement and station-pair flows, Task 2's live writer, and Task 3's forecasting. The board, the agents and the multi-device work build on it.
 5. Integrate on the real three-device cluster (PC, laptop and Proxmox server) over your own router, and confirm the data fits on each device.
