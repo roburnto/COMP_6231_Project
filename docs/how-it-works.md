@@ -164,13 +164,14 @@ Not yet run on the real multi-device cluster: the agents' newest features (chain
 
 The demo on 14 December runs five nodes on three machines, joined by a private overlay network. Nodes 1, 2 and 5 run in Docker Desktop on one PC, node 3 in a VM on a home server, and node 4 in Docker on a laptop at school. Node 1 is the seed and runs the compute head. Node 5 offers Join and Leave because it is started with `CONTROL_ALLOW_LEAVE=true`. All five are in the ring before the talk, so nothing joins during it, and node 5 leaves live.
 
-The demo console at `/demo` has five buttons: the agents, sharding, horizontal scaling, replication and fault tolerance. The leave runs under everything else, so it starts first.
+The words for each step, and for the talk and the questions, are in `docs/presenting.md`. The demo console at `/demo` has five buttons: the agents, sharding, horizontal scaling, replication and fault tolerance. The leave runs under everything else, so it starts first.
 
 |Time|Step|What happens|
 |-|-|-|
 |0:00|Leave|Press node 5's switch, then press it again within 5 s to confirm. It reads Leaving, then Left the ring, finishing, then Out of ring. It streams its data out in about 80 s in three rehearsals on the five nodes, and node 5 is out of the ring after about 50 s|
-|0:15|The agents|The map, truck moves and one move's reason|
-|0:50|Sharding|Two station-days land on two different sets of 3 nodes|
+|0:15|The agents|The map, the truck moves and the trades between zones|
+|0:35|The model|The plan review, a reason beside each move, and who chose each trade|
+|0:53|Sharding|Two station-days land on two different sets of 3 nodes|
 |1:40|Horizontal scaling|Node 5 has left or is leaving, and the other shares grow from 60% to about 70 to 85% each|
 |2:10|Replication|Quorum reads and failures counted over the last minute, and why a read sees the latest write|
 |2:50|Fault tolerance|Stop node 3, kill an agent, stop node 2, then restart in reverse|
@@ -184,6 +185,7 @@ Node control refuses a stop while a node joins or leaves, a leave unless every n
 |-|-|
 |Tasks, decisions, measurements|`CLAUDE.md`|
 |How AI is used and what to say|`docs/ai-usage.md`|
+|The talk, demo and question scripts|`docs/presenting.md`|
 |Reasoning, alternatives and evidence|`report/design-decisions/design-decisions.tex`|
 |Running things|`README.md`|
 |Tables|`cassandra/schema.cql`|
