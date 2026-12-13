@@ -9,7 +9,7 @@
 
 \begin{document}
 
-\title{Keeping BIXI Moving: Dispatch Agents on a Sharded, Replicated Store}
+\title{Keeping BIXI Moving:\\ Dispatch Agents on a Sharded, Replicated Store}
 \subtitle{COMP 6231 Final Report, Team 7}
 
 \author{Abdullah Itani}
@@ -17,18 +17,18 @@
 \author{Roberto Rodriguez}
 \author{Carlo Aldabi}
 \affiliation{%
-  \institution{COMP 6231, Team 7}
-  \country{Canada}
+  \institution{COMP 6231, Fall 2026}
 }
 
 \begin{abstract}
 During a rush hour, bike-share stations run out of bikes or of free docks faster than crews can react. This report presents a system in which a group of software agents watches every station of BIXI Montr\'eal, forecasts which ones will fail next, and plans truck moves to prevent it. The agents have no coordinator. They share their memory, their plans and their claims on work through Apache Cassandra, so the store under them carries the whole system. The design shows four distributed-systems features. Data is sharded across the nodes by consistent hashing; the cluster scales horizontally by adding or removing identical nodes while it runs; every row is replicated three times and read and written at quorum, so a read always sees the latest write; and the system tolerates the loss of nodes and of agents, falling back to weaker consistency only when it must and saying so. The system is built from containers, runs the same on any number of nodes, and is deployed for the demonstration on five nodes across a desktop PC, a laptop and a virtual machine on a home server, joined by a private overlay network. It ingests 4.66\,GB of trip history and a live feed polled every 10\,seconds.
 \end{abstract}
 
-\maketitle
-
-% Page numbers only, no running headers.
+% Page numbers only, no running headers, also on the first page.
 \pagestyle{plain}
+
+\maketitle
+\thispagestyle{plain}
 
 \section{Introduction}
 
