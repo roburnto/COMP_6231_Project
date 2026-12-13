@@ -5,23 +5,11 @@
 
 \usepackage{tabularx}
 
-% Paper details for the PVLDB block. This is a course report, not a PVLDB publication, so the volume details stay as the template's placeholders.
-\newcommand\vldbdoi{XX.XX/XXX.XX}
-\newcommand\vldbpages{XXX-XXX}
-\newcommand\vldbvolume{14}
-\newcommand\vldbissue{1}
-\newcommand\vldbyear{2026}
-\newcommand\vldbauthors{\authors}
-\newcommand\vldbtitle{\shorttitle}
-% The public repository with the code, the cluster definition and the results.
-\newcommand\vldbavailabilityurl{https://github.com/roburnto/COMP_6231_Project}
-\newcommand\vldbpagestyle{plain}
-
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 
 \begin{document}
 
-\title{Keeping BIXI Moving: Dispatch Agents on a Sharded, Replicated Store}
+\title{Keeping BIXI Moving:\\ Dispatch Agents on a Sharded, Replicated Store}
 \subtitle{COMP 6231 Final Report, Team 7}
 
 \author{Abdullah Itani}
@@ -29,47 +17,28 @@
 \author{Roberto Rodriguez}
 \author{Carlo Aldabi}
 \affiliation{%
-  \institution{COMP 6231, Team 7}
+  \institution{Concordia University}
+  \city{Montr\'eal}
   \country{Canada}
 }
 
 \begin{abstract}
-During a rush hour, bike-share stations run out of bikes or of free docks faster than crews can react. We present a system in which a group of software agents watches every station of BIXI Montr\'eal, forecasts which ones will fail next, and plans truck moves to prevent it. The agents have no coordinator. They share their memory, their plans and their claims on work through Apache Cassandra, so the store under them carries the whole system. The design shows four distributed-systems features. Data is sharded across the nodes by consistent hashing; the cluster scales horizontally by adding or removing identical nodes while it runs; every row is replicated three times and read and written at quorum, so a read always sees the latest write; and the system tolerates the loss of nodes and of agents, falling back to weaker consistency only when it must and saying so. The system is built from containers, runs the same on any number of nodes, and is deployed for the demonstration on five nodes across a desktop PC, a laptop and a virtual machine on a home server, joined by a private overlay network. It ingests 4.66\,GB of trip history and a live feed polled every 10\,seconds.
+During a rush hour, bike-share stations run out of bikes or of free docks faster than crews can react. This report presents a system in which a group of software agents watches every station of BIXI Montr\'eal, forecasts which ones will fail next, and plans truck moves to prevent it. The agents have no coordinator. They share their memory, their plans and their claims on work through Apache Cassandra, so the store under them carries the whole system. The design shows four distributed-systems features. Data is sharded across the nodes by consistent hashing; the cluster scales horizontally by adding or removing identical nodes while it runs; every row is replicated three times and read and written at quorum, so a read always sees the latest write; and the system tolerates the loss of nodes and of agents, falling back to weaker consistency only when it must and saying so. The system is built from containers, runs the same on any number of nodes, and is deployed for the demonstration on five nodes across a desktop PC, a laptop and a virtual machine on a home server, joined by a private overlay network. It ingests 4.66\,GB of trip history and a live feed polled every 10\,seconds. On 20 replayed windows of real trips, the agents cut failed trips by 4\% to 13\% against doing nothing, and by 5\% to 14\% when they also lend trucks between zones, about as much as a greedy rule (2\% to 14\%).
 \end{abstract}
 
+% Page numbers only, no running headers, also on the first page.
+\pagestyle{plain}
+
 \maketitle
-
-%%% VLDB block start %%%
-\pagestyle{\vldbpagestyle}
-\begingroup\small\noindent\raggedright\textbf{PVLDB Reference Format:}\\
-\vldbauthors. \vldbtitle. PVLDB, \vldbvolume(\vldbissue): \vldbpages, \vldbyear.\\
-\href{https://doi.org/\vldbdoi}{doi:\vldbdoi}
-\endgroup
-\begingroup
-\renewcommand\thefootnote{}\footnote{\noindent
-This work is licensed under the Creative Commons BY-NC-ND 4.0 International License. Visit \url{https://creativecommons.org/licenses/by-nc-nd/4.0/} to view a copy of this license. For any use beyond those covered by this license, obtain permission by emailing \href{mailto:info@vldb.org}{info@vldb.org}. Copyright is held by the owner/author(s). Publication rights licensed to the VLDB Endowment. \\
-\raggedright Proceedings of the VLDB Endowment, Vol. \vldbvolume, No. \vldbissue\ %
-ISSN 2150-8097. \\
-\href{https://doi.org/\vldbdoi}{doi:\vldbdoi} \\
-}\addtocounter{footnote}{-1}\endgroup
-%%% VLDB block end %%%
-
-%%% VLDB block start %%%
-\ifdefempty{\vldbavailabilityurl}{}{
-\vspace{.3cm}
-\begingroup\small\noindent\raggedright\textbf{PVLDB Artifact Availability:}\\
-The source code, data, and/or other artifacts have been made available at \url{\vldbavailabilityurl}.
-\endgroup
-}
-%%% VLDB block end %%%
+\thispagestyle{plain}
 
 \section{Introduction}
 
 On a weekday morning, BIXI Montr\'eal riders empty the stations in residential areas and fill the ones downtown, so some of its 1,100 stations have no bike to rent and others no dock to return one. Crews rebalance with a few trucks, so they need to know which stations will fail next, not only which have failed.
 
-Our system answers that continuously. It reads every station's live state from the public feed~\cite{bixi-gbfs}, forecasts demand from trip history for 2025 and 2026~\cite{bixi-open-data}, and runs dispatch agents that split the city into zones, plan truck moves, and trade moves between zones. A dispatch agent is an autonomous program, one per node, not a language model: it plans with a min-cost-flow solver. A hosted language model only advises it: it reviews each plan by keeping, dropping or reordering its moves, picks the winner of each trade, sizes offers, chooses lenders, sets how early a zone acts on an event, and investigates suspect stations, each time with a reason, but planning never waits on it, and every model step has a rule fallback.
+The system answers that continuously. It reads every station's live state from the public feed~\cite{bixi-gbfs}, forecasts demand from trip history for 2025 and 2026~\cite{bixi-open-data}, and runs dispatch agents that split the city into zones, plan truck moves, and trade moves between zones. A dispatch agent is an autonomous program, one per node, not a language model: it plans with a min-cost-flow solver. A hosted language model only advises it, for example by picking the winner of each trade, but planning never waits on it, and every model step has a rule fallback.
 
-The agents are the application. They have no coordinator: their memory, plans and claims on work all live in a distributed store, and that store is the subject of this report. It shows four distributed-systems features, one per team member: \textbf{sharding} by consistent hashing~\cite{stoica2001chord}; \textbf{horizontal scaling}, by adding or removing identical nodes while the system runs; \textbf{replication} with quorum reads and writes, so a read sees the latest write~\cite{gifford1979quorum}; and \textbf{fault tolerance}, surviving the loss of nodes and agents and saying so when data may be stale. Section~\ref{sec:system} describes the design for any number of nodes and then our deployment, and Section~\ref{sec:demo} the demonstration.
+The agents are the application. They have no coordinator: their memory, plans and claims on work all live in a distributed store, and that store is the subject of this report. It shows four distributed-systems features, one per team member: \textbf{sharding} by consistent hashing~\cite{stoica2001chord}; \textbf{horizontal scaling}, by adding or removing identical nodes while the system runs; \textbf{replication} with quorum reads and writes, so a read sees the latest write~\cite{gifford1979quorum}; and \textbf{fault tolerance}, surviving the loss of nodes and agents and saying so when data may be stale. Section~\ref{sec:system} describes the design for any number of nodes and then the deployment used for the demonstration, and Section~\ref{sec:demo} the demonstration.
 
 \section{System}
 \label{sec:system}
@@ -80,7 +49,7 @@ The system is a set of identical nodes (Figure~\ref{fig:deployment}). Each runs 
 
 \begin{figure*}
   \centering
-  \includegraphics[width=0.72\textwidth]{build/diagrams/deployment.pdf}
+  \includegraphics[width=0.70\textwidth]{build/diagrams/deployment.pdf}
   \caption{UML deployment diagram. Each host runs a container engine, directly or in a VM, with identical cluster nodes joined by an overlay network.}
   \Description{Deployment diagram: a host with a container engine, optionally inside a VM, running cluster nodes made of a collector, Cassandra, a Ray worker, a dispatch agent, a board and an overlay sidecar, linked to other hosts, the GBFS feeds and a hosted model API.}
   \label{fig:deployment}
@@ -112,7 +81,7 @@ Scaling out means starting one more copy of the node definition. The new Cassand
 
 \subsection{Replication and Consistency}
 
-Every row has three replicas and is written and read at \texttt{QUORUM}: a write succeeds once 2 replicas acknowledge it (Figure~\ref{fig:write}), and a read asks 2 and returns the newest. Since $2 + 2 > 3$, every quorum read overlaps the last quorum write~\cite{gifford1979quorum}, so all agents see the same plans and claims. A replica that missed a write gets it later from a stored hint, or from read repair when a read finds two replicas disagreeing.
+Every row has three replicas and is written and read at \texttt{QUORUM}: a write succeeds once 2 replicas acknowledge it (Figure~\ref{fig:write}), and a read asks 2 and returns the newest. Since $2 + 2 > 3$, every quorum read overlaps the last quorum write~\cite{gifford1979quorum}, so all agents see the same plans and claims. A replica that missed a write gets it later from a stored hint, or from read repair when a read finds replicas disagreeing.
 
 \begin{figure}
   \centering
@@ -126,7 +95,7 @@ On this shared memory the agents coordinate in two ways. Leases on zones, suspec
 
 \subsection{Fault Tolerance}
 
-Figure~\ref{fig:faults} shows how readers and leases react. With one replica of three down, \texttt{QUORUM} still succeeds and nothing visible changes. With two down, some quorum reads fail, so the board and agents read at \texttt{ONE}, mark their output as possibly stale, and stop trading, since stale state could promise the same bikes twice. Leases favour safety: without a quorum nobody can claim, so a zone may go unplanned for a while but is never planned twice. When nodes return, hints and repair bring them up to date and readers go back to \texttt{QUORUM}. A dead agent's leases expire after 30\,s and others take its zones; a dead collector is replaced by a standby that resumes after the last stored snapshot; Ray retries a dead worker's tasks. Every model call has a timeout, a schema check, a token budget, daily cost caps and a breaker, and on failure the solver's plan and the nearest bid stand.
+Figure~\ref{fig:faults} shows how readers and leases react. With one replica of three down, \texttt{QUORUM} still succeeds and nothing visible changes. With two down, some quorum reads fail, so the board and agents read at \texttt{ONE}, mark their output as possibly stale, and stop trading, since stale state could promise the same bikes twice. Leases favour safety: without a quorum nobody can claim, so a zone may go unplanned for a while but is never planned twice. When nodes return, hints and repair bring them up to date and readers go back to \texttt{QUORUM}. A dead agent's leases expire after 30\,s and others take its zones; a dead collector is replaced by a standby that resumes after the last stored snapshot; Ray retries a dead worker's tasks. Every model call has a timeout, a schema check, a token budget, daily cost caps and a breaker, and on failure the solver's plan and nearest bid stand.
 
 \begin{figure}
   \centering
@@ -136,13 +105,13 @@ Figure~\ref{fig:faults} shows how readers and leases react. With one replica of 
   \label{fig:faults}
 \end{figure}
 
-\subsection{Our Deployment}
+\subsection{Deployment}
 
-For the demonstration we run five nodes on three machines (Table~\ref{tab:setup}), covering both containers and virtual machines: three in Docker Desktop on a desktop PC, one in Docker on a laptop, and one in Docker inside a VM on a Proxmox server. Since the machines are on different networks, each node joins a private overlay network through its own sidecar and gets its own address. Node 1 also runs the Ray head. The model is Gemini 3.5 Flash Lite through OpenRouter, the fastest of five we compared. The trip aggregates are loaded in advance, so each node holds about 90 to 120\,MiB.
+For the demonstration, five nodes run on three machines (Table~\ref{tab:setup}), covering both containers and virtual machines: three in Docker Desktop on a desktop PC, one in Docker on a laptop, and one in Docker inside a VM on a Proxmox server. Since the machines are on different networks, each node joins a private overlay network through its own sidecar and gets its own address. Node 1 also runs the Ray head. The model is Gemini 3.5 Flash Lite through OpenRouter, the fastest of five models compared. The trip aggregates are loaded in advance, so each node holds about 90 to 120\,MiB. The source code, the cluster definition and the results are available at \url{https://github.com/roburnto/COMP_6231_Project}.
 
 \subsection{Results and Limits}
 
-Table~\ref{tab:features} gives the measurements behind each feature, mostly from the single-host environment. Table~\ref{tab:replay} scores the application on 20 replayed windows of real 2026 trips on a separate four-node evaluation cluster. Against doing nothing, the dispatch agents had 4.1\% fewer failed trips on five August mornings, 13.3\% on five afternoons and 11.3\% on ten fireworks nights. That is not clearly different from a greedy rule (paired 95\% intervals include zero), and both the greedy rule and an emulation of BIXI's own priority rule leave fewer empty station-minutes. Lending trucks between zones, decided by rules, cut failed trips further than the agents alone in every group, though not clearly on afternoons. The model ran without failure, but its effect was too small to measure, and a cost cap cut the later model windows to rules. Starting bike counts come from a November snapshot, so the replay drifts. The Ray head has no failover, but only batch jobs depend on it.
+Table~\ref{tab:features} gives the measurements behind each feature, mostly from the single-host environment. Table~\ref{tab:replay} scores the application by replaying windows of recorded 2026 trips on a separate four-node evaluation cluster, from a fixed starting bike count per station. A trip fails when a rental finds an empty station or a return finds a full one. Each policy is replayed on 5 mornings, 5 afternoons and 10 evening windows, eight with fireworks and two ordinary Thursdays. The policies are a greedy rule that serves the emptiest and fullest stations first, an emulation of BIXI's own priority rule, the dispatch agents, and the agents with truck loans, where a zone whose trucks leave stations at risk unserved borrows one truck for the rest of the hour from a nearby zone that is clearly less short. Against doing nothing, the dispatch agents had 4.1\% fewer failed trips on five August mornings, 13.3\% on five afternoons and 11.3\% on ten evening windows. That is not clearly different from a greedy rule (paired 95\% intervals include zero), and both the greedy rule and an emulation of BIXI's own priority rule leave fewer empty station-minutes. Lending trucks between zones, decided by rules, cut failed trips further than the agents alone in every group, though not clearly on afternoons. The model ran without failure, but its effect was too small to measure, and a cost cap cut the later model windows to rules. Starting bike counts come from a November snapshot, so the replay drifts. The Ray head has no failover, but only batch jobs depend on it.
 
 Dispatch agents with no coordinator need a shared memory that is never lost and always answers. Consistent hashing spreads the data and the agents' work, identical nodes let the cluster grow and shrink while running, quorums keep every agent's view current, and leases, hints and a visible fallback to weaker consistency carry the system through failures.
 
@@ -157,11 +126,11 @@ The five-minute demonstration follows the presentation's order, one feature per 
 
 \textbf{Sharding.} The console shows the three replicas of two stations' data for today, read from the cluster's metadata. They land on different nodes.
 
-\textbf{Horizontal scaling.} Node~5 has left or is leaving, and each of the four remaining nodes holds a larger share of the data than before.
+\textbf{Horizontal scaling.} Node~5 has left or is leaving, and each of the four remaining nodes holds a larger share of the data.
 
-\textbf{Replication.} The console counts the board's quorum reads and failures while the node leaves, and explains why a read sees the latest write. In our rehearsal leaves, the board counted no failed quorum reads.
+\textbf{Replication.} The console counts the board's quorum reads and failures while the node leaves, and explains why a read sees the latest write. In the rehearsal leaves, the board counted no failed quorum reads.
 
-\textbf{Fault tolerance.} Once the leave is over, we stop one node, and the board stays at \texttt{QUORUM}. With that node down, we kill one dispatch agent, and another takes over its zones within one lease period. We then stop a second node. Some quorum reads now fail, so the board and the agents fall back to \texttt{ONE} and mark their data as possibly stale. We restart the nodes and the agent in reverse order, the board returns to \texttt{QUORUM}, and the updates written during the outage are present.
+\textbf{Fault tolerance.} Once the leave is over, one node is stopped, and the board stays at \texttt{QUORUM}. With that node down, one dispatch agent is killed, and another takes over its zones within one lease period. A second node is then stopped. Some quorum reads now fail, so the board and the agents fall back to \texttt{ONE} and mark their data as possibly stale. The nodes and the agent are restarted in reverse order, the board returns to \texttt{QUORUM}, and the updates written during the outage are present.
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}

@@ -30,14 +30,14 @@
 
 \title{Keeping BIXI Moving: Design Decisions}
 \author{COMP 6231, Team 7: Abdullah Itani, Mohamed Sanoko, Roberto Rodriguez, Carlo Aldabi}
-\date{5 December 2026}
+\date{13 December 2026}
 
 \begin{document}
 
 \maketitle
 
 \begin{abstract}
-The core of the project is a distributed data system built on four features: sharding, horizontal scaling, replication and fault tolerance. The other major part, integral to it, explores running dispatch agents, advised by AI, at scale on that framework: a set of dispatch agents that run on the system as its main workload. They are sharded over the nodes, they coordinate only through replicated tables, and they call a language model inside fixed guardrails. The presentation explains what the system does, and this document holds the reasoning behind it. For each major decision it states what we chose, the alternative and why we did not take it, what backs the choice, and what is not proven yet. Section~\ref{sec:shows} gives the results in brief. The decisions are grouped by the agents and by the four features, in that order. They are followed by the foundations of the BIXI replay and the demand forecast, the final evaluation over 20 replayed windows, and how AI tools were used to build the project. Figure 2 is drawn here, and the other figures are the report's UML diagrams.
+The core of the project is a distributed data system built on four features: sharding, horizontal scaling, replication and fault tolerance. The other major part, integral to it, explores running dispatch agents, advised by AI, at scale on that framework: a set of dispatch agents that run on the system as its main workload. They are sharded over the nodes, they coordinate only through replicated tables, and they call a language model inside fixed guardrails. The presentation explains what the system does, and this document holds the reasoning behind it. For each major decision it states what was chosen, the alternative and why it was not taken, what backs the choice, and what is not proven yet. Section~\ref{sec:shows} gives the results in brief. The decisions are grouped by the agents and by the four features, in that order. They are followed by the foundations of the BIXI replay and the demand forecast, the final evaluation over 20 replayed windows, and how AI tools were used to build the project. Figure 2 is drawn here, and the other figures are the report's UML diagrams.
 \end{abstract}
 
 \section{What the project shows}
@@ -226,6 +226,13 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
   \item[Not proven yet.] That no \code{QUORUM} read fails while node 5 leaves.
 \end{decision}
 
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.62\textwidth, height=0.72\textheight, keepaspectratio]{fault-tolerance}
+  \caption{A reader moves between \code{QUORUM} and \code{ONE}, and a lease between free and held.}
+  \label{fig:fault}
+\end{figure}
+
 \section{Fault tolerance}
 \label{sec:fault}
 
@@ -260,13 +267,6 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
   \item[Not proven yet.] The breaker under real model failures, since no call failed. The live five-node ring has not saved its own call metrics yet.
 \end{decision}
 
-\begin{figure}[!htbp]
-  \centering
-  \includegraphics[width=0.62\textwidth, height=0.72\textheight, keepaspectratio]{fault-tolerance}
-  \caption{A reader moves between \code{QUORUM} and \code{ONE}, and a lease between free and held.}
-  \label{fig:fault}
-\end{figure}
-
 \begin{decision}{Ray's head stays pinned}
   \item[Chosen.] Ray runs only the batch jobs (loading and training), and its head stays on node 1 with no election.
   \item[Alternative.] Elect a new Ray head when it fails.
@@ -291,8 +291,8 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
       \item Ten nights, 19:00 to 23:59: the eight fireworks nights at La Ronde from 2 July to 6 August, and the same two Thursdays.
     \end{itemize}
   \item[Alternative.] Generate synthetic demand, or replay one morning only, as the first run did.
-  \item[Why not the alternative.] Synthetic demand reflects our own assumptions, so a policy tuned to it can look good for the wrong reason. Real trips carry the real rush-hour and event patterns. One morning cannot show whether a difference holds, and ordinary mornings are where a simple rule should do best, so the event windows test the agents where the forecast is most likely to be wrong.
-  \item[Assumptions, not sourced.] Each zone has 2 trucks of 20 bikes and plans every 10 minutes. A truck may chain up to 3 moves in a route of at most 60 minutes. Each move takes 10 minutes of handling, plus the straight-line distance at 20\,km/h. A station is at risk below 3 bikes or 3 docks. These are our estimates, not BIXI's figures.
+  \item[Why not the alternative.] Synthetic demand reflects the modelling assumptions, so a policy tuned to it can look good for the wrong reason. Real trips carry the real rush-hour and event patterns. One morning cannot show whether a difference holds, and ordinary mornings are where a simple rule should do best, so the event windows test the agents where the forecast is most likely to be wrong.
+  \item[Assumptions, not sourced.] Each zone has 2 trucks of 20 bikes and plans every 10 minutes. A truck may chain up to 3 moves in a route of at most 60 minutes. Each move takes 10 minutes of handling, plus the straight-line distance at 20\,km/h. A station is at risk below 3 bikes or 3 docks. These are estimates, not BIXI's figures.
   \item[Limits.] Trips do not record starting counts or BIXI's own truck moves, so every station starts from a snapshot recorded on 11 November and counts drift. Section~\ref{sec:replay-scoring} lists the other simplifications.
   \item[Evidence.] Measured, in Table~\ref{tab:replay}, from the summaries \sref{results/task-5/replay-summary-mornings-20261204T180921Z.json} and its two siblings for the other groups, added by pull request 121. Each summary gives paired 95\% intervals over days. The four policies that an earlier run of the same windows also had gave exactly the same totals, so the replay repeats (pull request 121's description; the earlier files are at commit \code{70f116a}).
 \end{decision}
@@ -345,6 +345,7 @@ So, without the model, the agents are not distinguishable from a greedy rule on 
 \subsection{How the replay scores a policy}
 \label{sec:replay-scoring}
 
+\looseness=-1
 The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simulator.py}) runs each policy on its own copy of the same window, so the only difference between the policies' results is the policy.
 
 \begin{enumerate}[itemsep=0.2em]
@@ -384,6 +385,33 @@ The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simul
   \item[Why not the alternative.] Restricting it to moves and bids that already passed the solver's and the protocol's checks means it cannot create an impossible move. Its intended value is weighing context and explaining a choice in words.
   \item[Evidence.] Measured in the final evaluation, over 3 mornings (Table~\ref{tab:model-roles}): reviewing plans left 1.1\% fewer empty-station minutes (still more than greedy or BIXI priority), 444 more full-station minutes (3.9\%) and 5 more failed trips than the solver alone, and picking trades 3 fewer failed trips. Truck loans decided by the rules had 101 fewer, and greedy and BIXI priority left fewer empty minutes than either. Neither model role is a measurable change from 3 windows.
 \end{decision}
+
+\begin{table}[!htbp]
+  \centering
+  \caption[Every policy on the 3 model mornings]{Every policy on the 3 model mornings (20, 26 and 27 August): totals over the windows, one run each. The first six rows use no model. From \sref{results/task-5/replay-score-20261204T184659Z.json}, \sref{results/task-5/replay-score-20261204T192444Z.json} and \sref{results/task-5/replay-score-20261204T200106Z.json}; the three baselines come from the run without the model on the same mornings (\sref{results/task-5/replay-score-20261204T180217Z.json}, \sref{results/task-5/replay-score-20261204T180253Z.json}, \sref{results/task-5/replay-score-20261204T180310Z.json}), where the agents' two rows gave exactly these totals. Trades are moves awarded between zones that got a truck.}
+  \label{tab:model-roles}
+  \small
+  \begin{tabular}{lrrrr}
+    \toprule
+    Policy & Empty station-min & Full station-min & Failed trips & Trades \\
+    \midrule
+    Doing nothing & 107,572 & 13,103 & 8,994 & 0 \\
+    Greedy & 92,091 & 12,085 & 8,780 & 0 \\
+    BIXI priority & 97,439 & 12,400 & 8,865 & 0 \\
+    Agents & 99,773 & 11,356 & 8,607 & 146 \\
+    Agents, truck loans & 99,557 & 11,344 & 8,506 & 166 \\
+    Agents, bid hold-back & 99,743 & 11,706 & 8,673 & 138 \\
+    \midrule
+    Model reviews plans & 98,651 & 11,800 & 8,612 & 170 \\
+    Model picks trades & 99,159 & 11,326 & 8,604 & 135 \\
+    Model orchestrates zones & 99,792 & 11,377 & 8,609 & 145 \\
+    Model picks lenders & 99,454 & 11,344 & 8,581 & 136 \\
+    Model picks trades, hold-back bids & 99,374 & 11,642 & 8,627 & 130 \\
+    Model on both sides of trades & 99,251 & 11,411 & 8,584 & 115 \\
+    Live, every model role & 98,278 & 11,303 & 8,524 & 118 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 \begin{decision}{A hosted model: Gemini 3.5 Flash Lite}
   \item[Chosen.] Gemini 3.5 Flash Lite through OpenRouter, tried before any local model.
@@ -469,33 +497,6 @@ The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simul
   \item[24 May.] The cap was reached during the fourth model window, the Grand Prix afternoon (\sref{results/task-5/replay-score-20261204T202525Z.json}, with the baselines from \sref{results/task-5/replay-score-20261204T180332Z.json}). By their stored decisions and counters, the policies that review plans, pick trades, pick trades with hold-back bids, orchestrate zones and pick lenders still got model answers there, while the live policy ran on rules and the model set only 57 of 599 awards in the two-sided policy. Of the policies with answers, orchestrating zones did best on failed trips, 21 fewer than the agents' 1,050, and reviewing plans worst, 16 more. Without the model, truck loans decided by the rules had 34 fewer, the live policy running on rules after the cap 41 fewer, and the greedy rule 94 fewer (956), all better than any policy with model answers, and bid hold-back, at 1,046, beat two of them. BIXI priority, at 1,029, tied the best of them. The two-sided policy, with only partial answers, had 34 more. On empty minutes, greedy (23,403) and BIXI priority (25,287) left far fewer than any policy with model answers (best 28,143, orchestrating zones), and greedy also left fewer full minutes (1,856 against 2,154).
 \end{decision}
 
-\begin{table}[!htbp]
-  \centering
-  \caption[Every policy on the 3 model mornings]{Every policy on the 3 model mornings (20, 26 and 27 August): totals over the windows, one run each. The first six rows use no model. From \sref{results/task-5/replay-score-20261204T184659Z.json}, \sref{results/task-5/replay-score-20261204T192444Z.json} and \sref{results/task-5/replay-score-20261204T200106Z.json}; the three baselines come from the run without the model on the same mornings (\sref{results/task-5/replay-score-20261204T180217Z.json}, \sref{results/task-5/replay-score-20261204T180253Z.json}, \sref{results/task-5/replay-score-20261204T180310Z.json}), where the agents' two rows gave exactly these totals. Trades are moves awarded between zones that got a truck.}
-  \label{tab:model-roles}
-  \small
-  \begin{tabular}{lrrrr}
-    \toprule
-    Policy & Empty station-min & Full station-min & Failed trips & Trades \\
-    \midrule
-    Doing nothing & 107,572 & 13,103 & 8,994 & 0 \\
-    Greedy & 92,091 & 12,085 & 8,780 & 0 \\
-    BIXI priority & 97,439 & 12,400 & 8,865 & 0 \\
-    Agents & 99,773 & 11,356 & 8,607 & 146 \\
-    Agents, truck loans & 99,557 & 11,344 & 8,506 & 166 \\
-    Agents, bid hold-back & 99,743 & 11,706 & 8,673 & 138 \\
-    \midrule
-    Model reviews plans & 98,651 & 11,800 & 8,612 & 170 \\
-    Model picks trades & 99,159 & 11,326 & 8,604 & 135 \\
-    Model orchestrates zones & 99,792 & 11,377 & 8,609 & 145 \\
-    Model picks lenders & 99,454 & 11,344 & 8,581 & 136 \\
-    Model picks trades, hold-back bids & 99,374 & 11,642 & 8,627 & 130 \\
-    Model on both sides of trades & 99,251 & 11,411 & 8,584 & 115 \\
-    Live, every model role & 98,278 & 11,303 & 8,524 & 118 \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
 \begin{decision}{Events and surges are zone anomalies}
   \item[Chosen.] A zone has an anomaly when a listed event is under way nearby, from an hour before it to an hour after, or when at least 3 of its stations are 5 or more bikes off the forecast over 10 minutes, a demand surge (\sref{dispatch-agents/src/bixi_dispatch_agents/services/zone_alerts.py}). Stations a truck touched in the last 70 minutes (an hour plus one surge window) are left out, so the zone's own trucks never look like demand. The event list holds six 2026 events with place, radius, days and hours, each with its source (\sref{dispatch-agents/src/bixi_dispatch_agents/events/montreal-2026.json}). With no anomaly nothing is asked, so ordinary days run the solver alone. The model is asked at most once an hour per zone, off the planning loop, and until it answers the usual threshold stands.
   \item[Alternative.] Let the model look at every zone every cycle, or hard-code a rule for each event.
@@ -523,15 +524,15 @@ The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simul
 \section{How AI was used to build this}
 
 \begin{decision}{AI coding tools inside a fixed process}
-  \item[Chosen.] Claude Code and Codex drafted most of the code, tests, docs and figures. The wording the team uses to say this is in \code{docs/ai-usage.md}.
+  \item[Chosen.] Claude Code and Codex drafted most of the code, tests, docs and figures. The wording used to say this is in \code{docs/ai-usage.md}.
   \item[Alternatives.] Write everything by hand, or let the tools ship changes on their own.
-  \item[Why not the alternatives.] Writing by hand costs time the team spent on design and testing instead. Letting the tools ship alone would leave no one accountable for what merges or runs. So the tools work inside the rules in \code{AGENTS.md}:
+  \item[Why not the alternatives.] Writing by hand costs time that went to design and testing instead. Letting the tools ship alone would leave no one accountable for what merges or runs. So the tools work inside the rules in \code{AGENTS.md}:
     \begin{itemize}[itemsep=0.1em]
       \item No commit or push unless asked, no secrets, and no workflow runs.
       \item A plan request gets a plan only. Nothing is built until a person says build.
       \item The session that builds a change never approves it. A separate Reviewer checks every claim against code or data and renders every figure.
-      \item Since 30 November every change went branch, pull request, and from 2 December (pull request 12) each one also linked an issue. Of the 65 pull requests merged in all as of pull request 119 on 3 December, 64 were merged from Roberto's account and 1 from a teammate's. None came from a bot account, and merging is Roberto's to do.
-      \item Nothing changes on the real machines without a go-ahead Roberto types himself.
+      \item Since 30 November every change went branch, pull request, and from 2 December (pull request 12) each one also linked an issue. Of the 65 pull requests merged in all as of pull request 119 on 3 December, 64 were merged from the project owner's account and 1 from a teammate's. None came from a bot account, and merging is the owner's to do.
+      \item Nothing changes on the real machines without a go-ahead typed by the project owner.
     \end{itemize}
   \item[People's decisions.] Recorded with name and date in \code{CLAUDE.md}: keeping only aggregates on the ring, starting with all five nodes and having node 5 leave live, and the device layout.
   \item[Limits.] The Reviewer rule dates from 3 December, and pull requests 102 and 105 merged with their review still pending. Before 28 November, 38 commits went to \code{main} without a pull request.
