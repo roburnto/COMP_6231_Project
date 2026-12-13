@@ -10,11 +10,11 @@
     Item & Value \\
     \midrule
     Trip history & 2 CSVs, 4.66\,GB, 23,753,414 trips (2025 and January to August 2026) \\
-    Live feed & 5 GBFS feeds every 10\,s; about 57 hours recorded, one file per feed and hour \\
+    Live feed & 5 GBFS feeds every 10\,s; 206 files (335\,MB), about 110 hours recorded on 12 days from 9 November to 11 December \\
     Preparation & Split at line boundaries, cleaned, given IDs and durations, matched to stations by name or within 100\,m \\
     Match rate & 95.7\% (2026) and 90.9\% (2025) of trip endpoints; all rows reconciled \\
     Stored & 5.9\,M hourly counts, 182\,K demand rows, 8.3\,M station-pair flows; about 90 to 120\,MiB per node \\
-    Load time & 966\,s single host; 1,307\,s multi-device (aggregates) \\
+    Load time & 966\,s single host with 2026 trip rows; 1,307\,s multi-device, aggregates only \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -28,7 +28,7 @@
     Environment & Description \\
     \midrule
     Single host & 4 or 5 Cassandra nodes and Ray workers in Docker on one PC (Ryzen 7 5700X, 48\,GB, NVMe), with real replication \\
-    Multi-device & 5 nodes over a private overlay network: 3 in Docker Desktop on the PC, 1 in a Debian VM on a Proxmox server (Ryzen 5 2400G, hard disks), 1 in Docker on a laptop (i5-13450HX, 14\,GiB) \\
+    Multi-device & 5 nodes over a private overlay network: 3 in Docker Desktop on the PC, 1 in a VM on a Proxmox server (Ryzen 5 2400G, hard disks), 1 in Docker on a laptop (i5-13450HX, 14\,GiB) \\
     \bottomrule
   \end{tabularx}
 \end{table}

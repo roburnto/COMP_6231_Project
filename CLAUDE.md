@@ -195,7 +195,7 @@ Checked on 2026-11-09 against the live feeds and the full 2026 archive. The sche
 ### Next Steps
 
 1. Update the registration sheet (add Ray, dataset size 4.7 GB), and mention Cassandra to the TAs, since it is not on their list.
-2. GBFS recording is paused, with about 57 hours recorded between 9 and 13 November. Resume it if a full week is needed.
+2. GBFS recording is stopped, with 206 files (335 MB) and about 110 hours recorded on 12 days between 9 November and 11 December, counted on 13 December on the PC. Resume it if more is needed.
 3. Choose who takes each task below. None are assigned yet.
 4. Build the foundational layer first: Task 1's arrondissement and station-pair flows, Task 2's live writer, and Task 3's forecasting. The board, the agents and the multi-device work build on it.
 5. Integrate on the real three-device cluster (PC, laptop and Proxmox server) over your own router, and confirm the data fits on each device.

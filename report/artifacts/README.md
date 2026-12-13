@@ -51,7 +51,7 @@ PVLDB puts figure captions below the figure and table captions above the table.
 |Item|Value|Source|
 |-|-|-|
 |Trip history|2 CSVs, 4.66 GB, 23,753,414 trips. 2025 is 2.80 GB (14,249,363 trips) and 2026 is 1.86 GB (9,504,051 trips, January to August)|BIXI open data, `CLAUDE.md`|
-|Live feed|5 GBFS 2.2 feeds polled every 10 s. About 57 hours were recorded from 9 to 13 November 2026, stored gzipped with one file per feed and hour (about 285 files)|`data/README.md`, `CLAUDE.md`|
+|Live feed|5 GBFS 2.2 feeds polled every 10 s. 206 files (335 MB), about 110 hours recorded on 12 days from 9 November to 11 December 2026 (counted on 13 December, on one machine)|`data/README.md`, `CLAUDE.md`|
 |Preparation|Each CSV is split at line boundaries. Each row is cleaned and given a UUIDv5 ID and a duration. Trip endpoints are matched to stations by exact name, then normalized name, then nearest station within 100 m. Counts are written once per station and hour, so a rerun cannot double count|`pipeline/`|
 |Match rate|95.7% of 2026 endpoints and 90.9% of 2025 endpoints. All 23,753,414 input rows reconcile to loaded, skipped and unmatched counts|`results/task-1/trip-load-20261130T183107Z.json`|
 |Stored|1,113 stations, 5,890,271 hourly counts, 181,776 weekday-hour demand rows and 8,256,838 station-pair flows, with live status and forecasts. The per-trip table was emptied on 3 December 2026, so each node holds about 90 to 120 MiB|`results/task-1/`, `CLAUDE.md`|
