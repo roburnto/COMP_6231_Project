@@ -5,18 +5,6 @@
 
 \usepackage{tabularx}
 
-% Paper details for the PVLDB block. This is a course report, not a PVLDB publication, so the volume details stay as the template's placeholders.
-\newcommand\vldbdoi{XX.XX/XXX.XX}
-\newcommand\vldbpages{XXX-XXX}
-\newcommand\vldbvolume{14}
-\newcommand\vldbissue{1}
-\newcommand\vldbyear{2026}
-\newcommand\vldbauthors{\authors}
-\newcommand\vldbtitle{\shorttitle}
-% The public repository with the code, the cluster definition and the results.
-\newcommand\vldbavailabilityurl{https://github.com/roburnto/COMP_6231_Project}
-\newcommand\vldbpagestyle{plain}
-
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 
 \begin{document}
@@ -39,29 +27,8 @@ During a rush hour, bike-share stations run out of bikes or of free docks faster
 
 \maketitle
 
-%%% VLDB block start %%%
-\pagestyle{\vldbpagestyle}
-\begingroup\small\noindent\raggedright\textbf{PVLDB Reference Format:}\\
-\vldbauthors. \vldbtitle. PVLDB, \vldbvolume(\vldbissue): \vldbpages, \vldbyear.\\
-\href{https://doi.org/\vldbdoi}{doi:\vldbdoi}
-\endgroup
-\begingroup
-\renewcommand\thefootnote{}\footnote{\noindent
-This work is licensed under the Creative Commons BY-NC-ND 4.0 International License. Visit \url{https://creativecommons.org/licenses/by-nc-nd/4.0/} to view a copy of this license. For any use beyond those covered by this license, obtain permission by emailing \href{mailto:info@vldb.org}{info@vldb.org}. Copyright is held by the owner/author(s). Publication rights licensed to the VLDB Endowment. \\
-\raggedright Proceedings of the VLDB Endowment, Vol. \vldbvolume, No. \vldbissue\ %
-ISSN 2150-8097. \\
-\href{https://doi.org/\vldbdoi}{doi:\vldbdoi} \\
-}\addtocounter{footnote}{-1}\endgroup
-%%% VLDB block end %%%
-
-%%% VLDB block start %%%
-\ifdefempty{\vldbavailabilityurl}{}{
-\vspace{.3cm}
-\begingroup\small\noindent\raggedright\textbf{PVLDB Artifact Availability:}\\
-The source code, data, and/or other artifacts have been made available at \url{\vldbavailabilityurl}.
-\endgroup
-}
-%%% VLDB block end %%%
+% Page numbers only, no running headers.
+\pagestyle{plain}
 
 \section{Introduction}
 
@@ -138,7 +105,7 @@ Figure~\ref{fig:faults} shows how readers and leases react. With one replica of 
 
 \subsection{Deployment}
 
-For the demonstration, five nodes run on three machines (Table~\ref{tab:setup}), covering both containers and virtual machines: three in Docker Desktop on a desktop PC, one in Docker on a laptop, and one in Docker inside a VM on a Proxmox server. Since the machines are on different networks, each node joins a private overlay network through its own sidecar and gets its own address. Node 1 also runs the Ray head. The model is Gemini 3.5 Flash Lite through OpenRouter, the fastest of five models compared. The trip aggregates are loaded in advance, so each node holds about 90 to 120\,MiB.
+For the demonstration, five nodes run on three machines (Table~\ref{tab:setup}), covering both containers and virtual machines: three in Docker Desktop on a desktop PC, one in Docker on a laptop, and one in Docker inside a VM on a Proxmox server. Since the machines are on different networks, each node joins a private overlay network through its own sidecar and gets its own address. Node 1 also runs the Ray head. The model is Gemini 3.5 Flash Lite through OpenRouter, the fastest of five models compared. The trip aggregates are loaded in advance, so each node holds about 90 to 120\,MiB. The source code, the cluster definition and the results are available at \url{https://github.com/roburnto/COMP_6231_Project}.
 
 \subsection{Results and Limits}
 
