@@ -33,6 +33,23 @@
   \end{tabularx}
 \end{table}
 
+\begin{table*}
+  \caption{Measured behaviour of the four distributed features (environments in Table~\ref{tab:setup})}
+  \label{tab:features}
+  \small
+  \begin{tabularx}{\textwidth}{@{}llXl@{}}
+    \toprule
+    Feature & Measurement & Value & Setting \\
+    \midrule
+    Sharding & Replicas of 4 station-days & Different keys gave different replica sets, matching \texttt{nodetool getendpoints} & Single host \\
+    Scaling & Node joins, then leaves & About 108\,s (share per node 75\% to 60\%), then 72\,s; a join took about 70\,s across devices & Single host \\
+    Replication & p50 write and read & \texttt{ONE} 16 and 20\,ms, \texttt{QUORUM} 17 and 22\,ms, \texttt{ALL} 18 and 23\,ms & Single host \\
+    Fault tolerance & 2 nodes down & 1,117 of 2,227 \texttt{QUORUM} reads failed and the board switched to \texttt{ONE} & Single host \\
+    Fault tolerance & Agent killed & Its zones taken by another agent in 28.7\,s & Single host \\
+    \bottomrule
+  \end{tabularx}
+\end{table*}
+
 \begin{table}
   \caption{Replay of 20 windows. Each cell gives the cut in failed trips, then in empty station-minutes, against doing nothing}
   \label{tab:replay}
@@ -48,25 +65,3 @@
     \bottomrule
   \end{tabular}
 \end{table}
-
-\begin{table*}
-  \caption{Measured behaviour of the four distributed features (environments in Table~\ref{tab:setup})}
-  \label{tab:features}
-  \small
-  \begin{tabularx}{\textwidth}{@{}llXl@{}}
-    \toprule
-    Feature & Measurement & Value & Setting \\
-    \midrule
-    Sharding & Replicas of 4 station-days & Matched \texttt{nodetool getendpoints}; different keys, different replica sets & Single host \\
-    Sharding & Suspects over 1, 2, 4 agents & 54.4\,s, 30.3\,s, 5.0\,s, none investigated twice & Single host \\
-    Scaling & Node joins & About 108\,s (120\,MiB streamed in 19\,s); share per node 75\% to 60\% & Single host \\
-    Scaling & Node joins & About 70\,s & Multi-device \\
-    Scaling & Node leaves & 72\,s & Single host \\
-    Replication & p50 write and read & \texttt{ONE} 16 and 20\,ms, \texttt{QUORUM} 17 and 22\,ms, \texttt{ALL} 18 and 23\,ms & Single host \\
-    Replication & \texttt{QUORUM} read & Contacts 2 of 3 replicas & Single host \\
-    Fault tolerance & 1, then 2 nodes down & 1 down: all \texttt{QUORUM}. 2 down: 1,117 of 2,227 reads failed, board switched to \texttt{ONE} & Single host \\
-    Fault tolerance & Restart & Nodes \texttt{UN} again after 18 to 26\,s & Single host \\
-    Fault tolerance & Agent killed & Zones taken in 28.7\,s & Single host \\
-    \bottomrule
-  \end{tabularx}
-\end{table*}
