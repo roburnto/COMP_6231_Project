@@ -49,7 +49,7 @@ The system is a set of identical nodes (Figure~\ref{fig:deployment}). Each runs 
 
 \begin{figure*}
   \centering
-  \includegraphics[width=0.72\textwidth]{build/diagrams/deployment.pdf}
+  \includegraphics[width=0.70\textwidth]{build/diagrams/deployment.pdf}
   \caption{UML deployment diagram. Each host runs a container engine, directly or in a VM, with identical cluster nodes joined by an overlay network.}
   \Description{Deployment diagram: a host with a container engine, optionally inside a VM, running cluster nodes made of a collector, Cassandra, a Ray worker, a dispatch agent, a board and an overlay sidecar, linked to other hosts, the GBFS feeds and a hosted model API.}
   \label{fig:deployment}

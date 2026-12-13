@@ -345,6 +345,7 @@ So, without the model, the agents are not distinguishable from a greedy rule on 
 \subsection{How the replay scores a policy}
 \label{sec:replay-scoring}
 
+\looseness=-1
 The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simulator.py}) runs each policy on its own copy of the same window, so the only difference between the policies' results is the policy.
 
 \begin{enumerate}[itemsep=0.2em]
