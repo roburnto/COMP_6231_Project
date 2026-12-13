@@ -81,7 +81,7 @@ Scaling out means starting one more copy of the node definition. The new Cassand
 
 \subsection{Replication and Consistency}
 
-Every row has three replicas and is written and read at \texttt{QUORUM}: a write succeeds once 2 replicas acknowledge it (Figure~\ref{fig:write}), and a read asks 2 and returns the newest. Since $2 + 2 > 3$, every quorum read overlaps the last quorum write~\cite{gifford1979quorum}, so all agents see the same plans and claims. A replica that missed a write gets it later from a stored hint, or from read repair when a read finds two replicas disagreeing.
+Every row has three replicas and is written and read at \texttt{QUORUM}: a write succeeds once 2 replicas acknowledge it (Figure~\ref{fig:write}), and a read asks 2 and returns the newest. Since $2 + 2 > 3$, every quorum read overlaps the last quorum write~\cite{gifford1979quorum}, so all agents see the same plans and claims. A replica that missed a write gets it later from a stored hint, or from read repair when a read finds replicas disagreeing.
 
 \begin{figure}
   \centering
@@ -95,7 +95,7 @@ On this shared memory the agents coordinate in two ways. Leases on zones, suspec
 
 \subsection{Fault Tolerance}
 
-Figure~\ref{fig:faults} shows how readers and leases react. With one replica of three down, \texttt{QUORUM} still succeeds and nothing visible changes. With two down, some quorum reads fail, so the board and agents read at \texttt{ONE}, mark their output as possibly stale, and stop trading, since stale state could promise the same bikes twice. Leases favour safety: without a quorum nobody can claim, so a zone may go unplanned for a while but is never planned twice. When nodes return, hints and repair bring them up to date and readers go back to \texttt{QUORUM}. A dead agent's leases expire after 30\,s and others take its zones; a dead collector is replaced by a standby that resumes after the last stored snapshot; Ray retries a dead worker's tasks. Every model call has a timeout, a schema check, a token budget, daily cost caps and a breaker, and on failure the solver's plan and the nearest bid stand.
+Figure~\ref{fig:faults} shows how readers and leases react. With one replica of three down, \texttt{QUORUM} still succeeds and nothing visible changes. With two down, some quorum reads fail, so the board and agents read at \texttt{ONE}, mark their output as possibly stale, and stop trading, since stale state could promise the same bikes twice. Leases favour safety: without a quorum nobody can claim, so a zone may go unplanned for a while but is never planned twice. When nodes return, hints and repair bring them up to date and readers go back to \texttt{QUORUM}. A dead agent's leases expire after 30\,s and others take its zones; a dead collector is replaced by a standby that resumes after the last stored snapshot; Ray retries a dead worker's tasks. Every model call has a timeout, a schema check, a token budget, daily cost caps and a breaker, and on failure the solver's plan and nearest bid stand.
 
 \begin{figure}
   \centering
@@ -126,7 +126,7 @@ The five-minute demonstration follows the presentation's order, one feature per 
 
 \textbf{Sharding.} The console shows the three replicas of two stations' data for today, read from the cluster's metadata. They land on different nodes.
 
-\textbf{Horizontal scaling.} Node~5 has left or is leaving, and each of the four remaining nodes holds a larger share of the data than before.
+\textbf{Horizontal scaling.} Node~5 has left or is leaving, and each of the four remaining nodes holds a larger share of the data.
 
 \textbf{Replication.} The console counts the board's quorum reads and failures while the node leaves, and explains why a read sees the latest write. In the rehearsal leaves, the board counted no failed quorum reads.
 
