@@ -226,6 +226,13 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
   \item[Not proven yet.] That no \code{QUORUM} read fails while node 5 leaves.
 \end{decision}
 
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.62\textwidth, height=0.72\textheight, keepaspectratio]{fault-tolerance}
+  \caption{A reader moves between \code{QUORUM} and \code{ONE}, and a lease between free and held.}
+  \label{fig:fault}
+\end{figure}
+
 \section{Fault tolerance}
 \label{sec:fault}
 
@@ -259,13 +266,6 @@ Each agent runs the same cycle on the zones it holds (Figure~\ref{fig:cycle}). T
   \item[Cost.] The fallback was silent. The guardrail wrote no log line, so the run looked complete, and the last 6 model windows turned out to be rules only when the results were checked. Issue 142 and pull request 143 pass the cap to both settings and log once when a guardrail starts and stops blocking.
   \item[Not proven yet.] The breaker under real model failures, since no call failed. The live five-node ring has not saved its own call metrics yet.
 \end{decision}
-
-\begin{figure}[!htbp]
-  \centering
-  \includegraphics[width=0.62\textwidth, height=0.72\textheight, keepaspectratio]{fault-tolerance}
-  \caption{A reader moves between \code{QUORUM} and \code{ONE}, and a lease between free and held.}
-  \label{fig:fault}
-\end{figure}
 
 \begin{decision}{Ray's head stays pinned}
   \item[Chosen.] Ray runs only the batch jobs (loading and training), and its head stays on node 1 with no election.
@@ -385,6 +385,33 @@ The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simul
   \item[Evidence.] Measured in the final evaluation, over 3 mornings (Table~\ref{tab:model-roles}): reviewing plans left 1.1\% fewer empty-station minutes (still more than greedy or BIXI priority), 444 more full-station minutes (3.9\%) and 5 more failed trips than the solver alone, and picking trades 3 fewer failed trips. Truck loans decided by the rules had 101 fewer, and greedy and BIXI priority left fewer empty minutes than either. Neither model role is a measurable change from 3 windows.
 \end{decision}
 
+\begin{table}[!htbp]
+  \centering
+  \caption[Every policy on the 3 model mornings]{Every policy on the 3 model mornings (20, 26 and 27 August): totals over the windows, one run each. The first six rows use no model. From \sref{results/task-5/replay-score-20261204T184659Z.json}, \sref{results/task-5/replay-score-20261204T192444Z.json} and \sref{results/task-5/replay-score-20261204T200106Z.json}; the three baselines come from the run without the model on the same mornings (\sref{results/task-5/replay-score-20261204T180217Z.json}, \sref{results/task-5/replay-score-20261204T180253Z.json}, \sref{results/task-5/replay-score-20261204T180310Z.json}), where the agents' two rows gave exactly these totals. Trades are moves awarded between zones that got a truck.}
+  \label{tab:model-roles}
+  \small
+  \begin{tabular}{lrrrr}
+    \toprule
+    Policy & Empty station-min & Full station-min & Failed trips & Trades \\
+    \midrule
+    Doing nothing & 107,572 & 13,103 & 8,994 & 0 \\
+    Greedy & 92,091 & 12,085 & 8,780 & 0 \\
+    BIXI priority & 97,439 & 12,400 & 8,865 & 0 \\
+    Agents & 99,773 & 11,356 & 8,607 & 146 \\
+    Agents, truck loans & 99,557 & 11,344 & 8,506 & 166 \\
+    Agents, bid hold-back & 99,743 & 11,706 & 8,673 & 138 \\
+    \midrule
+    Model reviews plans & 98,651 & 11,800 & 8,612 & 170 \\
+    Model picks trades & 99,159 & 11,326 & 8,604 & 135 \\
+    Model orchestrates zones & 99,792 & 11,377 & 8,609 & 145 \\
+    Model picks lenders & 99,454 & 11,344 & 8,581 & 136 \\
+    Model picks trades, hold-back bids & 99,374 & 11,642 & 8,627 & 130 \\
+    Model on both sides of trades & 99,251 & 11,411 & 8,584 & 115 \\
+    Live, every model role & 98,278 & 11,303 & 8,524 & 118 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
 \begin{decision}{A hosted model: Gemini 3.5 Flash Lite}
   \item[Chosen.] Gemini 3.5 Flash Lite through OpenRouter, tried before any local model.
   \item[Alternatives.] A local model on each node, or a larger hosted model.
@@ -468,33 +495,6 @@ The replay (\sref{dispatch-agents/src/bixi_dispatch_agents/services/replay_simul
   \item[Evidence.] Measured on 3 mornings, 20, 26 and 27 August, the only model windows where the model answered in every policy (only 1 of the live policy's 406 awards on 27 August fell to the rules) (Section~\ref{sec:fault}), in Table~\ref{tab:model-roles}. With every role on, the agents had 83 fewer failed trips (1.0\%) and 1,495 fewer empty-station minutes (1.5\%) than the agents alone. Truck loans decided by the rules, with no model, had 101 fewer failed trips. On the same mornings, greedy left 7,682 fewer empty-station minutes than the agents (7.7\%) and BIXI priority 2,334 fewer, so both left fewer than any model policy, the live policy's 98,278 included, though the agents and every model policy had fewer failed trips than greedy's 8,780. Every single model role stayed within 26 failed trips of the agents alone. With 3 windows there are no intervals, and one sample per window cannot separate differences this small from the model's run-to-run variation. So the model's roles ran without a failure, and their effect on outcomes is not measurable yet.
   \item[24 May.] The cap was reached during the fourth model window, the Grand Prix afternoon (\sref{results/task-5/replay-score-20261204T202525Z.json}, with the baselines from \sref{results/task-5/replay-score-20261204T180332Z.json}). By their stored decisions and counters, the policies that review plans, pick trades, pick trades with hold-back bids, orchestrate zones and pick lenders still got model answers there, while the live policy ran on rules and the model set only 57 of 599 awards in the two-sided policy. Of the policies with answers, orchestrating zones did best on failed trips, 21 fewer than the agents' 1,050, and reviewing plans worst, 16 more. Without the model, truck loans decided by the rules had 34 fewer, the live policy running on rules after the cap 41 fewer, and the greedy rule 94 fewer (956), all better than any policy with model answers, and bid hold-back, at 1,046, beat two of them. BIXI priority, at 1,029, tied the best of them. The two-sided policy, with only partial answers, had 34 more. On empty minutes, greedy (23,403) and BIXI priority (25,287) left far fewer than any policy with model answers (best 28,143, orchestrating zones), and greedy also left fewer full minutes (1,856 against 2,154).
 \end{decision}
-
-\begin{table}[!htbp]
-  \centering
-  \caption[Every policy on the 3 model mornings]{Every policy on the 3 model mornings (20, 26 and 27 August): totals over the windows, one run each. The first six rows use no model. From \sref{results/task-5/replay-score-20261204T184659Z.json}, \sref{results/task-5/replay-score-20261204T192444Z.json} and \sref{results/task-5/replay-score-20261204T200106Z.json}; the three baselines come from the run without the model on the same mornings (\sref{results/task-5/replay-score-20261204T180217Z.json}, \sref{results/task-5/replay-score-20261204T180253Z.json}, \sref{results/task-5/replay-score-20261204T180310Z.json}), where the agents' two rows gave exactly these totals. Trades are moves awarded between zones that got a truck.}
-  \label{tab:model-roles}
-  \small
-  \begin{tabular}{lrrrr}
-    \toprule
-    Policy & Empty station-min & Full station-min & Failed trips & Trades \\
-    \midrule
-    Doing nothing & 107,572 & 13,103 & 8,994 & 0 \\
-    Greedy & 92,091 & 12,085 & 8,780 & 0 \\
-    BIXI priority & 97,439 & 12,400 & 8,865 & 0 \\
-    Agents & 99,773 & 11,356 & 8,607 & 146 \\
-    Agents, truck loans & 99,557 & 11,344 & 8,506 & 166 \\
-    Agents, bid hold-back & 99,743 & 11,706 & 8,673 & 138 \\
-    \midrule
-    Model reviews plans & 98,651 & 11,800 & 8,612 & 170 \\
-    Model picks trades & 99,159 & 11,326 & 8,604 & 135 \\
-    Model orchestrates zones & 99,792 & 11,377 & 8,609 & 145 \\
-    Model picks lenders & 99,454 & 11,344 & 8,581 & 136 \\
-    Model picks trades, hold-back bids & 99,374 & 11,642 & 8,627 & 130 \\
-    Model on both sides of trades & 99,251 & 11,411 & 8,584 & 115 \\
-    Live, every model role & 98,278 & 11,303 & 8,524 & 118 \\
-    \bottomrule
-  \end{tabular}
-\end{table}
 
 \begin{decision}{Events and surges are zone anomalies}
   \item[Chosen.] A zone has an anomaly when a listed event is under way nearby, from an hour before it to an hour after, or when at least 3 of its stations are 5 or more bikes off the forecast over 10 minutes, a demand surge (\sref{dispatch-agents/src/bixi_dispatch_agents/services/zone_alerts.py}). Stations a truck touched in the last 70 minutes (an hour plus one surge window) are left out, so the zone's own trucks never look like demand. The event list holds six 2026 events with place, radius, days and hours, each with its source (\sref{dispatch-agents/src/bixi_dispatch_agents/events/montreal-2026.json}). With no anomaly nothing is asked, so ordinary days run the solver alone. The model is asked at most once an hour per zone, off the planning loop, and until it answers the usual threshold stands.
